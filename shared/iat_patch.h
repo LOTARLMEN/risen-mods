@@ -5,7 +5,7 @@
 
 // Replaces imported function `name` from `dll` in module `mod` with `hook`.
 // Returns the previous IAT entry, or nullptr if the import isn't there.
-inline void* PatchImport(HMODULE mod, const char* dll, const char* name, void* hook)
+inline void* PatchImport(HMODULE mod, const char* dll, const char* name, void* hook, void** publishOriginal = nullptr)
 {
     auto base = reinterpret_cast<unsigned char*>(mod);
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
@@ -24,9 +24,12 @@ inline void* PatchImport(HMODULE mod, const char* dll, const char* name, void* h
             if (strcmp(byName->Name, name) != 0)
                 continue;
             DWORD old;
-            VirtualProtect(&iat->u1.Function, sizeof(void*), PAGE_READWRITE, &old);
+            if (!VirtualProtect(&iat->u1.Function, sizeof(void*), PAGE_READWRITE, &old))
+                return nullptr;
             void* orig = reinterpret_cast<void*>(iat->u1.Function);
-            iat->u1.Function = reinterpret_cast<ULONG_PTR>(hook);
+            if (publishOriginal)
+                *publishOriginal = orig;
+            InterlockedExchangePointer(reinterpret_cast<void**>(&iat->u1.Function), hook);
             VirtualProtect(&iat->u1.Function, sizeof(void*), old, &old);
             return orig;
         }

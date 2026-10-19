@@ -101,7 +101,7 @@ if ($Install) {
     if ((Get-FileHash -LiteralPath $installed).Hash -ne $originalHash){throw 'Game source changed since staging.'}
     $backup=$null
     try {
-        # No-op property write routes the exact staged scene through project::apply backups/guards.
+        # No-op property write routes the exact staged scene through document backups/guards.
         $result=@(Invoke-Risen climbable $final $b.board --enabled true --out $installed)
         $result | Write-Output
         $line=$result | Where-Object {$_ -like 'BACKUP: *'} | Select-Object -Last 1
@@ -118,6 +118,6 @@ if ($Install) {
         @{backup=$backup;stage=$Stage;layer=$installed;staged=$final;layout=$layout;difference_cm=$delta;
             corrected_pier_distance_cm=$pierB.distance_cm;manual_test='pending';entities=$actual} |
             ConvertTo-Json -Depth 22 | Set-Content (Join-Path $Stage 'installed-test.json')
-    } catch {if ($backup){Invoke-Risen world-restore $backup};throw}
+    } catch {if ($backup){Invoke-Risen document-restore $backup};throw}
     Write-Output "INSTALLED: native A/B height correction scene, only test layer changed. BACKUP: $backup"
 }

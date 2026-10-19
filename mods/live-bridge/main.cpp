@@ -11,9 +11,12 @@
 #include <cstdio>
 #include <cstring>
 #include "common.h"
+#include "request.h"
+#include "frame.h"
+#include "support.h"
 
 namespace {
-constexpr char kVersion[]="0.6.0";
+constexpr char kVersion[]="0.8.1";
 constexpr UINT WM_LIVE_REQUEST=WM_APP+0x5A01;
 constexpr DWORD kTimeoutMs=2000;
 constexpr int kLine=4096,kReply=32768; // request line, reply line (verbs: LiveReplySize)
@@ -72,7 +75,12 @@ void CleanCopies() {
 void Handle(const char* line,char* reply) {
     char error[400];
     // Only the host knows `reload`; everything else goes to the verbs DLL.
-    if(strstr(line,"\"cmd\":\"reload\"")) {
+    LiveRequest request;
+    if(!LiveJson::Parse(line,request)){Reply(reply,false,"err","malformed request: expected cmd and optional string args");return;}
+    LiveSupportInstall();
+    if(!strcmp(request.cmd,"support")){LiveSupportCommand(request,reply,kReply);return;}
+    if(!strcmp(request.cmd,"reload")) {
+        if(request.count){Reply(reply,false,"err","usage: reload");return;}
         if(!Load(error,sizeof(error))){Reply(reply,false,"err",error);return;}
         auto version=reinterpret_cast<VersionFn>(GetProcAddress(g_verbs,"LiveVersion"));
         Reply(reply,true,"verbs",version());return;
@@ -127,15 +135,24 @@ DWORD WINAPI Worker(void*) {
         if(pipe==INVALID_HANDLE_VALUE){Log("CreateNamedPipe failed: %lu; bridge stopped",GetLastError());return 0;}
         if(ConnectNamedPipe(pipe,nullptr)||GetLastError()==ERROR_PIPE_CONNECTED) {
             // A client may send several lines; each gets exactly one reply line.
-            size_t used=0;char chunk[512];DWORD got=0;
+            size_t used=0;bool overflow=false;char chunk[512];DWORD got=0;
             while(ReadFile(pipe,chunk,sizeof(chunk),&got,nullptr)&&got) {
                 for(DWORD i=0;i<got;++i) {
                     char c=chunk[i];
                     if(c=='\r')continue;
-                    if(c!='\n'){if(used+1<sizeof(line))line[used++]=c;continue;}
+                    if(c!='\n'){if(used+1<sizeof(line))line[used++]=c;else overflow=true;continue;}
                     line[used]=0;used=0;if(!line[0])continue;
                     ULONGLONG start=GetTickCount64();
-                    Run(hwnd,line,reply);
+                    LiveRequest request;
+                    if(overflow)Reply(reply,false,"err","request line too long");
+                    else if(!LiveJson::Parse(line,request))Reply(reply,false,"err","malformed request: expected cmd and optional string args");
+                    else if(!strcmp(request.cmd,"frame")) {
+                        unsigned width;char path[4*MAX_PATH],error[400];
+                        if(!LiveJson::FrameWidth(request,width))Reply(reply,false,"err","usage: frame [--width 64..2560]");
+                        else if(!LiveFrameCapture(width,path,sizeof(path),error,sizeof(error)))Reply(reply,false,"err",error);
+                        else Reply(reply,true,"path",path);
+                    } else Run(hwnd,line,reply);
+                    overflow=false;
                     Log("%s -> %.300s (%llu ms)",line,reply,GetTickCount64()-start);
                     DWORD written=0;
                     WriteFile(pipe,reply,static_cast<DWORD>(strlen(reply)),&written,nullptr);
@@ -156,6 +173,7 @@ BOOL WINAPI DllMain(HINSTANCE instance,DWORD reason,LPVOID) {
         char dir[MAX_PATH];DWORD n=GetModuleFileNameA(instance,dir,MAX_PATH);
         while(n&&dir[n-1]!='\\')--n;dir[n?n-1:0]=0;
         snprintf(g_verbsDir,sizeof(g_verbsDir),"%s\\live",dir);CleanCopies();
+        Log("frame hook: %s",LiveFrameInstall(instance)?"installed":"unavailable");
         if(HANDLE thread=CreateThread(nullptr,0,Worker,nullptr,0,nullptr))CloseHandle(thread);
     }
     return TRUE;

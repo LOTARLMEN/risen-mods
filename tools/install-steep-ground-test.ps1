@@ -55,7 +55,7 @@ try {
     [pscustomobject]@{ backup=$backup; layer=$installed; staged=$StagedLayer; tilt=$tilt; entities=$actual } |
         ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path (Split-Path $StagedLayer -Parent) 'installed-test.json') -Encoding utf8
 } catch {
-    if ($backup) { Invoke-Risen world-restore $backup }
+    if ($backup) { Invoke-Risen document-restore $backup }
     throw
 }
 Write-Output "INSTALLED: natural slope $tilt degrees, new board [33]/barrel [34], old scene unchanged. BACKUP: $backup"

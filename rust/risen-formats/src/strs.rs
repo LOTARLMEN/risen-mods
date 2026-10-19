@@ -81,7 +81,7 @@ fn plain_size(ty: &str) -> Option<usize> {
     })
 }
 
-fn is_string_type(ty: &str) -> bool {
+pub(crate) fn is_string_type(ty: &str) -> bool {
     matches!(
         ty,
         "bCString"
@@ -98,6 +98,10 @@ fn is_string_type(ty: &str) -> bool {
             | "gCNPCInfoLocString"
             | "eCGuiBitmapProxy2" // image name, 2 bytes like bCString
     )
+}
+
+pub(crate) fn is_string_proxy_type(ty: &str) -> bool {
+    matches!(ty, "eCScriptProxyScript" | "gCScriptProxyAIState" | "gCScriptProxyAIFunction" | "eCEntityStringProxy")
 }
 
 /// Key size of a `bTInterpolatorLinear` / `bTInterpolatorBezier` value: time + 1 (linear, plus
@@ -146,10 +150,7 @@ fn value_sites(strings: &[String], ty: &str, r: &mut Reader, out: &mut Vec<usize
         if r.u8().map_err(e)? != 0 {
             r.bytes(20).map_err(e)?; // bCPropertyID
         }
-    } else if matches!(
-        ty,
-        "eCScriptProxyScript" | "gCScriptProxyAIState" | "gCScriptProxyAIFunction" | "eCEntityStringProxy"
-    ) {
+    } else if is_string_proxy_type(ty) {
         r.u16().map_err(e)?;
         if r.u8().map_err(e)? != 0 {
             out.push(r.pos());

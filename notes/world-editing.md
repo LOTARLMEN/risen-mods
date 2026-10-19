@@ -15,6 +15,52 @@ Custom mesh/terrain resource investigation: [asset editing feasibility and scrat
 The lossless parser preserves original comments, section order, line endings and unrelated data.
 Its add/update/remove methods affect only `[Sector.List]`.
 
+## Shared document saves
+
+Ordinary layer edits (`move`, `copy`, `spawn`, `delete`), placement/physics/climbing changes,
+`template-copy`, `tab-set` and `tab-delete` now use `risen-formats::document`. Both default
+destinations and explicit `--out` files use verified snapshots and atomic replacement.
+`--dry-run` still writes nothing. An unchanged save creates no backup.
+
+The library validates the full document before writing: LRENT, TPLE, TAB, SEC, WRL and WRLDATASC
+must parse and write back identically. SEC/WRL must match their class. Unsupported extensions,
+path traversal, Windows device names and reparse points (including backup destinations) are refused.
+Installed documents have an explicit scope: project files under `data/common/projects`, templates
+under `data/common/templates`, and TAB under `data/compiled/strings`. Explicit staging outputs
+use a separate scope restricted to a single document filename. Mount aliases cannot silently
+turn a mounted document into an unguarded external edit; stage with an explicit different output.
+
+Each save prints `BACKUP:` and `RESTORE:`. Installed document backups are in
+`risen-mods/backup/document-edits/<id>`. For a standalone staged output, the same relative backup
+directory is under its output parent; use the printed path rather than assuming the game root.
+
+```powershell
+.\rust\target\release\risen.exe document-restore '<printed backup path>'
+```
+
+Opening a loose source captures its original bytes. Saving refuses a changed destination;
+create-only template copies also refuse a concurrently created file. The plan checks all files
+before writing and checks them again during application. Restore refuses subsequent edits,
+is idempotent, and rolls back completed restore steps if a later one fails. Writes into an actual
+game installation check the full `bin/Risen.exe` path, including explicit file outputs from
+another CLI folder context. `NoPhysical=true` cannot be bypassed with `--out` into that game's
+ignored data paths; staging remains available. Explicit physical VFS mounts keep their own policy.
+
+`document::Plan::merge` groups related documents under one root/scope (e.g. a template and TAB).
+`SaveReport` returns the backup path and exact per-file before/after bytes for editor/UI consumers;
+semantic GUID/property summaries and general CLI mutation JSON remain planned separately.
+`Plan::remove_override` removes an existing loose document and can restore it byte-for-byte.
+It reveals an archive copy if present; it does not delete or hide PAK contents. CLI `delete`
+continues to remove an entity from the edited layer, a different operation.
+
+Existing `layer-create` / `sector-set` and asset bundles retain `world-restore` / `asset-restore`
+and their original manifest scopes. Older placement backups also retain `world-restore`.
+New ordinary document saves require `document-restore`; mixing scopes is refused.
+
+Regression runner: `python -I tools/test-document-save.py` stages real format donors in
+`build/tests/document-save-<time>`, edits an isolated game tree, checks backup chains and explicit
+outputs, then verifies real installed loose data/DLL/INI hashes. It never installs into the real game.
+
 ## Enable/disable sectors
 
 ```powershell

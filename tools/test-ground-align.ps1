@@ -87,7 +87,7 @@ if ($Install) {
         [pscustomobject]@{ backup=$backup; layer=$installed; staged=$layer; report=$report; entities=$actual } |
             ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $stage 'installed-test.json') -Encoding utf8
     } catch {
-        if ($backup) { Invoke-Risen world-restore $backup }
+        if ($backup) { Invoke-Risen document-restore $backup }
         throw
     }
     Write-Output "INSTALLED: board A + barrel tilted to sampled terrain; all towers and board B/supports retained. BACKUP: $backup"

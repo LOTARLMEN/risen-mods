@@ -10,6 +10,7 @@
 #include "common.h"
 #include "hub_client.h"
 #include "iat_patch.h"
+#include "rigid_body.h"
 
 namespace {
 struct Entity { void* e=nullptr; };
@@ -17,7 +18,7 @@ struct Vec3 {float x,y,z;};
 // SharedBase copy constructor/operator= copy 16 core bytes and clear the 4-byte hash cache.
 struct PropertyId {uint8_t core[16]{};uint32_t hash=0;};
 static_assert(sizeof(PropertyId)==20);
-constexpr uint32_t FROZEN=0x7e,KINEMATIC=0x80,NO_GRAVITY=1;
+constexpr uint32_t FROZEN=RisenPhysics::Frozen;
 constexpr UINT WM_DEBUG_ACTION=WM_APP+0x5901,WM_DEBUG_TICK=WM_APP+0x5902,WM_DEBUG_RELOAD=WM_APP+0x5903;
 enum Action {Select=1,Physics,Lift,Camera,CameraSlower,CameraFaster,SetHour,CycleHour,NextDay,ClearWeather};
 WNDPROC g_original;
@@ -268,13 +269,7 @@ Entity Selected(const Entity& player) {
     return e;
 }
 void Freeze(Entity& e,bool frozen) {
-    void* body=a.body(&e);if(!body)return;
-    const bool enabled=true;a.enablePhysics(body,&enabled);a.stop(body);
-    uint32_t flags=a.flags(&e);
-    flags=frozen?((flags&~KINEMATIC)|FROZEN):(flags&~(FROZEN|KINEMATIC|NO_GRAVITY));
-    a.setFlags(&e,&flags); // native property notification updates serialized AND buffered actor flags
-    const float wake=frozen?0.f:1.f;a.wakeCounter(body,&wake);
-    a.sleep(body,frozen);
+    RisenPhysics::SetFrozen(a,e,frozen);
 }
 void SelectItem(const Entity& player) {
     Entity e;a.focus(a.world,&e);

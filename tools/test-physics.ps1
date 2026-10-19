@@ -54,7 +54,7 @@ if ($Install) {
         [pscustomobject]@{ backup = $backup; layer = $installed; staged = $dynamic; shield = $info } | ConvertTo-Json -Depth 10 |
             Set-Content -LiteralPath (Join-Path $stage 'installed-test.json') -Encoding utf8
     } catch {
-        if ($backup) { Invoke-Risen world-restore $backup }
+        if ($backup) { Invoke-Risen document-restore $backup }
         throw
     }
     Write-Output "INSTALLED: only shield [6] unlocked, all placements retained. BACKUP: $backup"

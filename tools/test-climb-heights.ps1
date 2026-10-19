@@ -62,7 +62,7 @@ if ($Install) {
         [pscustomobject]@{ backup = $backup; layer = $installed; staged = $layer; heights = $heights; entities = $actual } |
             ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $stage 'installed-test.json') -Encoding utf8
     } catch {
-        if ($backup) { Invoke-Risen world-restore $backup }
+        if ($backup) { Invoke-Risen document-restore $backup }
         throw
     }
     Write-Output "INSTALLED: height ladder (1,2,4,5,6 crates), automatic native climbing modes. BACKUP: $backup"

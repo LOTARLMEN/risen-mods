@@ -102,7 +102,7 @@ if ($Install) {
         [pscustomobject]@{ backup = $backup; layer = $installed; staged = $flagged; entities = $readback } |
             ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $stage 'installed-test.json') -Encoding utf8
     } catch {
-        if ($backup) { Invoke-Risen world-restore $backup }
+        if ($backup) { Invoke-Risen document-restore $backup }
         throw
     }
     Write-Output "INSTALLED: OFF tower [9..11] x=-37850; ON tower [12..14] x=-37450; both z=-5300. BACKUP: $backup"

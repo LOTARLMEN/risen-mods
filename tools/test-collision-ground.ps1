@@ -87,6 +87,6 @@ if ($Install) {
         if ($changes.Count -ne 2 -or @($changes | Where-Object {!$_.InputObject.StartsWith($installed+' ')}).Count){throw 'Unrelated game files changed.'}
         @{backup=$backup;stage=$stage;layer=$installed;staged=$final;entities=$actual;manual_test='pending'} |
             ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $stage 'installed-test.json')
-    } catch {if ($backup){Invoke-Risen world-restore $backup};throw}
+    } catch {if ($backup){Invoke-Risen document-restore $backup};throw}
     Write-Output "INSTALLED: physical placement of boards [2]/[33], children [3]/[34] follow. BACKUP: $backup"
 }

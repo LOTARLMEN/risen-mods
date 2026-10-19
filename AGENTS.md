@@ -5,11 +5,17 @@
 
 ## План и дневник
 
+- User instruction 2026-10-19: routine steps within an agreed task (project file edits, builds/checks,
+  backup/deploy, launching Risen for tests and live bridge commands) are authorized without repeated
+  permission questions. Announce tests and coordinate brief events; keep existing backup/release rules.
+  This instruction governs agent behavior; it does not grant filesystem/process/pipe access through a sandbox.
 - Веди краткий дневник разработки в `DEVELOPMENT_LOG.md`: дата, местное время
   (Europe/Kaliningrad, UTC+02:00), что сделано и результат проверки, если она была.
 - Добавляй записи после завершённых действий; не выдумывай время прошлых сессий.
   Отдельно отмечай подготовленный тест и подтверждённый пользователем результат.
 - План, находки и состояние задач по-прежнему веди в `TODO.md`.
+- Warn the user before starting an in-game test, describing what to watch so they can focus on the game
+  (user instruction 2026-10-17). Coordinate brief events such as a falling object before triggering them.
 - Перед правками проверяй `git status --short`; сохраняй чужие и незавершённые изменения.
   Не считай старую запись о сборке или установленной сцене доказательством текущего состояния:
   проверяй файлы, timestamps/SHA256 и свежие журналы, когда это нужно для задачи.
@@ -73,6 +79,9 @@
   откат: `.\rust\target\release\risen.exe world-restore 'backup\world-edits\<id>'`.
   Более поздние изменения по умолчанию блокируют откат: выясни зависимость копий, не добавляй `--force` автоматически.
   Не предполагай, что все команды CLI уже имеют такой же транзакционный backup.
+- Обычные правки слоёв/шаблонов/TAB и placement используют `risen-formats::document` с baseline,
+  проверкой формата и `document-restore '<printed backup>'`. Установленные копии — `backup/document-edits/`,
+  у самостоятельного `--out` копия под каталогом результата. Старые world/asset scopes и их команды прежние.
 - Для моделей/коллизий и их каталогов есть отдельные `asset-install <bundle.json> [--dry-run]` и
   `asset-restore <backup>`: копии в `backup/asset-edits/`, проверка staged baseline и последующих правок.
   World/asset manifest scopes различаются; не откатывай asset-копию через world-restore.
@@ -83,9 +92,13 @@
   проверяют закрытую игру, создают manifest, сохраняют пользовательские INI и сверяют посторонние файлы.
   Перед запуском учитывай их эффект: первый включает World Debug при первой установке,
   второй включает WorldTrace/DumpFirstChance и сохраняет текущую тестовую сцену.
-- Пользователь 2026-10-16 разрешил агенту самому закрывать игру после завершённого пользователем теста
-  перед заменой файлов. Не проси его закрывать каждый раз; используй точный путь bin/Risen.exe,
-  предпочитай CloseMainWindow и проверяй завершение процесса перед записью.
+- Latest user instruction 2026-10-19: close Risen after a completed test/test session without asking again;
+  this replaces the 2026-10-17 rule to leave it running after tests. It may stay open between steps of the
+  same ongoing test, including live changes/hot reload. Do not close while the user is still playing;
+  follow an explicit request to keep it open, and never save for the user.
+  `bin/mods/live/live_verbs.dll` supports backup/replacement and `risen live reload` during a continuing test;
+  host/hooks/other loaded mods require a closed game. Match the exact bin/Risen.exe path, prefer
+  CloseMainWindow, and verify the process exited (including before replacing files).
 - Позиции/зазоры CLI — сантиметры, Y вверх; mesh и физический collider могут различаться.
   Соблюдай ограничения native scale/adaptation из notes/geometry-placement.md. ground с выборкой,
   contact и ограниченный вертикальный sweep не доказывают полную эквивалентность runtime PhysX.

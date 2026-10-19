@@ -1,5 +1,5 @@
 # Install a previously staged/verified grounded layer, plus a shield above the first board.
-# The CLI backs up the one changed game layer and supports world-restore.
+# The CLI backs up the one changed game layer and supports document-restore.
 param([Parameter(Mandatory=$true)][string]$StagedLayer)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -27,8 +27,7 @@ if ($entities.Count -ne 7 -or $entities[6].name -ne 'It_Shield_Round') { throw '
 $plane = ([float]($entities[2].position[1] + $entities[2].geometry.local_box[1])).ToString('R',[Globalization.CultureInfo]::InvariantCulture)
 $backup = $null
 try {
-    # This is a zero-offset placement; --out points into game data, so save_placement calls the
-    # verified project transaction rather than the ordinary scratch writer.
+    # This is a zero-offset placement; the common document transaction backs up the game target.
     $result = @(Invoke-Risen ground $stage 2 --height $plane --out $installed)
     $result | Write-Output
     $backup = ($result | Where-Object { $_ -like 'BACKUP: *' } | Select-Object -Last 1).Substring(8)
@@ -41,7 +40,7 @@ try {
     [pscustomobject]@{ backup = $backup; layer = $installed; entities = $actual } | ConvertTo-Json -Depth 9 |
         Set-Content -LiteralPath (Join-Path (Split-Path $stage -Parent) 'installed-test.json') -Encoding utf8
 } catch {
-    if ($backup) { Invoke-Risen world-restore $backup }
+    if ($backup) { Invoke-Risen document-restore $backup }
     throw
 }
 Write-Output 'READY: both board/barrel groups grounded on landscape with -2 cm inset; one new shield spawns 1 m above board A.'

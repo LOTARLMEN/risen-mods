@@ -4,6 +4,61 @@ Target: Steam Risen, 64-bit THQ Nordic re-release (`D:\SteamLibrary\steamapps\co
 Project lives in `Risen\risen-mods` (inside the game folder). Approach: native C++ DLL loaded into `Risen.exe`, calling functions exported by the game DLLs
 (`Engine.dll`, `Game.dll`, `bin/scripts/Script_Game.dll` export thousands of named C++ symbols).
 
+## Текущий порядок работ — решение пользователя 2026-10-19
+
+Приоритет: **полный функционал ядра редактора → полный CLI → GUI → завершение физики**.
+Этот порядок важнее исторической нумерации этапов ниже. Физика отложена, её нужно довести до конца позже.
+
+**Точка продолжения 2026-10-19:** текущая работа сохранена локальным коммитом по просьбе пользователя.
+Далее — сложные значения/массивы свойств, затем безопасные операции с property sets.
+15 неподтверждённых enum остаются открытыми; проверки в игре для текущего этапа не требуются.
+
+- [ ] 1. Ядро редактора (`risen-formats`, Stage 5.21): сначала сверить уже готовые возможности и составить
+      конкретный список пробелов до полного редактора. Затем закончить работу с миром, слоями/секторами,
+      объектами, свойствами, шаблонами и ресурсами: чтение, создание/правка/удаление, сохранение и установка.
+      Сохранять неизвестные данные, проверки форматов и существующие процедуры backup/restore.
+- [ ] 2. CLI (`risen-cli`): дать доступ ко всем операциям ядра из командной строки. Закрыть оставшиеся
+      пункты «CLI for agents» в 5.21: JSON-результаты изменений, поворот/масштаб, типизированные свойства,
+      история копий и откаты. Недостающие команды уточнять по инвентаризации ядра; не повторять готовое.
+- [ ] 3. GUI поверх общего ядра: после завершения ядра и CLI сделать визуальный редактор — просмотр сцены,
+      камера, выбор объектов, свойства, размещение/трансформации и сохранение через те же операции библиотеки.
+      Конкретный UI toolkit выбрать на этом этапе; GUI не должен требовать второго набора логики форматов.
+- [ ] 4. Вернуться к физике и довести её до конца в согласованном объёме: типы объектов/коллайдеров,
+      штатные взаимодействия, движение героя на падающих/движущихся опорах, сохранение/загрузка и регрессии.
+      Проверки ящиков/плит и ходьбы по продолговатому падающему предмету сохранены в 7.1. До этого этапа
+      не переключаться на дальнейшее расширение физики; подтверждённые ограничения остаются в плане.
+
+- [x] Инвентаризация ядра и CLI 2026-10-19: сверены публичные API, команды и пути записи;
+      карта готового/пробелов и порядок реализации — `notes/editor-core-inventory.md`.
+- [x] Общее ядро установки 2026-10-19: `project.rs` и проверка `asset_bundle.rs` перенесены в
+      `risen-formats`; CLI использует библиотеку, сообщения остались в CLI. 108 tests, release build;
+      world/asset копии созданы старым CLI и восстановлены новым и наоборот, 80 игровых файлов SHA256 прежние.
+- [x] Единый путь сохранения 2026-10-19: `document::Target/Plan`, отдельные Documents/File scopes,
+      общий backup/restore для слоёв, шаблонов, TAB и placement, staged --out, baseline и удаление override.
+      116 tests, debug/release, 3485 архивных round trips; 32 CLI + 8 legacy проверок, SHA256 80 файлов прежние.
+      API/results и ограничения — `notes/world-editing.md`; следующий шаг — типизированные свойства.
+- [ ] Типизированные свойства: чтение/запись известных типов с проверкой диапазона, размера и строковых
+      ссылок; неизменность объекта при отказе, сохранность неизвестных значений и class data.
+  - [x] Базовые значения 2026-10-19: `value.rs`, API Property/Properties/PropertyObject,
+        scalar/string/vector/matrix/motion, GUID/proxy, enum с явной схемой и точные before/after bytes.
+        124 tests; 3446 файлов побайтно, 2295041 typed / 197611 opaque, 212 пробных изменений в памяти.
+        Неизвестные/сложные типы только читаются как raw; детали — `notes/typed-properties.md`.
+  - [x] Базовый каталог enum 2026-10-19: 62 схемы / 486 именованных записей, default domains,
+        явная маска флагов и 5 Count markers; точные labels, неизвестные значения/биты сохраняются.
+        130 Rust + 5 generator tests, 3446 файлов побайтно, 280 изменений в памяти; `notes/enum-catalog.md`.
+  - [ ] Подтвердить определения 15 enum-типов без reference-схем (719 значений корпуса): список в
+        `notes/enum-catalog.md`; до подтверждения нет default domain/автоматических aliases. 17 неизвестных
+        чисел eEPhysicRangeType также не превращаются в допустимые новые варианты.
+  - [ ] Затем сложные значения/массивы и безопасные операции с property sets;
+        зависимости свойств от bounds/ресурсов/навигации проверять на уровне операции документа.
+- [ ] Структура мира и объектов: операции регистрации/удаления/переименования слоёв/секторов,
+      переподчинение и перенос поддеревьев, проверка ссылок; затем общий API шаблонов и ресурсов.
+
+**Следующее действие:** продолжить пункт C: сложные значения/массивы, затем операции с property sets;
+неподтверждённые enum-определения остаются отдельным открытым пунктом.
+
+## Исходные цели модов
+
 Goals:
 1. **QuickLoot + AutoLoot** — like Gothic's AutoLoot by Hedin: loot nearby corpses/chests with one key,
    auto-pick up items from the ground, no pickup animation.
@@ -382,6 +437,16 @@ Menu, all mod pages and the installer in EN / RU / DE / PL.
 - [ ] READMEs: keep RU + EN (DE/PL optional)
 
 ## Maybe later
+- [ ] **Переработка прогрессии: «Система классов» (рабочее название, название мода не выбрано; вдохновение — No Rest for the Wicked).**
+      Убрать прокачку силы/ловкости/мудрости и чёткие классовые ограничения: оружие не требует характеристик,
+      учителя больше не обучают силе, ловкости, мане и т. п., а урон оружия масштабируется от развития соответствующего класса.
+      - [ ] Оружие в руках задаёт текущий класс; очки класса выдаются за убийства, а не за каждый удар, чтобы нельзя было фармить восстанавливающегося противника. Определить защиту и от других способов повторно получать награду за одну цель. Пороги очков открывают улучшения и способности (например, для лука — натягивание тетивы быстрее на 30%, мультишот). Открытые улучшения доступны при любом текущем классе.
+      - [ ] Развитие класса открывает набор доступных пассивных и активных умений, а специализация/выбор улучшений ограничивает сборку. Магических классов несколько: возможные направления — боевой маг с посохом, стихийный и арканный маг. Разобраться, как классы определяются разными магическими оружиями Risen (посохи, руны и др.).
+      - [ ] Урон любым оружием постепенно увеличивает максимум здоровья. Продумать получение маны и её регенерацию: возможная идея — +1 к регенерации за каждые 100 маны; магическая ветка может открывать отдельные улучшения. Конкретную систему маны и баланс оставить на этап реализации.
+      - [ ] Удалить зелья силы и ловкости, оставить зелья здоровья и маны. Убрать аксессуары на силу/ловкость и другие старые характеристики; оставить бонусы к здоровью, мане и новым характеристикам системы.
+      - [ ] Открываемые классовые умения разделить на активные и пассивные. Для каждого типа задать ограниченное число экипируемых умений, разрешить сочетать умения разных классов; рост уровня персонажа увеличивает лимиты экипировки.
+      - [ ] До проектирования провести разведку: как устроены характеристики, требования оружия, урон/скейлинг, учителя, зелья, аксессуары и сохранения; не применять переработку, пока не понятны последствия и совместимость.
+      - [ ] До реализации определить полный набор классов, правила начисления очков и антифарма, пороги, специализации, новые характеристики и баланс.
 - [ ] **Native "Mods" page (user's decision 2026-10-13: the full native variant, not just a button opening F10).**
       A "Моды" entry in the game's own menu opens a page drawn by the game itself (its buttons / spin buttons /
       trackbars / labels, like OPTIONS_SETTINGS) with the list of our mods and their settings. Data source = the
@@ -1492,7 +1557,7 @@ our tools/pak_list.py for the pak directory. Old editor stays usable as a viewer
       backup\world-edits\22D5BFDD-E700-4264-BB46-F5146A7B381F -> 811942CC.... Also decide on the older loose
       edits (Game_Start layers, items.tab/focus.tab, It_Axe_RisenMods_Test.tple) and NoPhysical=false (ask user)
 - [ ] Release of world edits: the installer must patch [Root] NoPhysical=false in mountlist_packed.ini and undo it
-- [ ] CLI for agents (user 2026-10-17; ~1-2 sessions, before the live bridge):
+- [ ] CLI for agents (user 2026-10-17; current priority per 2026-10-19 roadmap, before GUI):
   - [ ] `--json` result for the changing commands (move, copy, spawn, delete, layer-create, sector-set, tab-set,
         asset-install): created/changed GUIDs, old/new values, written files, backup id
   - [ ] Rotation and scale in `move` (--yaw/--pitch/--roll or --rotate, --scale; native scale limits from
@@ -1504,7 +1569,7 @@ our tools/pak_list.py for the pak directory. Old editor stays usable as a viewer
       while the user watches. Same verbs as risen-cli (find, show, move, spawn), resolve entities by GUID every
       command (never keep entity pointers across frames). Needs RE: entity lookup by GUID, set world matrix +
       physics sync, spawn from template. Optional "bake": write the live change into the .lrent via risen-formats
-- [ ] Later: risen-editor GUI (viewer first: meshes/textures from xmsh/ximg - Baltram's rmtools has format code)
+- [ ] After editor core + full CLI: risen-editor GUI (viewer first: meshes/textures from xmsh/ximg - Baltram's rmtools has format code)
 - [ ] Optional / low priority: editor-trace profiler for the OLD RisenEditor.exe (C# + ClrMD, csc.exe) - only if we
       still use the old editor; symptoms: World.wrl load minutes, double-click picking freeze, exit hangs minutes.
       Untextured white/grey meshes in the old editor = materials it can't parse.
@@ -1656,7 +1721,7 @@ sessions; break one down into concrete items before starting it. Order = depende
     explicit per-GUID command); changing commands answer in one line (ok, GUID, new value); frames only on
     request, downscaled, one per visual check; verbose output goes to RisenMods.log / files, the agent greps it.
     The bridge skill must state these rules for agents
-  - [ ] NEXT SESSION (user 2026-10-17): start the bridge v0.
+  - [x] Bridge v0 DONE 2026-10-17: B0–B6 + hot reload, tested in menu and loaded worlds.
         v0 for our own development first (agent's proposal 2026-10-17, ~2-3 sessions): dev mod + named pipe +
         tiny client (`risen live <cmd>` or a script); commands: status (world, hero position/rotation), teleport /
         look direction, find entities near the hero (JSON, GUIDs), move/rotate by GUID live, time/weather (World
@@ -1697,7 +1762,7 @@ sessions; break one down into concrete items before starting it. Order = depende
           (around world Y, tilt and scale kept) via Entity::MoveTo. Refused: hero, carried, not spawned,
           > 100 m. USER CONFIRMED in World (Sara scene, crate Obj_Dec_Crate_01 scale 0.6): lifted 1 m twice,
           rotated 45 deg, the user jumped onto it at the new place (collision follows). Live only; save/load
-          of a moved object not tested. Open: freeze/release, pitch/roll, NPCs (allowed, not tested)
+          of a moved object not tested. Freeze/release done below; open: pitch/roll, NPCs (allowed, not tested)
           Plan was: `move <guid> x y z`, `rotate <guid> yaw [pitch roll]`, `freeze|release <guid>` - World Debug
           Freeze/SetPosition code moved into shared/ (or the bridge calls world_debug exports); GUID resolved
           every command; refuse NPC/hero/attached/out-of-range like World Debug unless `--force-npc` later
@@ -1715,11 +1780,51 @@ sessions; break one down into concrete items before starting it. Order = depende
           0.6.1 swapped in a running game, then look ~180 worked (user saw the turn). build.bat deploy puts
           live_verbs into bin\mods\live. Hooks (frame capture) still belong to the host -> restart.
           Later idea: same host/payload split for World Debug or a loader-level unload protocol for all mods
-    - [ ] B5 Frame: `frame [--width 960]` -> PNG in build/live/frame-<time>.png, reply = path only. D3D9 hook:
-          GetRenderTargetData of the back buffer in onDraw when a capture is pending, downscale, write PNG on the
-          worker thread (stb_image_write or own minimal PNG). Check it chains with menu.dll's hook and ReShade
+    - [x] B5 DONE 2026-10-17: `frame [--width 960]` -> PNG path only in JSON, host 0.7.0 build 13:14:48.
+          Backbuffer read before Present, WIC downscale/PNG on worker, width 64..2560/no upscale, no auto captures.
+          Agent inspected menu + Testlevel_Plane 960x540; --width 640 -> 640x360, requests 47–78 ms, menu/ReShade
+          installed. 26 parser/PNG/timeout/reset checks + 6 hook-chain checks passed; full C++ and release CLI built.
+          First launch failed: shared CreateDevice vtable was re-hooked after menu.dll -> stack overflow.
+          Fixed: install once, retain native target; regression + successful in-game rerun. Evidence
+          build/tests/crash-20261017-131408; backup/deploy-20261017-131519. See notes/live-bridge.md.
+          Follow-up coverage: actual MSAA and a real device Reset during capture (only cancellation unit-tested).
     - [x] B6 DONE 2026-10-17: skill risen-live-bridge, notes/live-bridge.md, AGENTS.md map. Was: skill (verbs, context rules above, examples) + row in
           notes/reference-implementations.md + notes/live-bridge.md (protocol)
+  - [x] Bridge v1 spawn DONE 2026-10-17: `spawn <template> [x y z [yaw]]`, one entity, default 3 m ahead/+50 cm,
+        relative to hero, return GUID. Native Template/Entity::Spawn with verified ABI/ownership/world guards;
+        39 API exports + 27 handler checks passed. Verbs 0.7.0 build 13:28:04, backup/deploy-20261017-132849.
+        Testlevel_Plane: crate/shield/Chicken visible, distinct GUIDs, hot reload preserves created objects;
+        user confirmed shield/Chicken work and ground-height crate supports an ordinary jump/standing on top.
+        Original crate at Y=99 was too high (~170 cm top); template IsClimbable=0, no climbing animation claimed.
+        Evidence build/tests/live-spawn + notes/live-bridge.md. Live only until saved; save/load still untested.
+  - [x] Live climbable toggle DONE 2026-10-17: `climbable <guid> [on|off]`, native setter with notifications,
+        stored/effective readback; 43 exports/native setter verified, 39 spawn/climbable checks passed.
+        Verbs 0.7.1 build 13:39:17 hot-reloaded, backup/deploy-20261017-133955. Existing crate 584D172F...
+        changed false->true. At Y=1 no animation; raised by 100 cm to Y=101 (top ~172 cm), USER CONFIRMED
+        animation appeared. Crate kept enabled/raised, game left running. Save/load of this live change untested.
+  - [x] Live freeze/release DONE 2026-10-17: `freeze <guid>` / `release <guid>` for loose unowned rigid-body
+        items, shared/rigid_body.h reused by World Debug; unknown flags retained, native notifications/wake.
+        Verbs 0.8.0 build 13:44:59 hot-reloaded, backup/deploy-20261017-134607. 52 exports / 53 bridge checks /
+        39 World Debug checks passed. Shield C91FBE2C... held at Y=199, release flags=0/gravity=true -> Y=-3;
+        USER CONFIRMED: "всё отлично". Game left running. Logs build/tests/live-physics.
+  - [x] Live rigid body for spawned crate DONE 2026-10-19: native 25 kg body, original Static box + Dynamic
+        clone in one actor. User confirmed landing on ground, side collision, standing/climbing and pushing.
+        Idle hanging fixed by host 0.8.1: detect moved rigid support, defer native floor query and leave idle
+        through native SetMovementMode(4). USER CONFIRMED drops from 1 m and 2 m, landing atop crate without input.
+        Hero descends slower than crate: this releases native locomotion, not a rigid attachment to its pose.
+        Host 07:57:14 / backup/deploy-20261019-075831; verbs 0.9.6 07:51:41 / backup/deploy-20261019-075358.
+        15 support + 95 handler checks; 89+11 exports/4 PE identities verified. Limits: unit scale, dynamic
+        non-NPC object, one enabled instance-owned box; other shapes, rotating platforms and save/load untested.
+        Failures/RE/evidence: notes/live-moving-support.md, build/tests/live-support/20261019-0754.
+  - [ ] DEFERRED until editor core + CLI + GUI are complete (user 2026-10-19): finish physics, including
+        this interaction test. Investigate how fully the hero can interact with active
+        physical objects such as crates and slabs/plates: pushing/moving, jumping/climbing/standing on them,
+        and native focus/use/activation where the object supports it. Check whether adding/releasing physics
+        breaks those interactions. This is a future test; the single crate drop does not establish it.
+        Additional scenario (user 2026-10-19): hero walks along an elongated physical object/platform
+        when it starts falling. Check continued walking and support, relative movement during descent,
+        landing, and whether the hero hangs, clips through or is thrown off. Distinguish walking off an
+        edge from a support bug; idle crate drops do not cover this case. Run later with prior warning.
   - [ ] "Bake": write a live change into the world files (risen-formats) so it survives a new game
 - [ ] 7.2 Safety layer of the bridge (agent's addition): allow-list of verbs, limits (spawn count, area, rate),
       undo of the last N commands, "live only" vs "bake into the world files", never touch saves without a backup.
@@ -1727,7 +1832,7 @@ sessions; break one down into concrete items before starting it. Order = depende
 - [ ] 7.3 (optional, later - user 2026-10-17: no real difference to the CLI / a plain API) MCP server + agent tooling: expose the bridge and the risen CLI as MCP tools, so Claude / GPT / any
       agent can work in the running game from a normal chat ("spawn 5 wolves behind me", "build a tower here").
       Plus describe-scene tools (what is around the hero, templates by name) so the model can plan
-- [ ] 7.4 Own editor in Rust with a GUI on risen-formats (5.21 "risen-editor GUI" item): viewer first, then
+- [ ] 7.4 After editor core + full CLI: GUI on risen-formats (5.21 "risen-editor GUI" item): viewer first, then
       editing; can talk to the live bridge (edit in the editor, see it in the game)
 - [ ] 7.5 Stream integration: chat commands (Twitch / YouTube / VK Play chat), donations (DonationAlerts,
       Streamlabs webhooks) and channel points -> a queue -> an LLM turns the request into bridge commands ->

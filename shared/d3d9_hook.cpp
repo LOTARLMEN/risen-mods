@@ -25,17 +25,17 @@ constexpr int kResetIndex = 16;        // IDirect3DDevice9
 constexpr int kPresentIndex = 17;
 
 // Swaps a vtable slot (vtables are shared by all objects of the class) and returns the previous entry.
-void* PatchVtable(void* object, int index, void* hook)
+template<class T> void PatchVtable(void* object, int index, void* hook, T& original)
 {
     void** slot = *reinterpret_cast<void***>(object) + index;
     if (*slot == hook)
-        return nullptr;
+        return;
     DWORD old;
-    VirtualProtect(slot, sizeof(void*), PAGE_EXECUTE_READWRITE, &old);
-    void* orig = *slot;
-    *slot = hook;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_EXECUTE_READWRITE, &old))
+        return;
+    original = reinterpret_cast<T>(*slot); // publish before another thread can enter the hook
+    InterlockedExchangePointer(slot, hook);
     VirtualProtect(slot, sizeof(void*), old, &old);
-    return orig;
 }
 
 void Draw(IDirect3DDevice9* dev)
@@ -72,6 +72,14 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
             Log("d3d9: overlay crashed (0x%08lX), overlay disabled", GetExceptionCode());
         }
     }
+    if (dev == g_device && g_callbacks.onBeforePresent && !g_drawFailed) {
+        __try {
+            g_callbacks.onBeforePresent(dev);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            g_drawFailed = true;
+            Log("d3d9: before-Present callback crashed (0x%08lX), callback disabled", GetExceptionCode());
+        }
+    }
     return g_origPresent(dev, src, dst, wnd, dirty);
 }
 
@@ -93,10 +101,8 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
     if (FAILED(hr) || !out || !*out || g_device)
         return hr;
     g_device = *out;
-    if (void* p = PatchVtable(g_device, kPresentIndex, reinterpret_cast<void*>(HookPresent)))
-        g_origPresent = reinterpret_cast<PresentFn>(p);
-    if (void* p = PatchVtable(g_device, kResetIndex, reinterpret_cast<void*>(HookReset)))
-        g_origReset = reinterpret_cast<ResetFn>(p);
+    PatchVtable(g_device, kPresentIndex, reinterpret_cast<void*>(HookPresent), g_origPresent);
+    PatchVtable(g_device, kResetIndex, reinterpret_cast<void*>(HookReset), g_origReset);
     HWND hwnd = params && params->hDeviceWindow ? params->hDeviceWindow : focus;
     Log("d3d9: device %p created for window %p (%ux%u)", g_device, hwnd, params ? params->BackBufferWidth : 0,
         params ? params->BackBufferHeight : 0);
@@ -108,9 +114,10 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
 IDirect3D9* WINAPI HookDirect3DCreate9(UINT sdk)
 {
     IDirect3D9* d3d = g_origCreate9(sdk);
-    if (d3d)
-        if (void* p = PatchVtable(d3d, kCreateDeviceIndex, reinterpret_cast<void*>(HookCreateDevice)))
-            g_origCreateDevice = reinterpret_cast<CreateDeviceFn>(p);
+    // Factories can share a vtable. Repatching it when another mod has chained above us would
+    // replace our saved native target with that mod's hook, making a two-hook recursion loop.
+    if (d3d && !g_origCreateDevice)
+        PatchVtable(d3d, kCreateDeviceIndex, reinterpret_cast<void*>(HookCreateDevice), g_origCreateDevice);
     return d3d;
 }
 
@@ -122,7 +129,7 @@ bool D3D9HookInstall(const D3D9Callbacks& callbacks)
     HMODULE engine = GetModuleHandleA("Engine.dll");
     if (!engine)
         return false;
-    g_origCreate9 = reinterpret_cast<Direct3DCreate9Fn>(
-        PatchImport(engine, "d3d9.dll", "Direct3DCreate9", reinterpret_cast<void*>(HookDirect3DCreate9)));
+    PatchImport(engine, "d3d9.dll", "Direct3DCreate9", reinterpret_cast<void*>(HookDirect3DCreate9),
+                reinterpret_cast<void**>(&g_origCreate9));
     return g_origCreate9 != nullptr;
 }

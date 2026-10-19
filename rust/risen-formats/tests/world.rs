@@ -46,6 +46,8 @@ fn disabled_sector_keeps_its_layers_and_reserved_word() {
         assert_eq!(p.archive.str(s.layers[0]), "Story_Layer");
         assert!(p.world().is_none());
         assert_eq!(p.write(), bytes);
+        assert!(risen_formats::document::validate("sector.sec", &bytes).is_ok());
+        assert!(risen_formats::document::validate("sector.wrl", &bytes).is_err());
     }
 }
 
@@ -59,6 +61,7 @@ fn legacy_sector_versions_do_not_have_a_layer_list() {
         assert_eq!(s.reserved, None);
         assert!(s.layers.is_empty());
         assert_eq!(p.write(), bytes);
+        assert!(risen_formats::document::validate("legacy.sec", &bytes).is_ok());
     }
 }
 
@@ -73,6 +76,8 @@ fn world_data_reference_is_present_from_version_36() {
         assert_eq!(p.world().unwrap().world_data_file.is_some(), version >= 36);
         assert!(p.sector().is_none());
         assert_eq!(p.write(), bytes);
+        assert!(risen_formats::document::validate("world.wrl", &bytes).is_ok());
+        assert!(risen_formats::document::validate("world.sec", &bytes).is_err());
     }
 }
 

@@ -2,15 +2,21 @@
 //! then atomically replace each file. A failure restores the files already written.
 use std::path::{Component, Path, PathBuf};
 use std::io::Write;
-use risen_formats::lrent::{Lrent, new_guid};
-use risen_formats::props::format_guid;
-use risen_formats::vfs::{GameVfs, VfsError};
-use risen_formats::world::ProjectFile;
-use risen_formats::wrldatasc::WorldData;
+use crate::lrent::{Lrent, new_guid};
+use crate::props::format_guid;
+use crate::vfs::{GameVfs, VfsError};
+use crate::world::ProjectFile;
+use crate::wrldatasc::WorldData;
 use serde::{Deserialize, Serialize};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const PROJECTS: &str = "data/common/projects";
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    let a = std::fs::canonicalize(a).unwrap_or_else(|_| a.to_path_buf());
+    let b = std::fs::canonicalize(b).unwrap_or_else(|_| b.to_path_buf());
+    a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+}
 
 pub struct Change {
     pub path: String,
@@ -64,7 +70,7 @@ pub fn plan(vfs: &GameVfs, name: &str, world: &str, donor: &str) -> Result<Vec<C
     }
     // This writer uses a game-shaped output tree, so do not silently ignore mount aliases.
     for e in [we, de] {
-        if !super::same_file(&e.loose, &vfs.root.join(&e.path)) {
+        if !same_file(&e.loose, &vfs.root.join(&e.path)) {
             return Err("project mounts with remapped physical paths are not supported for layer creation".into());
         }
     }
@@ -106,7 +112,7 @@ pub fn plan_sectors(vfs: &GameVfs, world: &str, enable: &[String], disable: &[St
         let mut sector = ProjectFile::read(&vfs.read(se)?)?;
         let strings = sector.archive.strings.clone();
         let body = sector.root.body.as_mut().ok_or("empty sector")?;
-        let risen_formats::props::ClassData::Sector(s) = &mut body.data else { return Err(format!("{name}.sec is not a sector").into()); };
+        let crate::props::ClassData::Sector(s) = &mut body.data else { return Err(format!("{name}.sec is not a sector").into()); };
         let mut changed = s.enabled != Some(*on as u8);
         s.enabled = Some(*on as u8);
         for p in &mut body.props.list {
@@ -140,7 +146,7 @@ pub fn plan_sectors(vfs: &GameVfs, world: &str, enable: &[String], disable: &[St
     }
     // The writer uses a game-shaped output tree, so do not silently ignore mount aliases.
     for e in sources {
-        if !super::same_file(&e.loose, &vfs.root.join(&e.path)) {
+        if !same_file(&e.loose, &vfs.root.join(&e.path)) {
             return Err("project mounts with remapped physical paths are not supported for sector edits".into());
         }
     }
@@ -189,7 +195,7 @@ pub fn ensure_game_closed(root: &Path) -> Result<()> {
             if ok != 0 {
                 let image = PathBuf::from(String::from_utf16_lossy(&name[..size as usize]));
                 if image.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("Risen.exe"))
-                    && super::same_file(&image, &game)
+                    && same_file(&image, &game)
                 { return Err("close Risen before changing world files".into()); }
             }
         }
@@ -201,9 +207,17 @@ pub fn ensure_game_closed(root: &Path) -> Result<()> {
 #[derive(Serialize, Deserialize)]
 struct Manifest { root: PathBuf, #[serde(default)] scope: Scope, files: Vec<BackupFile> }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Scope { #[default] World, Assets }
+pub enum Scope { #[default] World, Assets, Documents, File }
 #[derive(Serialize, Deserialize)]
-struct BackupFile { path: String, existed: bool }
+struct BackupFile {
+    path: String,
+    existed: bool,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    after_exists: bool,
+}
+
+fn yes() -> bool { true }
+fn is_true(value: &bool) -> bool { *value }
 
 #[cfg(test)]
 fn checked_path(root: &Path, relative: &str) -> Result<PathBuf> {
@@ -221,9 +235,16 @@ pub fn scoped_path(root: &Path, relative: &str, scope: Scope) -> Result<PathBuf>
         relative == "data/common/physics/compiled_collision_meshes.bin" ||
         relative.starts_with("data/common/meshes/") && ext.ends_with("._xmsh") ||
         relative.starts_with("data/common/physics/") && ext.ends_with("._xcom"));
-    if !(world || asset) || relative.contains(['\\', ':'])
+    let document = scope == Scope::Documents && (
+        relative.starts_with("data/common/projects/") && ext.ends_with(".wrl") ||
+        relative.starts_with("data/common/templates/") && ext.ends_with(".tple") ||
+        relative.starts_with("data/compiled/strings/") && ext.ends_with(".tab"));
+    let file = scope == Scope::File && !relative.contains('/') &&
+        [".lrent", ".sec", ".wrl", ".wrldatasc", ".tple", ".tab"].iter().any(|e| ext.ends_with(e));
+    if !((scope != Scope::File && world) || asset || document || file) || relative.contains(['\\', ':'])
         || relative.split('/').any(|s| s.is_empty() || s == "." || s == ".." || s.ends_with(['.', ' ']))
         || rel.components().any(|c| !matches!(c, Component::Normal(_)))
+        || relative.split('/').any(reserved_component)
     { return Err(format!("unsafe world-edit path: {relative}").into()); }
     let mut path = root.to_path_buf();
     for part in rel.components() {
@@ -236,6 +257,13 @@ pub fn scoped_path(root: &Path, relative: &str, scope: Scope) -> Result<PathBuf>
         }
     }
     Ok(path)
+}
+
+fn reserved_component(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") ||
+        ["COM", "LPT"].iter().any(|p| stem.strip_prefix(p)
+            .is_some_and(|n| n.len() == 1 && matches!(n.as_bytes()[0], b'1'..=b'9')))
 }
 
 pub fn is_reparse(meta: &std::fs::Metadata) -> bool {
@@ -288,6 +316,31 @@ pub fn apply_assets(root: &Path, changes: &[Change], expected: &[Option<Vec<u8>>
 
 fn apply_scoped_with(root: &Path, changes: &[Change], scope: Scope, expected: Option<&[Option<Vec<u8>>]>,
     mut write: impl FnMut(&Path, &[u8]) -> Result<()>) -> Result<PathBuf> {
+    let edits: Vec<_> = changes.iter().map(|c| Mutation {
+        path: &c.path, bytes: Some(&c.bytes), replace: c.replace,
+    }).collect();
+    apply_mutations_with(root, &edits, scope, expected, |path, bytes| {
+        write(path, bytes.ok_or("legacy transaction cannot delete a file")?)
+    })
+}
+
+pub(crate) struct Mutation<'a> {
+    pub path: &'a str,
+    pub bytes: Option<&'a [u8]>,
+    pub replace: bool,
+}
+
+pub(crate) fn apply_documents(root: &Path, changes: &[Mutation<'_>], scope: Scope,
+    expected: &[Option<Vec<u8>>]) -> Result<PathBuf> {
+    if !matches!(scope, Scope::Documents | Scope::File) { return Err("expected document scope".into()); }
+    for c in changes {
+        if let Some(bytes) = c.bytes { crate::document::validate(c.path, bytes)?; }
+    }
+    apply_mutations_with(root, changes, scope, Some(expected), replace_bytes)
+}
+
+fn apply_mutations_with(root: &Path, changes: &[Mutation<'_>], scope: Scope, expected: Option<&[Option<Vec<u8>>]>,
+    mut write: impl FnMut(&Path, Option<&[u8]>) -> Result<()>) -> Result<PathBuf> {
     ensure_game_closed(root)?;
     let root = std::fs::canonicalize(root)?;
     let paths: Vec<_> = changes.iter().map(|c| scoped_path(&root, &c.path, scope)).collect::<Result<_>>()?;
@@ -297,7 +350,12 @@ fn apply_scoped_with(root: &Path, changes: &[Change], scope: Scope, expected: Op
         if !change.replace && before[i].is_some() { return Err(format!("{} already exists", paths[i].display()).into()); }
         if changes[..i].iter().any(|c| c.path.eq_ignore_ascii_case(&change.path)) { return Err("duplicate output path".into()); }
     }
-    let backup = root.join(if scope == Scope::Assets { "risen-mods/backup/asset-edits" } else { "risen-mods/backup/world-edits" }).join(unique());
+    let backup = root.join(match scope {
+        Scope::Assets => "risen-mods/backup/asset-edits",
+        Scope::World => "risen-mods/backup/world-edits",
+        Scope::Documents | Scope::File => "risen-mods/backup/document-edits",
+    }).join(unique());
+    let backup = crate::document::resolve_path(&backup)?;
     std::fs::create_dir_all(&backup)?;
     for (i, change) in changes.iter().enumerate() {
         if let Some(bytes) = &before[i] {
@@ -305,20 +363,24 @@ fn apply_scoped_with(root: &Path, changes: &[Change], scope: Scope, expected: Op
             std::fs::write(&path, bytes)?;
             if std::fs::read(&path)? != *bytes { return Err("backup verification failed".into()); }
         }
-        let after = backup.join(format!("{i}.after"));
-        std::fs::write(&after, &change.bytes)?;
-        if std::fs::read(&after)? != change.bytes { return Err("installed snapshot verification failed".into()); }
+        if let Some(bytes) = change.bytes {
+            let after = backup.join(format!("{i}.after"));
+            std::fs::write(&after, bytes)?;
+            if std::fs::read(&after)? != bytes { return Err("installed snapshot verification failed".into()); }
+        }
     }
-    let manifest = Manifest { root, scope, files: changes.iter().zip(&before).map(|(c, b)| BackupFile { path: c.path.clone(), existed: b.is_some() }).collect() };
+    let manifest = Manifest { root, scope, files: changes.iter().zip(&before).map(|(c, b)| BackupFile {
+        path: c.path.to_string(), existed: b.is_some(), after_exists: c.bytes.is_some(),
+    }).collect() };
     std::fs::write(backup.join("manifest.json"), serde_json::to_vec_pretty(&manifest)?)?;
     ensure_game_closed(&manifest.root)?;
     let mut applied = 0;
     let result = (|| -> Result<()> {
         for (i, change) in changes.iter().enumerate() {
             if read_optional(&paths[i])? != before[i] { return Err(format!("{} changed during preparation", paths[i].display()).into()); }
-            write(&paths[i], &change.bytes)?;
+            write(&paths[i], change.bytes)?;
             applied += 1;
-            if std::fs::read(&paths[i])? != change.bytes { return Err("written file verification failed".into()); }
+            if read_optional(&paths[i])?.as_deref() != change.bytes { return Err("written file verification failed".into()); }
         }
         Ok(())
     })();
@@ -326,7 +388,7 @@ fn apply_scoped_with(root: &Path, changes: &[Change], scope: Scope, expected: Op
         let mut failures = Vec::new();
         for i in (0..applied).rev() {
             let rollback = (|| -> Result<()> {
-                if read_optional(&paths[i])?.as_ref() != Some(&changes[i].bytes) { return Err("file changed after write".into()); }
+                if read_optional(&paths[i])?.as_deref() != changes[i].bytes { return Err("file changed after write".into()); }
                 match &before[i] {
                     Some(bytes) => atomic_write(&paths[i], bytes)?,
                     None => std::fs::remove_file(&paths[i])?,
@@ -348,11 +410,22 @@ pub fn restore_assets(backup: &Path, force: bool) -> Result<()> {
     restore_scoped(backup, force, Scope::Assets)
 }
 
+/// Restore document edits only; legacy world/asset backups retain their own commands.
+pub fn restore_documents(backup: &Path, force: bool) -> Result<()> {
+    let m: Manifest = serde_json::from_slice(&std::fs::read(backup.join("manifest.json"))?)?;
+    if !matches!(m.scope, Scope::Documents | Scope::File) { return Err("not a document backup".into()); }
+    restore_scoped(backup, force, m.scope)
+}
+
 fn restore_scoped(backup: &Path, force: bool, scope: Scope) -> Result<()> {
     restore_scoped_with(backup, force, scope, replace_optional)
 }
 
 fn replace_optional(path: &Path, bytes: &Option<Vec<u8>>) -> Result<()> {
+    replace_bytes(path, bytes.as_deref())
+}
+
+fn replace_bytes(path: &Path, bytes: Option<&[u8]>) -> Result<()> {
     match bytes {
         Some(bytes) => atomic_write(path, bytes)?,
         None => {
@@ -360,7 +433,7 @@ fn replace_optional(path: &Path, bytes: &Option<Vec<u8>>) -> Result<()> {
             // Drop folders the install created (e.g. RisenMods/); remove_dir fails on non-empty ones.
             let mut dir = path.parent();
             while let Some(d) = dir {
-                if d.file_name().is_some_and(|n| ["common", "meshes", "physics", "projects", "World"].iter()
+                if d.file_name().is_some_and(|n| ["common", "meshes", "physics", "projects", "templates", "strings", "World"].iter()
                     .any(|stop| n.eq_ignore_ascii_case(stop))) || std::fs::remove_dir(d).is_err() { break; }
                 dir = d.parent();
             }
@@ -373,16 +446,29 @@ fn restore_scoped_with(backup: &Path, force: bool, scope: Scope,
     mut write: impl FnMut(&Path, &Option<Vec<u8>>) -> Result<()>) -> Result<()> {
     let m: Manifest = serde_json::from_slice(&std::fs::read(backup.join("manifest.json"))?)?;
     if m.scope != scope { return Err(format!("backup scope is {:?}; use the matching restore command", m.scope).into()); }
-    let root = std::fs::canonicalize(&m.root)?;
+    let root = if matches!(scope, Scope::Documents | Scope::File) {
+        crate::document::resolve_path(&m.root)?
+    } else { std::fs::canonicalize(&m.root)? };
     ensure_game_closed(&root)?;
     let mut files = Vec::new();
     for (i, file) in m.files.iter().enumerate() {
         let path = scoped_path(&root, &file.path, scope)?;
+        if !file.after_exists && !matches!(scope, Scope::Documents | Scope::File) {
+            return Err("legacy world/asset backups cannot describe deleted outputs".into());
+        }
+        if scope == Scope::File {
+            if let Some(game) = crate::document::installed_root(&path) { ensure_game_closed(&game)?; }
+        }
         if m.files[..i].iter().any(|f| f.path.eq_ignore_ascii_case(&file.path)) { return Err("duplicate path in backup".into()); }
         let before = if file.existed { Some(std::fs::read(backup.join(format!("{i}.before")))?) } else { None };
+        let after = if file.after_exists { Some(std::fs::read(backup.join(format!("{i}.after")))?) } else { None };
+        if matches!(scope, Scope::Documents | Scope::File) {
+            if let Some(bytes) = &before { crate::document::validate(&file.path, bytes)?; }
+            if let Some(bytes) = &after { crate::document::validate(&file.path, bytes)?; }
+        }
         let current = read_optional(&path)?;
         if current == before { continue; }
-        if !force && current.as_ref() != Some(&std::fs::read(backup.join(format!("{i}.after")))?) {
+        if !force && current != after {
             return Err(format!("{} has subsequent edits; use --force to restore anyway", path.display()).into());
         }
         files.push((path, before, current));
@@ -560,6 +646,37 @@ mod tests {
         restore_assets(&backup,false).unwrap();
     }
     #[test]
+    fn document_deletion_rolls_back_on_later_write_failure_and_failed_restore_reinstates_absence() {
+        let t = Temp::new();
+        let original = b"[Sector.List]\nOld=true\n";
+        let added = b"[Sector.List]\nNew=true\n";
+        t.file("data/common/projects/old.wrldatasc", original);
+        let changes = [
+            Mutation { path: "data/common/projects/old.wrldatasc", bytes: None, replace: true },
+            Mutation { path: "data/common/projects/new.wrldatasc", bytes: Some(added), replace: false },
+        ];
+        let expected = [Some(original.to_vec()), None];
+        let mut n = 0;
+        let error = apply_mutations_with(&t.0, &changes, Scope::Documents, Some(&expected), |p,b| {
+            n += 1; if n == 2 { return Err("injected document write failure".into()); }
+            replace_bytes(p,b)
+        }).unwrap_err();
+        assert!(error.to_string().contains("rollback failures: []"));
+        assert_eq!(std::fs::read(t.0.join(changes[0].path)).unwrap(), original);
+        assert!(!t.0.join(changes[1].path).exists());
+        let backup = apply_documents(&t.0, &changes, Scope::Documents, &expected).unwrap();
+        let mut n = 0;
+        let error = restore_scoped_with(&backup, false, Scope::Documents, |p,b| {
+            n += 1; if n == 2 { return Err("injected document restore failure".into()); }
+            replace_optional(p,b)
+        }).unwrap_err();
+        assert!(error.to_string().contains("restore rollback failures: []"));
+        assert!(!t.0.join(changes[0].path).exists());
+        assert_eq!(std::fs::read(t.0.join(changes[1].path)).unwrap(), added);
+        restore_documents(&backup, false).unwrap();
+        assert_eq!(std::fs::read(t.0.join(changes[0].path)).unwrap(), original);
+    }
+    #[test]
     fn collisions_traversal_and_reserved_names_are_refused() {
         let t = Temp::new();
         t.file("data/common/projects/New.sec", b"original");
@@ -608,6 +725,19 @@ mod tests {
         std::fs::remove_dir(t.0.join("bin")).unwrap();
         let game = start("bin");
         assert!(ensure_game_closed(&t.0).is_err());
+        let output = t.0.join("data/common/projects/check.wrldatasc");
+        let bytes = b"[Sector.List]\nCheck=true\n".to_vec();
+        let plan = crate::document::Plan::write(&t.0, &output, None, bytes.clone(), true).unwrap();
+        assert!(plan.apply().is_err());
+        let other_context = Temp::new();
+        let plan = crate::document::Plan::write(&other_context.0, &output, None, bytes.clone(), true).unwrap();
+        assert!(plan.apply().is_err()); // an explicit file still belongs to the real game
+        assert!(!output.exists());
+        assert!(!t.0.join("risen-mods/backup").exists());
+        let staged = t.0.join("risen-mods/build/check.wrldatasc");
+        let report = crate::document::Plan::write(&t.0, &staged, None, bytes, true).unwrap().apply().unwrap();
+        restore_documents(&report.backup.unwrap(), false).unwrap();
+        assert!(!staged.exists());
         drop(game);
         assert!(ensure_game_closed(&t.0).is_ok());
         drop(other);

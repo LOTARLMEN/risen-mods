@@ -23,7 +23,9 @@ CLI: build `cargo build --release` in `rust\` (GNU toolchain on D:, see repo AGE
 3. Validate the staged result: parse back, byte-identical round trips for untouched data
    (`lrent-check`, `tple-check`, `projects-check`, `world-data-check`), relevant `tools\test-*.ps1`.
 4. Install transactionally:
-   - world files: `layer-create` / scene installers -> `backup\world-edits\<id>` with manifest;
+   - world registration: `layer-create` / `sector-set` -> `backup\world-edits\<id>` with manifest;
+   - ordinary document saves (move/copy/spawn/delete, placement, template-copy, TAB) ->
+     `backup\document-edits\<id>`; use the printed path, as standalone staging keeps backups under its output parent;
    - meshes/colliders/caches: `asset-install <bundle.json> [--dry-run]` -> `backup\asset-edits\<id>`.
      `compiled_meshes.bin` and `compiled_collision_meshes.bin` must both match the installed resources.
 5. Verify: readback, SHA256 of unrelated DLL/INI/data unchanged. Report backup ids.
@@ -31,6 +33,8 @@ CLI: build `cargo build --release` in `rust\` (GNU toolchain on D:, see repo AGE
 ## Restore
 - `risen world-restore 'backup\world-edits\<id>'` / `risen asset-restore 'backup\asset-edits\<id>'` - scopes differ,
   never cross them.
+- New ordinary document saves use `risen document-restore '<printed backup path>'`; older world/asset
+  manifests retain their original restore command. An unchanged save produces no backup.
 - Backups chain: restore the NEWEST first. Later edits block a restore; find out why instead of adding `--force`.
 - Current chain is recorded in TODO.md / DEVELOPMENT_LOG.md (e.g. "restore before ...") - follow it.
 

@@ -98,29 +98,9 @@ fn entity_bounds(vfs: &GameVfs, layer: &Lrent, i: usize) -> Result<[f32; 6], Box
     }
 }
 
-/// Placement installs get the same verified snapshots/rollback as layer creation. Explicit scratch
-/// outputs are ordinary files; writes to game project paths always go through project::apply.
-fn save_placement(vfs: &GameVfs, layer: &EditLayer, out: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
-    if out.is_none() && !layer.default_writable { return Err("NoPhysical=true: use --out or enable loose files".into()); }
-    let dest = out.clone().unwrap_or_else(|| layer.loose.clone());
-    let absolute = std::path::absolute(&dest)?;
-    let mut ancestor = absolute.as_path();
-    let mut tail = Vec::new();
-    while !ancestor.exists() {
-        tail.push(ancestor.file_name().ok_or("output has no filename")?.to_os_string());
-        ancestor = ancestor.parent().ok_or("output has no existing parent")?;
-    }
-    let mut resolved = std::fs::canonicalize(ancestor)?;
-    for name in tail.iter().rev() { resolved.push(name); }
-    let root = std::fs::canonicalize(&vfs.root)?;
-    if resolved.starts_with(&root) && !resolved.starts_with(root.join("risen-mods")) {
-        let path = resolved.strip_prefix(&root)?.to_string_lossy().replace('\\', "/");
-        let bytes = layer.lrent.write(); Lrent::read(&bytes)?;
-        let backup = project::apply(&root, &[project::Change { path, bytes, replace: true }])?;
-        println!("BACKUP: {}", backup.display());
-        println!("RESTORE: risen world-restore \"{}\"", backup.display());
-    } else { layer.save(out)?; }
-    Ok(())
+/// Placement uses the same captured baseline, document validation and transaction as other edits.
+fn save_placement(_vfs: &GameVfs, layer: &EditLayer, out: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
+    layer.save(out)
 }
 
 pub(super) fn physics(vfs: &GameVfs, source: &str, spec: &str, mode: &str, out: Option<PathBuf>, dry: bool)

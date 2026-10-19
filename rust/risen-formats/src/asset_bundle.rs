@@ -1,6 +1,6 @@
 //! Explicitly scoped staged installation of static mesh/collision resources and world registration.
-use std::path::{Component, Path, PathBuf};
-use risen_formats::{archive::Archive, bin_io::Reader, geometry::Mesh, lrent::Lrent,
+use std::path::{Component, Path};
+use crate::{archive::Archive, bin_io::Reader, geometry::Mesh, lrent::Lrent,
     props::PropertyObject, world::ProjectFile, wrldatasc::WorldData, xcom::CollisionMesh};
 use serde::Deserialize;
 use crate::project::{self, Change, Scope};
@@ -70,13 +70,6 @@ pub fn plan(root: &Path, manifest: &Path) -> Result<(Vec<Change>, Vec<Option<Vec
         changes.push(Change { path: file.path, bytes, replace: before.is_some() }); expected.push(before);
     }
     Ok((changes, expected))
-}
-
-pub fn install(root: &Path, manifest: &Path, dry_run: bool) -> Result<Option<PathBuf>> {
-    let (changes, expected) = plan(root, manifest)?;
-    for c in &changes { println!("{} {} ({} bytes)", if c.replace { "update" } else { "create" }, c.path, c.bytes.len()); }
-    if dry_run { return Ok(None); }
-    Ok(Some(project::apply_assets(root, &changes, &expected)?))
 }
 
 #[cfg(test)]

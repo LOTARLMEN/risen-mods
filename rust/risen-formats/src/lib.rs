@@ -1,16 +1,20 @@
 //! Readers/writers for Risen (Genome engine) data files.
 
 pub mod archive;
+pub mod asset_bundle;
 pub mod bin_io;
 pub mod bounds;
 pub mod collision;
 pub mod collider;
 pub mod contact;
+pub mod document;
+pub mod enums;
 pub mod geometry;
 pub mod lrent;
 pub mod pak;
 pub mod physics;
 pub mod placement;
+pub mod project;
 pub mod props;
 pub mod resource;
 pub mod spawn;
@@ -18,6 +22,7 @@ pub mod strs;
 pub mod sweep;
 pub mod tab;
 pub mod tple;
+pub mod value;
 pub mod vfs;
 pub mod world;
 pub mod wrldatasc;

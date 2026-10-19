@@ -11,14 +11,13 @@ use risen_formats::props::{PropertyObject, format_value};
 use risen_formats::strs::Unknown;
 use risen_formats::tab::Tab;
 use risen_formats::tple::Tple;
-use risen_formats::vfs::{GameVfs, Source, VfsError};
+use risen_formats::vfs::{GameVfs, VfsError};
 use risen_formats::world::ProjectFile;
 use serde::Serialize;
 use risen_formats::wrldatasc::WorldData;
 
-mod project;
+use risen_formats::{asset_bundle, document, project};
 mod geometry;
-mod asset_bundle;
 mod live;
 
 const PROJECTS: &str = "data/common/projects";
@@ -128,6 +127,12 @@ enum Cmd {
     WorldRestore {
         backup: PathBuf,
         /// Discard subsequent edits to the affected files
+        #[arg(long)]
+        force: bool,
+    },
+    /// Restore a document save (layers, templates, localisation, or an explicit staged output)
+    DocumentRestore {
+        backup: PathBuf,
         #[arg(long)]
         force: bool,
     },
@@ -491,6 +496,8 @@ enum Cmd {
     /// `live move <guid> x y z`, `live rotate <guid> yaw`,
     /// `live time HH:MM`, `live weather on|off|list|<state>` (weather needs World Debug on),
     /// `live reload` (load a new bin\mods\live\live_verbs.dll without restarting the game);
+    /// `live frame [--width 960]` (one game frame to PNG, reply contains its path);
+    /// `live spawn <template> [x y z [yaw]]` (one object, default 3 m ahead; coordinates relative to hero);
     /// `live --raw '{"cmd":"status"}'` sends a request as is.
     /// Exit code 1 when the reply has "ok":false
     Live {
@@ -614,18 +621,17 @@ fn strings_pak(game: &Path) -> PathBuf {
 /// A string table opened for editing: the loose data\compiled\strings\<table>.tab if one exists, else the pak copy.
 struct EditTab {
     src: String,
-    loose: PathBuf,
     tab: Tab,
-    default_writable: bool,
+    target: document::Target,
 }
 
 fn open_tab_for_edit(vfs: &GameVfs, table: &str) -> Result<EditTab, Box<dyn std::error::Error>> {
     let name = if table.to_lowercase().ends_with(".tab") { table.to_string() } else { format!("{table}.tab") };
     let pe = vfs.find(STRINGS, &name)?;
-    let loose = pe.loose.clone();
     let (src, data) = (vfs.source(pe), vfs.read(pe)?);
     let tab = Tab::read(&data).map_err(|e| format!("{src}: {e}"))?;
-    Ok(EditTab { src, loose, tab, default_writable: !vfs.no_physical || matches!(pe.source, Source::Loose(_)) })
+    let target = document::Target::mounted(vfs, pe, &data)?;
+    Ok(EditTab { src, tab, target })
 }
 
 impl EditTab {
@@ -637,17 +643,7 @@ impl EditTab {
     }
 
     fn save(&self, out: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
-        if out.is_none() && !self.default_writable {
-            return Err("NoPhysical=true: the game ignores loose overrides; use --out or enable them in the mountlist".into());
-        }
-        let bytes = self.tab.write();
-        Tab::read(&bytes).map_err(|e| format!("written table does not read back: {e}"))?;
-        let dest = out.unwrap_or_else(|| self.loose.clone());
-        if let Some(dir) = dest.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        std::fs::write(&dest, &bytes)?;
-        println!("wrote {} ({} bytes)", dest.display(), bytes.len());
+        print_saved(self.target.plan(self.tab.write(), out.as_deref())?.apply()?);
         Ok(())
     }
 }
@@ -659,21 +655,24 @@ struct EditLayer {
     /// Where edits are written (the loose file)
     loose: PathBuf,
     lrent: Lrent,
-    default_writable: bool,
+    target: document::Target,
 }
 
 fn open_layer_for_edit(vfs: &GameVfs, layer: &str) -> Result<EditLayer, Box<dyn std::error::Error>> {
     // A .lrent file on disk is edited in place (unless --out).
     if Path::new(layer).is_file() {
-        let lrent = Lrent::read(&std::fs::read(layer)?).map_err(|e| format!("{layer}: {e}"))?;
-        return Ok(EditLayer { src: layer.to_string(), loose: PathBuf::from(layer), lrent, default_writable: true });
+        let bytes = std::fs::read(layer)?;
+        let lrent = Lrent::read(&bytes).map_err(|e| format!("{layer}: {e}"))?;
+        let target = document::Target::file(vfs, Path::new(layer), &bytes);
+        return Ok(EditLayer { src: layer.to_string(), loose: PathBuf::from(layer), lrent, target });
     }
     let name = if layer.to_lowercase().ends_with(".lrent") { layer.to_string() } else { format!("{layer}.lrent") };
     let pe = vfs.find(PROJECTS, &name)?;
     let loose = pe.loose.clone();
     let (src, data) = (vfs.source(pe), vfs.read(pe)?);
     let lrent = Lrent::read(&data).map_err(|e| format!("{src}: {e}"))?;
-    Ok(EditLayer { src, loose, lrent, default_writable: !vfs.no_physical || matches!(pe.source, Source::Loose(_)) })
+    let target = document::Target::mounted(vfs, pe, &data)?;
+    Ok(EditLayer { src, loose, lrent, target })
 }
 
 impl EditLayer {
@@ -696,17 +695,7 @@ impl EditLayer {
 
     /// Writes the layer to `out` or the loose file (after checking that it reads back).
     fn save(&self, out: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
-        if out.is_none() && !self.default_writable {
-            return Err("NoPhysical=true: the game ignores loose overrides; use --out or enable them in the mountlist".into());
-        }
-        let bytes = self.lrent.write();
-        Lrent::read(&bytes).map_err(|e| format!("written layer does not read back: {e}"))?;
-        let dest = out.unwrap_or_else(|| self.loose.clone());
-        if let Some(dir) = dest.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        std::fs::write(&dest, &bytes)?;
-        println!("wrote {} ({} bytes)", dest.display(), bytes.len());
+        print_saved(self.target.plan(self.lrent.write(), out.as_deref())?.apply()?);
         Ok(())
     }
 
@@ -732,6 +721,17 @@ impl EditLayer {
         self.lrent.translate(imp.index, d)?;
         Ok(imp.index)
     }
+}
+
+fn print_saved(report: document::SaveReport) {
+    for file in report.files {
+        if let Some(bytes) = file.after { println!("wrote {} ({} bytes)", file.path.display(), bytes.len()); }
+        else { println!("removed override {}", file.path.display()); }
+    }
+    if let Some(backup) = report.backup {
+        println!("BACKUP: {}", backup.display());
+        println!("RESTORE: risen document-restore \"{}\"", backup.display());
+    } else { println!("already in the requested state"); }
 }
 
 /// Loads a layer from a file path, or from projects.pak by name / path (".lrent" optional).
@@ -1040,10 +1040,17 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             project::restore(&backup, force)?;
             println!("restored {}", backup.display());
         }
+        Cmd::DocumentRestore { backup, force } => {
+            project::restore_documents(&backup, force)?;
+            println!("restored {}", backup.display());
+        }
         Cmd::AssetInstall { manifest, dry_run } => {
             let vfs = GameVfs::open(game_dir(cli.game)?)?;
             if vfs.no_physical { return Err("NoPhysical=true: enable loose files before installing an asset bundle".into()); }
-            if let Some(backup) = asset_bundle::install(&vfs.root, &manifest, dry_run)? {
+            let (changes, expected) = asset_bundle::plan(&vfs.root, &manifest)?;
+            for c in &changes { println!("{} {} ({} bytes)", if c.replace { "update" } else { "create" }, c.path, c.bytes.len()); }
+            if !dry_run {
+                let backup = project::apply_assets(&vfs.root, &changes, &expected)?;
                 println!("BACKUP: {}", backup.display());
                 println!("RESTORE: risen asset-restore \"{}\"", backup.display());
             }
@@ -1471,12 +1478,11 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             if dry_run {
                 println!("would write {} ({} bytes)", dest.display(), bytes.len());
             } else {
-                if let Some(dir) = dest.parent().filter(|p| !p.as_os_str().is_empty()) {
-                    std::fs::create_dir_all(dir)?;
+                let plan = document::Plan::write(&vfs.root, &dest, None, bytes, true)?;
+                if plan.is_installed() && vfs.no_physical {
+                    return Err("NoPhysical=true: use --out for staging or enable loose overrides".into());
                 }
-                use std::io::Write;
-                std::fs::OpenOptions::new().write(true).create_new(true).open(&dest)?.write_all(&bytes)?;
-                println!("wrote {} ({} bytes)", dest.display(), bytes.len());
+                print_saved(plan.apply()?);
             }
         }
         Cmd::Templates { filter, props, json } => {

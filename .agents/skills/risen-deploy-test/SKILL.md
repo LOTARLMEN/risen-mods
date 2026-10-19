@@ -14,6 +14,11 @@ Paths: repo `risen-mods\`, game `..\` (`bin\Risen.exe`, `bin\mods\`). PowerShell
   `tools\check-world-debug-controls.bat`, `tools\check-world-trace.bat`. Don't deploy on a failure.
 
 ## 2. Make sure the game is closed
+Close before deploying loaded host/mod DLLs. Latest user instruction 2026-10-19 also requires closing
+Risen after a completed test/test session without asking again, replacing the earlier leave-running rule.
+Keep it open between steps of the same ongoing test; `bin/mods/live/live_verbs.dll` supports backup + copy
++ `risen live reload` while running (risen-live-bridge skill). Respect an explicit request to keep playing.
+
 ```powershell
 $exe = '<game>\bin\Risen.exe'
 Get-Process | ? { $_.Path -eq $exe }
@@ -44,6 +49,8 @@ it while the user is still playing; if unsure, ask.
 - Before relaunching after a crash, preserve evidence first (skill `risen-crash-triage`).
 
 ## 5. Report
+After the test/test session is finished, close the exact game process gracefully and verify exit;
+do not save for the user. Report whether the game is closed.
 Tell the user exactly which build is in `bin\` (file + LastWriteTime + version), the backup path, what the
 log confirmed, and what remains for hands-on testing. Startup success is not a hands-on pass. Record it in
 DEVELOPMENT_LOG.md (skill `risen-devlog`).

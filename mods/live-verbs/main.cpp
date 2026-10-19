@@ -11,15 +11,19 @@
 #include <cstdlib>
 #include <cstring>
 #include "common.h"
+#include "rigid_body.h"
 
 namespace {
-constexpr char kVersion[]="0.6.1";
+constexpr char kVersion[]="0.9.6";
 constexpr int kReply=32768,kArg=64; // reply line, one argument
 // Rev.2045 PE timestamps: the bridge reads fields/layouts verified only for this build.
 constexpr DWORD kGameStamp=0x63c9aff6,kScriptStamp=0x63c9b014,kEngineStamp=0x63ca945d;
 
 struct Entity { void* e=nullptr; };
 struct Vec3 {float x,y,z;};
+// Native Template is an owning 8-byte eCTemplateEntityProxy. Spawn takes it by value via an ABI pointer
+// and destroys that argument itself; keep our source proxy and pass a separately copy-constructed one.
+struct Template {void* proxy=nullptr;};
 struct Api {
     Entity* (*player)(Entity*);
     bool (*dialog)();
@@ -53,6 +57,83 @@ struct Api {
 int g_api=0; // 0 not tried, 1 ready, -1 failed
 int g_idSlot=0; // vtable slot of the virtual GetID (eCEntity / eCDynamicEntity), 0 = entity verbs disabled
 bool g_clockOk=false,g_versionOk=false;
+
+struct SpawnApi {
+    Template* (*create)(Template*,const char*);
+    Template* (*copy)(Template*,const Template*);
+    void (*free)(Template*);
+    bool (*valid)(const Template*);
+    Entity* (*spawn)(Entity*,Template*,const float*,bool);
+    void* (*systemSector)(void*);
+    bool (*sectorData)(const void*);
+    void* (*systemLayer)(void*);
+    const void* (*layerContext)(const void*);
+    void* createDynamic;
+    void* proxyCtor;
+} s{};
+int g_spawnApi=0;
+struct ClimbApi {
+    const void* (*shape)(const Entity*);
+    const bool* (*get)(const void*);
+    bool (*effective)(const void*);
+    void (*set)(void*,const bool*);
+} c{};
+int g_climbApi=0;
+struct PhysicsApi {
+    bool (*bodyValid)(const Entity*);
+    void* (*body)(const Entity*);
+    uint32_t (*flags)(const Entity*);
+    void* (*setFlags)(Entity*,const uint32_t*);
+    void (*stop)(void*);
+    void (*enablePhysics)(void*,const bool*);
+    const bool* (*physicsEnabled)(const void*);
+    void (*wakeCounter)(void*,const float*);
+    void (*sleep)(void*,bool);
+} p{};
+int g_physicsApi=0;
+struct EnumValue {void* vtable;uint32_t value,padding;};
+struct ShapeList {void** data;int count,capacity;};
+struct SweepGroups {void* vtable;const int* data;int count,capacity;};
+struct RigidApi {
+    void* (*make)();
+    bool (*add)(void*,void*);
+    bool (*remove)(void*,void*);
+    unsigned long (*release)(void*);
+    void (*mass)(void*,const float*);
+    const float* (*getMass)(const void*);
+    const ShapeList* (*shapes)(const void*);
+    const EnumValue* (*type)(const void*);
+    const EnumValue* (*group)(const void*);
+    void (*setGroup)(void*,const EnumValue*);
+    void (*destroyPhysics)(void*);
+    void (*createPhysics)(void*);
+    const void* (*physicsObject)(const void*);
+    bool (*validPhysics)(const void*);
+    void (*enter)(void*);
+    const EnumValue* (*shapeGroup)(const void*);
+    void* (*shapeOwner)(void*);
+    void (*setShapeGroup)(void*,int,int);
+    const bool* (*disabled)(const void*);
+    const bool* (*noResponse)(const void*);
+    void* (*scene)();
+    bool (*canCollide)(const void*,int,int);
+    const SweepGroups* (*sweepGroups)();
+    void* (*clone)(void*);
+    int (*addShape)(void*,void*);
+    void (*removeShape)(void*,void*);
+    const void* (*character)(const Entity*);
+    const float* (*spatial)(const void*);
+    void (*refreshFloor)(void*,bool);
+    void (*checkChangedStates)(void*);
+    int (*movementMode)(const void*);
+    void (*setMovementMode)(void*,int);
+    void* (*goalGround)(const void*);
+    bool (*standing)(const void*);
+    const bool* (*pushIdle)(const void*);
+    void (*setPushIdle)(void*,const bool*);
+    void* (*proxyEntity)(void*);
+} d{};
+int g_rigidApi=0;
 
 // One request in flight. The pipe thread owns it until it posts; the game thread claims it
 
@@ -123,6 +204,124 @@ bool ApiInit() {
     g_api=ok?1:-1;
     Log("API: %s, game build %s, clock %s",ok?"resolved":"disabled",g_versionOk?"Rev.2045":"UNKNOWN",g_clockOk?"ok":"unavailable");
     return ok;
+}
+
+bool SpawnInit() {
+    if(g_spawnApi)return g_spawnApi>0;
+    if(!g_versionOk)return false;
+    HMODULE script=GetModuleHandleA("Script.dll"),game=GetModuleHandleA("Game.dll"),engine=GetModuleHandleA("Engine.dll");
+    bool ok=true;
+#define SPAWN_API(MEMBER,MODULE,SYMBOL) ok=Resolve(MODULE,s.MEMBER,SYMBOL)&&ok
+    SPAWN_API(create,script,"??0Template@@QEAA@PEBD@Z");
+    SPAWN_API(copy,script,"??0Template@@QEAA@AEBV0@@Z");
+    SPAWN_API(free,script,"??1Template@@QEAA@XZ");
+    SPAWN_API(valid,script,"?IsValid@Template@@QEBA_NXZ");
+    SPAWN_API(spawn,script,"?Spawn@Entity@@SA?AV1@VTemplate@@AEBVbCMatrix@@_N@Z");
+    SPAWN_API(systemSector,game,"?GetSystemSector@gCWorld@@QEAAAEAVgCSector@@XZ");
+    SPAWN_API(sectorData,game,"?IsDataAvailable@gCSector@@UEBA_NXZ");
+    SPAWN_API(systemLayer,game,"?GetSystemLayer@gCWorld@@QEAAAEAVgCDynamicLayer@@XZ");
+    SPAWN_API(layerContext,game,"?GetEntityContext@gCDynamicLayer@@QEBAAEBVeCEntityDynamicContext@@XZ");
+    SPAWN_API(createDynamic,game,"?CreateDynamicEntity@gCWorld@@QEAAPEAVeCDynamicEntity@@XZ");
+    SPAWN_API(proxyCtor,engine,"??0eCTemplateEntityProxy@@QEAA@XZ");
+#undef SPAWN_API
+    // CreateDynamicEntity refuses world flag +0x71 == 1. Check that exact test before reading it.
+    // Spawn also proves hidden return rcx / by-value Template rdx / matrix r8 / bool r9b and destroys its
+    // consumed proxy on both branches. A different binary must disable only spawning.
+    const uint8_t worldFlag[]={0x80,0x7b,0x71,0x01};
+    const uint8_t spawnAbi[]={0x48,0x8b,0xf9,0x45,0x0f,0xb6,0xf9,0x48,0x8b,0xca};
+    const uint8_t proxyLayout[]={0x48,0xc7,0x01,0,0,0,0,0x48,0x8b,0xc1,0xc3};
+    if(ok)ok=!memcmp(static_cast<const uint8_t*>(s.createDynamic)+0x1e,worldFlag,sizeof(worldFlag))&&
+        !memcmp(reinterpret_cast<const uint8_t*>(s.spawn)+0x19,spawnAbi,sizeof(spawnAbi))&&
+        !memcmp(s.proxyCtor,proxyLayout,sizeof(proxyLayout));
+    g_spawnApi=ok?1:-1;Log("spawn API: %s",ok?"resolved, Rev.2045 ABI checked":"disabled (API/ABI mismatch)");
+    return ok;
+}
+
+bool ClimbInit() {
+    if(g_climbApi)return g_climbApi>0;
+    if(!g_versionOk)return false;
+    HMODULE script=GetModuleHandleA("Script.dll"),engine=GetModuleHandleA("Engine.dll");bool ok=true;
+#define CLIMB_API(MEMBER,MODULE,SYMBOL) ok=Resolve(MODULE,c.MEMBER,SYMBOL)&&ok
+    CLIMB_API(shape,script,"??CPSCollisionShape@@QEBAPEBVeCCollisionShape_PS@@XZ");
+    CLIMB_API(get,engine,"?GetIsClimbable@eCCollisionShape_PS@@QEBAAEB_NXZ");
+    CLIMB_API(effective,engine,"?IsClimbable@eCCollisionShape_PS@@QEBA_NXZ");
+    CLIMB_API(set,engine,"?SetIsClimbable@eCCollisionShape_PS@@QEAAXAEB_N@Z");
+#undef CLIMB_API
+    const uint8_t getter[]={0x48,0x8d,0x41,0x44,0xc3},store[]={0x88,0x47,0x44};
+    if(ok)ok=!memcmp(reinterpret_cast<const void*>(c.get),getter,sizeof(getter))&&
+        !memcmp(reinterpret_cast<const uint8_t*>(c.set)+0x2d,store,sizeof(store));
+    g_climbApi=ok?1:-1;Log("climbable API: %s",ok?"resolved, native property setter checked":"disabled (API/ABI mismatch)");
+    return ok;
+}
+
+bool PhysicsInit() {
+    if(g_physicsApi)return g_physicsApi>0;
+    if(!g_versionOk)return false;
+    HMODULE script=GetModuleHandleA("Script.dll"),engine=GetModuleHandleA("Engine.dll");bool ok=true;
+#define PHYSICS_API(MEMBER,MODULE,SYMBOL) ok=Resolve(MODULE,p.MEMBER,SYMBOL)&&ok
+    PHYSICS_API(bodyValid,script,"?IsValid@PSRigidBody@@QEBA_NXZ");
+    PHYSICS_API(body,script,"??CPSRigidBody@@QEBAPEBVeCRigidBody_PS@@XZ");
+    PHYSICS_API(flags,script,"??BPropertyBodyFlag@PSRigidBody@@QEBA?BW4eERigidbody_Flag@@XZ");
+    PHYSICS_API(setFlags,script,"??4PropertyBodyFlag@PSRigidBody@@QEAAAEAV01@AEBW4eERigidbody_Flag@@@Z");
+    PHYSICS_API(stop,engine,"?StopMotion@eCRigidBody_PS@@UEAAXXZ");
+    PHYSICS_API(enablePhysics,engine,"?SetPhysicsEnabled@eCRigidBodyBase_PS@@QEAAXAEB_N@Z");
+    PHYSICS_API(physicsEnabled,engine,"?GetPhysicsEnabled@eCRigidBodyBase_PS@@QEBAAEB_NXZ");
+    PHYSICS_API(wakeCounter,engine,"?SetWakeUpCounter@eCRigidBody_PS@@QEAAXAEBM@Z");
+    PHYSICS_API(sleep,engine,"?SetIsSleeping@eCRigidBody_PS@@UEAAX_N@Z");
+#undef PHYSICS_API
+    g_physicsApi=ok?1:-1;Log("physics API: %s",ok?"resolved (World Debug native sequence)":"disabled");return ok;
+}
+
+bool RigidInit() {
+    if(g_rigidApi)return g_rigidApi>0;
+    if(!g_versionOk||!PhysicsInit()||!ClimbInit())return false;
+    HMODULE engine=GetModuleHandleA("Engine.dll"),base=GetModuleHandleA("SharedBase.dll"),game=GetModuleHandleA("Game.dll"),script=GetModuleHandleA("Script.dll");bool ok=true;
+#define RIGID_API(MEMBER,MODULE,SYMBOL) ok=Resolve(MODULE,d.MEMBER,SYMBOL)&&ok
+    RIGID_API(make,engine,"?CreateObject@eCRigidBody_PS@@SAPEAVbCObjectBase@@XZ");
+    RIGID_API(add,engine,"?AddPropertySet@eCEntity@@UEAA_NPEAVeCEntityPropertySet@@@Z");
+    RIGID_API(remove,engine,"?RemovePropertySet@eCEntity@@QEAA_NPEAVeCEntityPropertySet@@@Z");
+    RIGID_API(release,base,"?ReleaseReference@bCObjectRefBase@@UEAAKXZ");
+    RIGID_API(mass,engine,"?SetTotalMass@eCRigidBody_PS@@QEAAXAEBM@Z");
+    RIGID_API(getMass,engine,"?GetTotalMass@eCRigidBody_PS@@QEBAAEBMXZ");
+    RIGID_API(shapes,engine,"?GetShapes@eCCollisionShape_PS@@QEBAAEBV?$bTRefPtrArray@PEAVeCCollisionShape@@@@XZ");
+    RIGID_API(type,engine,"?GetShapeType@eCCollisionShape@@QEBAAEBV?$bTPropertyContainer@W4eECollisionShapeType@@@@XZ");
+    RIGID_API(group,engine,"?GetGroup@eCCollisionShape_PS@@QEBAAEBV?$bTPropertyContainer@W4eECollisionGroup@@@@XZ");
+    RIGID_API(setGroup,engine,"?SetGroup@eCCollisionShape_PS@@QEAAXAEBV?$bTPropertyContainer@W4eECollisionGroup@@@@@Z");
+    RIGID_API(destroyPhysics,engine,"?DestroyPhysicObject@eCGeometryEntity@@QEAAXXZ");
+    RIGID_API(createPhysics,engine,"?CreatePhysicObject@eCGeometryEntity@@QEAAXXZ");
+    RIGID_API(physicsObject,engine,"?GetPhysicObject@eCGeometryEntity@@QEBAPEBVeCPhysicObject@@XZ");
+    RIGID_API(validPhysics,engine,"?IsValid@eCPhysicObject@@QEBA_NXZ");
+    RIGID_API(enter,engine,"?EnterProcessingRange@eCEntityPropertySet@@UEAAXXZ");
+    RIGID_API(shapeGroup,engine,"?GetGroup@eCCollisionShape@@QEBAAEBV?$bTPropertyContainer@W4eEShapeGroup@@@@XZ");
+    RIGID_API(shapeOwner,engine,"?GetSourceShapePS@eCCollisionShape@@QEAAPEAVeCCollisionShape_PS@@XZ");
+    RIGID_API(setShapeGroup,engine,"?SetShapeGroup@eCCollisionShape_PS@@QEAAXW4eEShapeGroup@@0@Z");
+    RIGID_API(disabled,engine,"?GetDisableCollision@eCCollisionShape@@QEBAAEB_NXZ");
+    RIGID_API(noResponse,engine,"?GetDisableResponse@eCCollisionShape@@QEBAAEB_NXZ");
+    RIGID_API(scene,engine,"?GetInstance@eCPhysicsScene@@SAAEAV1@XZ");
+    RIGID_API(canCollide,engine,"?GetGroupsCanCollide@eCPhysicsScene@@QEBA_NW4eEShapeGroup@@0@Z");
+    RIGID_API(sweepGroups,game,"?GetSweepTestGroups@gCCharacterMovement_PS@@SAPEAV?$bTValArray@W4eEShapeGroup@@@@XZ");
+    RIGID_API(clone,base,"?Clone@bCObjectBase@@QEAAPEAV1@XZ");
+    RIGID_API(addShape,engine,"?AddShape@eCCollisionShape_PS@@UEAA?AW4bEResult@@PEAVeCCollisionShape@@@Z");
+    RIGID_API(removeShape,engine,"?RemoveShape@eCCollisionShape_PS@@UEAAXPEAVeCCollisionShape@@@Z");
+    RIGID_API(character,script,"??CPSCharacterMovement@@QEBAPEBVgCCharacterMovement_PS@@XZ");
+    RIGID_API(spatial,game,"?GetSpatialState@gCCharacterMovement_PS@@QEBAAEBUgSSpatialState@@XZ");
+    RIGID_API(refreshFloor,game,"?MarkSpatialStateAsUninited@gCCharacterMovement_PS@@QEAAX_N@Z");
+    RIGID_API(checkChangedStates,game,"?CheckChangedMovementStates@gCCharacterMovement_PS@@QEAAXXZ");
+    RIGID_API(movementMode,game,"?GetMovementMode@gCCharacterMovement_PS@@QEBA?AW4gECharMovementMode@@XZ");
+    RIGID_API(setMovementMode,game,"?SetMovementMode@gCCharacterMovement_PS@@QEAAXW4gECharMovementMode@@@Z");
+    RIGID_API(goalGround,game,"?GetGoalGroundEntity@gCCharacterMovement_PS@@QEBAPEAVeCEntity@@XZ");
+    RIGID_API(standing,game,"?IsStanding@gCCharacterMovement_PS@@QEBA_NXZ");
+    RIGID_API(pushIdle,game,"?GetCanBePushedWhileIdle@gCCharacterMovement_PS@@QEBAAEB_NXZ");
+    RIGID_API(setPushIdle,game,"?SetCanBePushedWhileIdle@gCCharacterMovement_PS@@QEAAXAEB_N@Z");
+    RIGID_API(proxyEntity,engine,"?GetEntity@eCEntityProxy@@QEAAPEAVeCEntity@@XZ");
+#undef RIGID_API
+    const uint8_t shapes[]={0x48,0x8d,0x41,0x48,0xc3},type[]={0x48,0x8d,0x41,0x10,0xc3},
+        group[]={0x48,0x8d,0x41,0x20,0xc3},enumInput[]={0x8b,0x43,0x08};
+    if(ok)ok=!memcmp(reinterpret_cast<const void*>(d.shapes),shapes,sizeof(shapes))&&
+        !memcmp(reinterpret_cast<const void*>(d.type),type,sizeof(type))&&
+        !memcmp(reinterpret_cast<const void*>(d.group),group,sizeof(group))&&
+        !memcmp(reinterpret_cast<const uint8_t*>(d.setGroup)+0x23,enumInput,sizeof(enumInput));
+    g_rigidApi=ok?1:-1;Log("rigid-body conversion API: %s",ok?"resolved, native array/enum layouts checked":"disabled");return ok;
 }
 
 // --- minimal JSON: flat request objects only -------------------------------------------------------------
@@ -304,7 +503,7 @@ bool NearVisit(void* entity,void* context) {
 void Near(char args[][kArg],int count,char* reply) {
     Entity player;a.player(&player);if(!player.e){Error(reply,"no hero: load a game first");return;}
     void* world=a.currentWorld();if(!world){Error(reply,"no world");return;}
-    static NearScan s;s=NearScan{};
+    NearScan s{}; // entity pointers are local to this request, including the sorted hits
     float radius=2000.f;
     if(const char* r=Option(args,count,"--radius"))radius=std::strtof(r,nullptr);
     if(const char* l=Option(args,count,"--limit"))s.limit=atoi(l);
@@ -393,6 +592,281 @@ void Rotate(char args[][kArg],int count,char* reply) {
     for(int row=0;row<3;++row){float* v=m+row*4;float x=v[0],z=v[2];v[0]=x*c+z*s;v[2]=-x*s+z*c;}
     a.moveTo(&e,m);EditReply(e,reply);
 }
+
+void Climbable(char args[][kArg],int count,char* reply) {
+    if((count!=1&&count!=2)||(count==2&&strcmp(args[1],"on")&&strcmp(args[1],"off"))) {
+        Error(reply,"usage: climbable <guid> [on|off]");return;
+    }
+    if(!g_versionOk||!g_idSlot||!ClimbInit()){Error(reply,"climbable API/build unavailable (see log)");return;}
+    if(a.dialog()){Error(reply,"dialog camera active");return;}
+    Entity e;alignas(16) float m[16];if(!Editable(args[0],e,m,reply))return;
+    if(a.npc(&e)){Error(reply,"NPC collision settings refused");return;}
+    const void* shape=c.shape(&e);if(!shape){Error(reply,"entity has no collision shape");return;}
+    const bool before=*c.get(shape);
+    if(count==2) {
+        const bool enabled=!strcmp(args[1],"on");
+        if(enabled!=before)c.set(const_cast<void*>(shape),&enabled); // native before/after property notifications
+        if(*c.get(shape)!=enabled){Error(reply,"engine did not apply climbable flag");return;}
+    }
+    char guid[40];FormatGuid(EntityId(e.e),guid,sizeof(guid));
+    snprintf(reply,kReply,"{\"ok\":true,\"guid\":\"%s\",\"before\":%s,\"climbable\":%s,\"effective\":%s}",
+        guid,before?"true":"false",*c.get(shape)?"true":"false",c.effective(shape)?"true":"false");
+}
+
+void FreezeItem(char args[][kArg],int count,char* reply,bool frozen) {
+    if(count!=1){Error(reply,frozen?"usage: freeze <guid>":"usage: release <guid>");return;}
+    if(!g_versionOk||!g_idSlot||!PhysicsInit()){Error(reply,"physics API/build unavailable (see log)");return;}
+    if(a.dialog()){Error(reply,"dialog camera active");return;}
+    Entity e;alignas(16) float m[16];if(!Editable(args[0],e,m,reply))return;
+    if(a.npc(&e)||(!a.item(&e)&&*static_cast<void**>(e.e)!=a.dynamicVtable)||!p.bodyValid(&e)) {
+        Error(reply,"needs a loose item/dynamic object with a rigid body; NPC/static object refused");return;
+    }
+    const uint32_t before=p.flags(&e);
+    if(!RisenPhysics::SetFrozen(p,e,frozen)){Error(reply,"rigid body unavailable");return;}
+    void* body=p.body(&e);const uint32_t after=p.flags(&e);
+    if(!body||after!=RisenPhysics::Flags(before,frozen)||!*p.physicsEnabled(body)) {
+        Error(reply,"engine did not apply physics state");return;
+    }
+    char guid[40];FormatGuid(EntityId(e.e),guid,sizeof(guid));
+    snprintf(reply,kReply,"{\"ok\":true,\"guid\":\"%s\",\"frozen\":%s,\"flags\":%u,\"physics\":true,\"gravity\":%s}",
+        guid,frozen?"true":"false",after,(after&RisenPhysics::NoGravity)?"false":"true");
+}
+
+bool CharacterGroup(int group) {
+    const SweepGroups* groups=d.sweepGroups();
+    if(!groups||!groups->data||groups->count<1||groups->count>32)return false;
+    for(int i=0;i<groups->count;++i)if(groups->data[i]==group)return true;
+    return false;
+}
+struct NativeRef {void* value=nullptr;~NativeRef(){if(value)d.release(value);}};
+// Keep the original Static shape for character floor rays/sweeps. An identical Dynamic shape in the SAME
+// actor provides ground contacts. PhysX never collides shapes within one actor. TotalMass remains unchanged.
+bool PreparePhysicalBox(void* box,NativeRef& copy,char* reply) {
+    if(!d.canCollide(d.scene(),2,1)||!CharacterGroup(1)){Error(reply,"scene lacks required Static/Dynamic filters");return false;}
+    copy.value=d.clone(box);if(!copy.value){Error(reply,"could not clone instance box");return false;}
+    EnumValue group=*d.shapeGroup(copy.value);group.value=2;d.setGroup(copy.value,&group);
+    if(d.type(copy.value)->value!=3||d.shapeGroup(copy.value)->value!=2){Error(reply,"physical box clone invalid");return false;}
+    return true;
+}
+bool HasPhysicalBox(void* ps,void* copy) {
+    const ShapeList* list=d.shapes(ps);
+    return list&&list->count==2&&list->data&&list->data[1]==copy&&d.shapeOwner(copy)==ps&&d.shapeGroup(copy)->value==2;
+}
+// Native OnCopyFrom clones each collision shape and sets its source PS; refuse shared/template shapes.
+void* OwnedBox(void* ps,char* reply) {
+    const ShapeList* shapes=d.shapes(ps);
+    if(!shapes||shapes->count!=1||!shapes->data||!shapes->data[0]||d.type(shapes->data[0])->value!=3) {
+        Error(reply,"rigid conversion currently supports one box collider only");return nullptr;
+    }
+    void* box=shapes->data[0];
+    if(d.shapeOwner(box)!=ps||*d.disabled(box)||*d.noResponse(box)) {
+        Error(reply,"needs an instance-owned box with collision and response enabled");return nullptr;
+    }
+    return box;
+}
+// Add a native body to a unit-scale dynamic entity with exactly one box collider, initially frozen.
+void MakeRigid(char args[][kArg],int count,char* reply) {
+    if(count!=1&&count!=2){Error(reply,"usage: rigid <guid> [mass-kg, default 25]");return;}
+    float mass=25.f;
+    if(count==2) {char* end=nullptr;mass=std::strtof(args[1],&end);
+        if(!args[1][0]||!end||*end||!std::isfinite(mass)||mass<.1f||mass>10000.f){Error(reply,"mass must be 0.1..10000 kg");return;}}
+    if(!g_versionOk||!g_idSlot||!RigidInit()){Error(reply,"rigid-body conversion API/build unavailable (see log)");return;}
+    if(a.dialog()){Error(reply,"dialog camera active");return;}
+    Entity e;alignas(16) float m[16];if(!Editable(args[0],e,m,reply))return;
+    if(a.npc(&e)||a.item(&e)||*static_cast<void**>(e.e)!=a.dynamicVtable){Error(reply,"needs a non-NPC dynamic object (e.g. spawned crate)");return;}
+    if(p.bodyValid(&e)){Error(reply,"object already has a rigid body; use freeze/release");return;}
+    for(int row=0;row<3;++row)for(int other=row;other<3;++other) {
+        float dot=0;for(int col=0;col<3;++col)dot+=m[row*4+col]*m[other*4+col];
+        if(!std::isfinite(dot)||std::fabs(dot-(row==other?1.f:0.f))>.001f){Error(reply,"rigid conversion requires an unscaled orthogonal pose");return;}
+    }
+    void* shape=const_cast<void*>(c.shape(&e));if(!shape){Error(reply,"object has no collider");return;}
+    void* box=OwnedBox(shape,reply);if(!box)return;
+    const uint32_t oldShapeGroup=d.shapeGroup(box)->value;
+    if(oldShapeGroup!=1){Error(reply,"conversion requires a Static shape group");return;}
+    const EnumValue oldGroup=*d.group(shape);
+    if(oldGroup.value!=1){Error(reply,"conversion requires the original Static collision group");return;}
+    NativeRef physical;if(!PreparePhysicalBox(box,physical,reply))return;
+    // CreateObject post-initializes native property defaults and gives us one reference. AddPropertySet
+    // takes its own reference; we release ours on every path, including failed attach/rollback.
+    NativeRef body{d.make()};
+    if(!body.value){Error(reply,"could not create native body");return;}
+    d.mass(body.value,&mass);const bool enabled=true;p.enablePhysics(body.value,&enabled);
+    if(!d.add(e.e,body.value)){Error(reply,"could not attach native body");return;}
+    bool shapeAdded=false;
+    auto rollback=[&]() {
+        d.destroyPhysics(e.e);const bool removed=d.remove(e.e,body.value);
+        if(shapeAdded)d.removeShape(shape,physical.value);
+        d.setGroup(shape,&oldGroup);d.createPhysics(e.e);a.moveTo(&e,m);
+        const void* restored=d.physicsObject(e.e);
+        return removed&&!p.bodyValid(&e)&&d.group(shape)->value==oldGroup.value&&d.shapeGroup(box)->value==oldShapeGroup&&restored&&d.validPhysics(restored);
+    };
+    bool ok=p.body(&e)==body.value&&RisenPhysics::SetFrozen(p,e,true);
+    EnumValue dynamicGroup=oldGroup;dynamicGroup.value=2; // native eECollisionGroup_Dynamic
+    if(ok) {
+        d.setGroup(shape,&dynamicGroup);
+        // A static NxActor cannot acquire a dynamic body in place. Recreate through engine ownership APIs.
+        d.destroyPhysics(e.e);
+        shapeAdded=d.addShape(shape,physical.value)==1;
+        d.createPhysics(e.e);
+        const void* object=d.physicsObject(e.e);
+        ok=shapeAdded&&HasPhysicalBox(shape,physical.value)&&object&&d.validPhysics(object)&&d.group(shape)->value==2&&d.shapeGroup(box)->value==1;
+    }
+    if(ok) {
+        a.moveTo(&e,m);d.enter(body.value);
+        ok=RisenPhysics::SetFrozen(p,e,true)&&std::fabs(*d.getMass(body.value)-mass)<.001f&&
+            (p.flags(&e)&RisenPhysics::Frozen)==RisenPhysics::Frozen;
+    }
+    if(!ok){Error(reply,rollback()?"native conversion failed; original static physics restored":"native conversion failed; rollback incomplete (see log)");return;}
+    char guid[40];FormatGuid(EntityId(e.e),guid,sizeof(guid));
+    snprintf(reply,kReply,"{\"ok\":true,\"guid\":\"%s\",\"body_added\":true,\"mass\":%.1f,\"frozen\":true}",guid,mass);
+}
+
+// Inspect filtering even on a fallen, cached-out entity. No writes or retained pointers.
+void PhysicsInfo(char args[][kArg],int count,char* reply) {
+    if(count!=1){Error(reply,"usage: physics <guid>");return;}
+    if(!g_versionOk||!g_idSlot||!RigidInit()){Error(reply,"physics API unavailable");return;}
+    Entity e{FindEntity(args[0],reply)};if(!e.e)return;
+    const void* ps=c.shape(&e);if(!ps){Error(reply,"no collision PS");return;}
+    const ShapeList* list=d.shapes(ps);const void* box=list&&list->count>=1&&list->data?list->data[0]:nullptr;
+    const bool body=p.bodyValid(&e);void* rb=body?p.body(&e):nullptr;
+    snprintf(reply,kReply,"{\"ok\":true,\"body\":%s,\"flags\":%u,\"mass\":%.1f,\"group\":%u,\"shapes\":%d,\"shape_group\":%u,\"physical_shape_group\":%u,\"disabled\":%s,\"no_response\":%s,\"static_static\":%s,\"dynamic_static\":%s,\"movement_static\":%s,\"door_static\":%s,\"character_sweep\":%s}",
+        rb?"true":"false",body?p.flags(&e):0,rb?*d.getMass(rb):0,d.group(ps)->value,list?list->count:0,
+        box?d.shapeGroup(box)->value:0,list&&list->count==2?d.shapeGroup(list->data[1])->value:0,box&&*d.disabled(box)?"true":"false",box&&*d.noResponse(box)?"true":"false",
+        d.canCollide(d.scene(),1,1)?"true":"false",d.canCollide(d.scene(),2,1)?"true":"false",
+        d.canCollide(d.scene(),6,1)?"true":"false",d.canCollide(d.scene(),20,1)?"true":"false",
+        box&&CharacterGroup(d.shapeGroup(box)->value)?"true":"false");
+}
+
+// No raw character fields: GetSpatialState returns a native gSSpatialState whose first float is FloorY
+// (verified in Script GetFloorY). Refresh is the same native operation as that getter, explicitly requested.
+void FloorInfo(char args[][kArg],int count,char* reply) {
+    if(count>1||(count==1&&strcmp(args[0],"refresh")&&strcmp(args[0],"check")&&strcmp(args[0],"wake")&&strcmp(args[0],"idle-on")&&strcmp(args[0],"idle-off"))) {
+        Error(reply,"usage: floor [refresh|check|wake|idle-on|idle-off]");return;
+    }
+    if(!g_versionOk||!g_idSlot||!RigidInit()){Error(reply,"floor API unavailable");return;}
+    Entity hero;a.player(&hero);if(!hero.e||a.dialog()){Error(reply,"needs a hero and no dialog");return;}
+    void* character=const_cast<void*>(d.character(&hero));if(!character){Error(reply,"no character movement");return;}
+    const float before=*d.spatial(character);
+    if(count==1) {
+        if(!strcmp(args[0],"refresh"))d.refreshFloor(character,true);
+        else if(!strcmp(args[0],"check"))d.checkChangedStates(character);
+        else if(!strcmp(args[0],"wake")) {
+            if(d.movementMode(character)!=1){Error(reply,"wake requires native idle mode");return;}
+            // Diagnostic only: native CheckChangedMovementStates uses mode 4 when idle support is invalid.
+            // No pose/velocity writes. This one-shot experiment does not establish continuous riding.
+            d.refreshFloor(character,false);d.setMovementMode(character,4);
+        }
+        else {const bool enabled=!strcmp(args[0],"idle-on");d.setPushIdle(character,&enabled);}
+    }
+    void* ground=d.goalGround(character);char guid[40]{};if(ground)FormatGuid(EntityId(ground),guid,sizeof(guid));
+    Vec3 pos{};a.position(&hero,&pos);
+    char currentGuid[40]{},goalGuid[40]{};
+    void* currentProxy=static_cast<uint8_t*>(character)+0x160;
+    void* goalProxy=static_cast<uint8_t*>(character)+0x200;
+    void* currentGround=currentProxy?d.proxyEntity(currentProxy):nullptr;
+    void* goalGround=goalProxy?d.proxyEntity(goalProxy):nullptr;
+    if(currentGround)FormatGuid(EntityId(currentGround),currentGuid,sizeof(currentGuid));
+    if(goalGround)FormatGuid(EntityId(goalGround),goalGuid,sizeof(goalGuid));
+    // 0x1fb is written by CheckChangedMovementStates when the current support moved.
+    const auto ps=static_cast<const uint8_t*>(character);
+    snprintf(reply,kReply,"{\"ok\":true,\"hero_y\":%.2f,\"cached_floor_y\":%.2f,\"floor_y\":%.2f,\"standing\":%s,\"push_idle\":%s,\"movement_mode\":%d,\"movement_flags_174\":%u,\"support_changed_1fb\":%s,\"current_ground\":\"%s\",\"goal_ground\":\"%s\",\"same_ground\":%s}",
+        pos.y,before,*d.spatial(character),d.standing(character)?"true":"false",*d.pushIdle(character) ? "true":"false",
+        d.movementMode(character),static_cast<unsigned>(ps[0x174]),ps[0x1fb]?"true":"false",currentGuid,goalGuid,
+        currentGround&&goalGround&&currentGround==goalGround?"true":"false");
+}
+
+// Recovery alone allows cached-out objects. Destination <=100m from hero, source <=100m horizontally.
+// Only a non-NPC dynamic object with a body; freeze BEFORE moving so it cannot fall again on cache-in.
+void Recover(char args[][kArg],int count,char* reply) {
+    if(count!=4){Error(reply,"usage: recover <guid> x y z");return;}
+    if(!g_versionOk||!g_idSlot||!RigidInit()){Error(reply,"physics API unavailable");return;}
+    Entity hero;a.player(&hero);if(!hero.e||a.dialog()){Error(reply,"needs a hero and no dialog");return;}
+    Entity e{FindEntity(args[0],reply)};if(!e.e)return;
+    if(e.e==hero.e||a.npc(&e)||a.item(&e)||*static_cast<void**>(e.e)!=a.dynamicVtable||!p.bodyValid(&e)) {
+        Error(reply,"recovery requires a non-NPC dynamic object with a body");return;
+    }
+    Vec3 h{},pos{};a.position(&hero,&h);a.position(&e,&pos);
+    float x,y,z;
+    if(!Coordinate(args[1],pos.x,x)||!Coordinate(args[2],pos.y,y)||!Coordinate(args[3],pos.z,z)){Error(reply,"bad coordinate");return;}
+    const float dx=x-h.x,dy=y-h.y,dz=z-h.z,sx=pos.x-h.x,sz=pos.z-h.z;
+    if(!(dx*dx+dy*dy+dz*dz<=10000.f*10000.f&&sx*sx+sz*sz<=10000.f*10000.f)) {
+        Error(reply,"recovery source/destination more than 100 m from hero");return;
+    }
+    alignas(16) float m[16];a.pose(&e,m);
+    if(!RisenPhysics::SetFrozen(p,e,true)){Error(reply,"body unavailable");return;}
+    m[12]=x;m[13]=y;m[14]=z;a.moveTo(&e,m);EditReply(e,reply);
+}
+
+// Repair a previous conversion's Static/Dynamic filter, leaving it frozen for a coordinated release.
+void RepairRigid(char args[][kArg],int count,char* reply) {
+    if(count!=1){Error(reply,"usage: rigid-repair <guid>");return;}
+    if(!g_versionOk||!g_idSlot||!RigidInit()){Error(reply,"physics API unavailable");return;}
+    if(a.dialog()){Error(reply,"dialog camera active");return;}
+    Entity e;alignas(16) float m[16];if(!Editable(args[0],e,m,reply))return;
+    if(a.npc(&e)||a.item(&e)||*static_cast<void**>(e.e)!=a.dynamicVtable||!p.bodyValid(&e)) {
+        Error(reply,"needs a converted dynamic object with a body");return;
+    }
+    void* ps=const_cast<void*>(c.shape(&e));if(!ps){Error(reply,"no collision PS");return;}
+    void* box=OwnedBox(ps,reply);if(!box)return;
+    const int before=d.shapeGroup(box)->value;
+    if(d.group(ps)->value!=2||(before!=1&&before!=2&&before!=6)){Error(reply,"unsupported actor/box group");return;}
+    NativeRef physical;if(!PreparePhysicalBox(box,physical,reply))return;
+    if(!RisenPhysics::SetFrozen(p,e,true)){Error(reply,"body unavailable");return;}
+    d.destroyPhysics(e.e);
+    if(before!=1)d.setShapeGroup(ps,before,1);
+    const bool added=d.addShape(ps,physical.value)==1;
+    d.createPhysics(e.e);const void* object=d.physicsObject(e.e);
+    if(!added||!HasPhysicalBox(ps,physical.value)||!object||!d.validPhysics(object)) {
+        d.destroyPhysics(e.e);if(added)d.removeShape(ps,physical.value);
+        if(before!=1)d.setShapeGroup(ps,1,before);
+        d.createPhysics(e.e);a.moveTo(&e,m);
+        Error(reply,"dual-box repair failed; restored original collider");return;
+    }
+    a.moveTo(&e,m);RisenPhysics::SetFrozen(p,e,true);
+    snprintf(reply,kReply,"{\"ok\":true,\"shapes\":2,\"shape_group\":1,\"physical_shape_group\":2,\"frozen\":true}");
+}
+
+// spawn <exact-template-name> [x y z [yaw]], one entity, relative coordinates use hero position/yaw.
+// Default: 3 m ahead of the hero and 50 cm above their feet. No ground snapping or overlap solver here.
+void Spawn(char args[][kArg],int count,char* reply) {
+    if(count!=1&&count!=4&&count!=5){Error(reply,"usage: spawn <template> [x y z [yaw]] (~ = relative to hero)");return;}
+    if(!g_versionOk||!g_idSlot||!SpawnInit()){Error(reply,"spawn API/build unavailable (see log)");return;}
+    for(const unsigned char* p=reinterpret_cast<const unsigned char*>(args[0]);*p;++p)
+        if(!isalnum(*p)&&*p!='_'&&*p!='-'){Error(reply,"template must be an exact engine name (letters, digits, _ or -)");return;}
+    if(!args[0][0]){Error(reply,"template name is empty");return;}
+    Entity player;alignas(16) float m[16];if(!HeroPose(player,m,reply))return;
+    const Vec3 hero{m[12],m[13],m[14]};Vec3 at{};a.at(&player,&at);
+    float yaw=Yaw(at);
+    float x=hero.x+300.f*std::sin(yaw*0.0174532925f),y=hero.y+50.f,z=hero.z+300.f*std::cos(yaw*0.0174532925f);
+    if(count>=4&&(!Coordinate(args[1],hero.x,x)||!Coordinate(args[2],hero.y,y)||!Coordinate(args[3],hero.z,z))) {
+        Error(reply,"bad coordinate");return;
+    }
+    if(count==5&&!Coordinate(args[4],yaw,yaw)){Error(reply,"bad yaw");return;}
+    const float dx=x-hero.x,dy=y-hero.y,dz=z-hero.z;
+    if(!std::isfinite(dx*dx+dy*dy+dz*dz)||dx*dx+dy*dy+dz*dz>10000.f*10000.f){Error(reply,"spawn is farther than 100 m from hero");return;}
+    void* world=a.currentWorld();
+    if(!world||static_cast<const uint8_t*>(world)[0x71]==1){Error(reply,"world is not ready for spawning");return;}
+    void* sector=s.systemSector(world);
+    if(!sector||!s.sectorData(sector)){Error(reply,"system sector is not ready");return;}
+    void* layer=s.systemLayer(world);
+    if(!layer||!s.layerContext(layer)){Error(reply,"system layer is not ready");return;}
+    struct ScopedTemplate {
+        Template value;
+        explicit ScopedTemplate(const char* name){s.create(&value,name);}
+        ~ScopedTemplate(){s.free(&value);}
+    } source(args[0]);
+    if(!s.valid(&source.value)){Error(reply,"template not found by exact engine name");return;}
+    // Build a unit-scale upright pose, not the hero's animation/scale matrix.
+    SetYaw(m,yaw);m[12]=x;m[13]=y;m[14]=z;m[15]=1.f;
+    Template argument;s.copy(&argument,&source.value);
+    Entity created;s.spawn(&created,&argument,m,false); // native Spawn consumes/destroys argument, not source
+    if(!created.e){Error(reply,"engine did not create an entity");return;}
+    char guid[40],name[128],escaped[256]{};FormatGuid(EntityId(created.e),guid,sizeof(guid));
+    EntityName(created,name,sizeof(name));JsonEscape(escaped,sizeof(escaped),name);
+    Vec3 pos{};a.position(&created,&pos);
+    snprintf(reply,kReply,"{\"ok\":true,\"guid\":\"%s\",\"name\":\"%s\",\"kind\":\"%s\",\"pos\":[%.1f,%.1f,%.1f]}",
+        guid,escaped,Kind(created),pos.x,pos.y,pos.z);
+}
 // time HH:MM: world clock through the exported setters (saved with the game; affects NPC schedules).
 void Time(char args[][kArg],int count,char* reply) {
     unsigned hour=0,minute=0;
@@ -456,7 +930,15 @@ void Handle(const char* line,char* reply) {
     }
     else if(!strcmp(cmd,"time"))Time(args,count,reply);
     else if(!strcmp(cmd,"weather"))Weather(args,count,reply);
-    else Error(reply,"unknown cmd; verbs: ping, status, teleport, look, near, show, move, rotate, time, weather");
+    else if(!strcmp(cmd,"spawn"))Spawn(args,count,reply);
+    else if(!strcmp(cmd,"climbable"))Climbable(args,count,reply);
+    else if(!strcmp(cmd,"freeze")||!strcmp(cmd,"release"))FreezeItem(args,count,reply,!strcmp(cmd,"freeze"));
+    else if(!strcmp(cmd,"rigid"))MakeRigid(args,count,reply);
+    else if(!strcmp(cmd,"physics"))PhysicsInfo(args,count,reply);
+    else if(!strcmp(cmd,"floor"))FloorInfo(args,count,reply);
+    else if(!strcmp(cmd,"recover"))Recover(args,count,reply);
+    else if(!strcmp(cmd,"rigid-repair"))RepairRigid(args,count,reply);
+    else Error(reply,"unknown cmd; verbs: ping, status, teleport, look, near, show, move, rotate, time, weather, spawn, climbable, freeze, release, rigid");
 }
 }
 

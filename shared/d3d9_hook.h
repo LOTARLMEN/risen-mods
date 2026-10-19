@@ -15,6 +15,8 @@ struct D3D9Callbacks {
     // Around IDirect3DDevice9::Reset: release / recreate D3DPOOL_DEFAULT resources.
     void (*onBeforeReset)();
     void (*onAfterReset)();
+    // After overlay draw, outside BeginScene/EndScene: on-demand backbuffer readback/MSAA resolve.
+    void (*onBeforePresent)(IDirect3DDevice9* device);
 };
 
 bool D3D9HookInstall(const D3D9Callbacks& callbacks);

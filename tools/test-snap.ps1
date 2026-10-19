@@ -54,7 +54,7 @@ if ($Install) {
     $backup = $null
     try {
         # Reapplying the verified snap is a zero-offset operation and routes installation
-        # through project::apply's game-closed check, verified backup and atomic replacement.
+        # through the document transaction's game-closed check, backup and atomic replacement.
         $result = @(Invoke-Risen snap $layer 7 --against 4 --side bottom --gap 0 --out $installed)
         $result | Write-Output
         $line = $result | Where-Object { $_ -like 'BACKUP: *' } | Select-Object -Last 1
@@ -68,7 +68,7 @@ if ($Install) {
         [pscustomobject]@{ backup = $backup; layer = $installed; staged = $layer; entities = $actual } |
             ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $stage 'installed-test.json') -Encoding utf8
     } catch {
-        if ($backup) { Invoke-Risen world-restore $backup }
+        if ($backup) { Invoke-Risen document-restore $backup }
         throw
     }
     Write-Output "INSTALLED: only test layer changed. BACKUP: $backup"

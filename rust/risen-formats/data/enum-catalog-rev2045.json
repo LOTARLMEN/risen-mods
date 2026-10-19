@@ -1,0 +1,4278 @@
+{
+  "version": 1,
+  "provenance": {
+    "reference": "RisenEditor Code/Risen FileSystem/REnums.cs",
+    "reference_sha256": "7d7d2bb756d5de932c8a899ccdafc91892f8f83d0f59eb15437bfd4e709525de",
+    "game": "Steam Risen x64 Rev.2045",
+    "corpus_files": 3446
+  },
+  "schemas": [
+    {
+      "name": "eEAudioChannelFallOff",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEAudioChannelFallOff_Logarithmic",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEAudioChannelFallOff_Linear",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 24
+        },
+        {
+          "value": 1,
+          "count": 1143
+        }
+      ]
+    },
+    {
+      "name": "eEAudioEmitterMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEAudioEmitterMode_Once",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEAudioEmitterMode_Loop",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEAudioEmitterMode_Repeat",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 1,
+          "count": 708
+        },
+        {
+          "value": 2,
+          "count": 459
+        }
+      ]
+    },
+    {
+      "name": "eEAudioEmitterShape",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEAudioEmitterShape_Point",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEAudioEmitterShape_Box",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 731
+        },
+        {
+          "value": 1,
+          "count": 436
+        }
+      ]
+    },
+    {
+      "name": "eEBillboardTargetMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEBillboardTargetMode_Self",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEBillboardTargetMode_Parent",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEBillboardTargetMode_Target",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 7149
+        },
+        {
+          "value": 1,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "eEBoolOverwrite",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEBoolOverwrite_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEBoolOverwrite_True",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEBoolOverwrite_False",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 96643
+        },
+        {
+          "value": 1,
+          "count": 312
+        },
+        {
+          "value": 2,
+          "count": 13433
+        }
+      ]
+    },
+    {
+      "name": "eECollisionGroup",
+      "mask": null,
+      "members": [
+        {
+          "name": "eECollisionGroup_Static",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Dynamic",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Player",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_NPC",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Item_Equipped",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Item_World",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Item_Attack",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Interactable",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Trigger",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Zone",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Camera",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Tree",
+          "value": 12,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_DownCharacter",
+          "value": 13,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_PlayerTrigger",
+          "value": 14,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_ObjectTrigger",
+          "value": 15,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Ghost",
+          "value": 16,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_Mover",
+          "value": 17,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_RagDoll",
+          "value": 18,
+          "selectable": true
+        },
+        {
+          "name": "eECollisionGroup_CharacterTrigger",
+          "value": 19,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 1,
+          "count": 11151
+        },
+        {
+          "value": 2,
+          "count": 2960
+        },
+        {
+          "value": 4,
+          "count": 2697
+        },
+        {
+          "value": 12,
+          "count": 2685
+        },
+        {
+          "value": 17,
+          "count": 230
+        },
+        {
+          "value": 19,
+          "count": 455
+        }
+      ]
+    },
+    {
+      "name": "eECoordinateSystem",
+      "mask": null,
+      "members": [
+        {
+          "name": "eECoordinateSystem_Independent",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eECoordinateSystem_Relative",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 1300
+        },
+        {
+          "value": 1,
+          "count": 2844
+        }
+      ]
+    },
+    {
+      "name": "eEDynamicLightEffect",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEDynamicLightEffect_Steady",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEDynamicLightEffect_Flicker",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "eEDynamicLightEffect_Pulse",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEDynamicLightEffect_Blink",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eEDynamicLightEffect_Strobe",
+          "value": 4,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 4
+        },
+        {
+          "value": 2,
+          "count": 1
+        },
+        {
+          "value": 3,
+          "count": 1
+        },
+        {
+          "value": 4,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "eEFacingDirection",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEFacingDirection_FacingCamera",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEFacingDirection_AlongMovementFacingCamera",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEFacingDirection_SpecifiedNormal",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eEFacingDirection_AlongMovementFacingNormal",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "eEFacingDirection_PerpendicularToMovement",
+          "value": 4,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2480
+        },
+        {
+          "value": 1,
+          "count": 734
+        },
+        {
+          "value": 2,
+          "count": 856
+        },
+        {
+          "value": 3,
+          "count": 74
+        }
+      ]
+    },
+    {
+      "name": "eELightingStyle",
+      "mask": null,
+      "members": [
+        {
+          "name": "eELightingStyle_Disabled",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eELightingStyle_Flat",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eELightingStyle_Particle",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eELightingStyle_System",
+          "value": 3,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 4054
+        },
+        {
+          "value": 2,
+          "count": 90
+        }
+      ]
+    },
+    {
+      "name": "eELocationShape",
+      "mask": null,
+      "members": [
+        {
+          "name": "eELocationShape_Box",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eELocationShape_Sphere",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eELocationShape_Mesh",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 4056
+        },
+        {
+          "value": 1,
+          "count": 83
+        },
+        {
+          "value": 2,
+          "count": 5
+        }
+      ]
+    },
+    {
+      "name": "eELocationTarget",
+      "mask": null,
+      "members": [
+        {
+          "name": "eELocationTarget_Self",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eELocationTarget_Parent",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eELocationTarget_Target",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 4133
+        },
+        {
+          "value": 1,
+          "count": 5
+        },
+        {
+          "value": 2,
+          "count": 5
+        }
+      ]
+    },
+    {
+      "name": "eEPhysicRangeType",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEPhysicRangeType_World",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEPhysicRangeType_ProcessingRange",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEPhysicRangeType_VisibilityRange",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 1,
+          "count": 20161
+        },
+        {
+          "value": 466268392,
+          "count": 17
+        }
+      ]
+    },
+    {
+      "name": "eERigidbody_Flag",
+      "mask": 255,
+      "members": [
+        {
+          "name": "eERigidbody_Flag_NONE",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eERigidbody_Flag_FROZEN",
+          "value": 126,
+          "selectable": true
+        },
+        {
+          "name": "eERigidbody_Flag_DISABLE_GRAVITY",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eERigidbody_Flag_Kinematic",
+          "value": 128,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2706
+        },
+        {
+          "value": 126,
+          "count": 2942
+        },
+        {
+          "value": 128,
+          "count": 264
+        }
+      ]
+    },
+    {
+      "name": "eERotationFrom",
+      "mask": null,
+      "members": [
+        {
+          "name": "eERotationFrom_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eERotationFrom_Entity",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eERotationFrom_Offset",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eERotationFrom_Normal",
+          "value": 3,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 3038
+        },
+        {
+          "value": 1,
+          "count": 1106
+        }
+      ]
+    },
+    {
+      "name": "eEShaderMaterialBlendMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEShaderMaterialBlendMode_Normal",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEShaderMaterialBlendMode_Masked",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEShaderMaterialBlendMode_AlphaBlend",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eEShaderMaterialBlendMode_Modulate",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "eEShaderMaterialBlendMode_AlphaModulate",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "eEShaderMaterialBlendMode_Translucent",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "eEShaderMaterialBlendMode_Brighten",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "eEShaderMaterialBlendMode_Darken",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "eEShaderMaterialBlendMode_Invisible",
+          "value": 8,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 6
+        },
+        {
+          "value": 1,
+          "count": 6667
+        },
+        {
+          "value": 2,
+          "count": 448
+        },
+        {
+          "value": 7,
+          "count": 33
+        }
+      ]
+    },
+    {
+      "name": "eEShadowCasterType",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEShadowCasterType_Terrain",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEShadowCasterType_Building",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEShadowCasterType_Object",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eEShadowCasterType_None",
+          "value": 3,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 385
+        },
+        {
+          "value": 1,
+          "count": 1765
+        },
+        {
+          "value": 2,
+          "count": 31140
+        },
+        {
+          "value": 3,
+          "count": 3522
+        }
+      ]
+    },
+    {
+      "name": "eEShadowMaskIndex",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEShadowMaskIndex_R",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eEShadowMaskIndex_G",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEShadowMaskIndex_B",
+          "value": 0,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 45
+        },
+        {
+          "value": 2,
+          "count": 14
+        }
+      ]
+    },
+    {
+      "name": "eEStaticIlluminated",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEStaticIlluminated_Static",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEStaticIlluminated_Dynamic",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 31171
+        },
+        {
+          "value": 1,
+          "count": 5728
+        }
+      ]
+    },
+    {
+      "name": "eEStripSpawning",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEStripSpawning_Movement",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEStripSpawning_Continuous",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEStripSpawning_Timed",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 86
+        },
+        {
+          "value": 1,
+          "count": 38
+        },
+        {
+          "value": 2,
+          "count": 88
+        }
+      ]
+    },
+    {
+      "name": "eETextureDrawStyle",
+      "mask": null,
+      "members": [
+        {
+          "name": "eETextureDrawStyle_Regular",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eETextureDrawStyle_AlphaBlend",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eETextureDrawStyle_Modulated",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eETextureDrawStyle_Translucent",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "eETextureDrawStyle_AlphaModulate",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "eETextureDrawStyle_Darken",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "eETextureDrawStyle_Brighten",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "eETextureDrawStyle_Invisible",
+          "value": 7,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 1,
+          "count": 1045
+        },
+        {
+          "value": 5,
+          "count": 5
+        },
+        {
+          "value": 6,
+          "count": 3094
+        }
+      ]
+    },
+    {
+      "name": "eEVelocityDirectionFrom",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEVelocityDirectionFrom_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEVelocityDirectionFrom_StartPositionAndOwner",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEVelocityDirectionFrom_OwnerAndStartPosition",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eEVelocityDirectionFrom_Owner",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "eEVelocityDirectionFrom_World",
+          "value": 4,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 4111
+        },
+        {
+          "value": 1,
+          "count": 23
+        },
+        {
+          "value": 3,
+          "count": 10
+        }
+      ]
+    },
+    {
+      "name": "eEWeatherZoneOverwrite",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEWeatherZoneOverwrite_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEWeatherZoneOverwrite_Overwrite",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEWeatherZoneOverwrite_Modulate",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eEWeatherZoneOverwrite_Add",
+          "value": 3,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 1219
+        },
+        {
+          "value": 1,
+          "count": 13
+        }
+      ]
+    },
+    {
+      "name": "eEWeatherZoneShape",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEWeatherZoneShape_2D_Circle",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEWeatherZoneShape_2D_Rect",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEWeatherZoneShape_3D_Sphere",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eEWeatherZoneShape_3D_Box",
+          "value": 3,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2
+        },
+        {
+          "value": 2,
+          "count": 5
+        },
+        {
+          "value": 3,
+          "count": 81
+        }
+      ]
+    },
+    {
+      "name": "gEAIMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEAIMode_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Sender",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Routine",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Sleep",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Observe",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Talk",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_GotoBody",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Watch",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Avoid",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Threaten",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Attack",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Down",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "gEAIMode_Dead",
+          "value": 12,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 5355
+        }
+      ]
+    },
+    {
+      "name": "gEAmbientAction",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEAmbientAction_Ambient",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEAmbientAction_Listen",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEAmbientAction_EMPTY",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2709
+        }
+      ]
+    },
+    {
+      "name": "gEAnchorType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEAnchorType_Local",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEAnchorType_Roam",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEAnchorType_Patrol",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEAnchorType_Event",
+          "value": 3,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 133
+        },
+        {
+          "value": 1,
+          "count": 46
+        },
+        {
+          "value": 2,
+          "count": 58
+        },
+        {
+          "value": 3,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "gEAniState",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEAniState_Dummy0",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Dummy1",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Stand",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Sneak",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Attack",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Parade",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Kneel",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_SitGround",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_SitStool",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_SitBench",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_SitThrone",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_SleepBed",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_SleepGround",
+          "value": 12,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_SitBathtub",
+          "value": 13,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Down",
+          "value": 14,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_DownBack",
+          "value": 15,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Dead",
+          "value": 16,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_DeadBack",
+          "value": 17,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Finished",
+          "value": 18,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_FinishedBack",
+          "value": 19,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_TalkStand",
+          "value": 20,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_TalkSitGround",
+          "value": 21,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_TalkSitStool",
+          "value": 22,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_TalkSitBench",
+          "value": 23,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_TalkSitThrone",
+          "value": 24,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Wade",
+          "value": 25,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Swim",
+          "value": 26,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Dive",
+          "value": 27,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Stumble",
+          "value": 28,
+          "selectable": true
+        },
+        {
+          "name": "gEAniState_Levitate",
+          "value": 29,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 2,
+          "count": 5418
+        }
+      ]
+    },
+    {
+      "name": "gEArenaStatus",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEArenaStatus_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEArenaStatus_Running",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 3
+        }
+      ]
+    },
+    {
+      "name": "gEAttitude",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEAttitude_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEAttitude_Friendly",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEAttitude_Neutral",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEAttitude_Angry",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEAttitude_Hostile",
+          "value": 4,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2690
+        },
+        {
+          "value": 1,
+          "count": 10
+        }
+      ]
+    },
+    {
+      "name": "gEBraveryOverride",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEBraveryOverride_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEBraveryOverride_Brave",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEBraveryOverride_Coward",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2272
+        },
+        {
+          "value": 1,
+          "count": 289
+        },
+        {
+          "value": 2,
+          "count": 17
+        }
+      ]
+    },
+    {
+      "name": "gECombatFightAIMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "gECombatFightAIMode_Active",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gECombatFightAIMode_Passive",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2716
+        }
+      ]
+    },
+    {
+      "name": "gEComment",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEComment_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEComment_DefeatInquisition",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEComment_Theft",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEComment_Livestock",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEComment_Defeat",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEComment_Count",
+          "value": 5,
+          "selectable": false
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2639
+        }
+      ]
+    },
+    {
+      "name": "gECrime",
+      "mask": null,
+      "members": [
+        {
+          "name": "gECrime_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gECrime_MurderLivestock",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gECrime_Theft",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gECrime_Murder",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gECrime_Count",
+          "value": 4,
+          "selectable": false
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2640
+        }
+      ]
+    },
+    {
+      "name": "gEDamageCalculationType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEDamageCalculationType_Normal",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEDamageCalculationType_Monster",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEDamageCalculationType_Immortal",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 1047
+        },
+        {
+          "value": 1,
+          "count": 1514
+        },
+        {
+          "value": 2,
+          "count": 139
+        }
+      ]
+    },
+    {
+      "name": "gEDamageType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEDamageType_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEDamageType_Edge",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEDamageType_Blunt",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEDamageType_Point",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEDamageType_Fire",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEDamageType_Ice",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEDamageType_Magic",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gEDamageType_Physics",
+          "value": 7,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2691
+        },
+        {
+          "value": 1,
+          "count": 152
+        },
+        {
+          "value": 2,
+          "count": 117
+        },
+        {
+          "value": 3,
+          "count": 53
+        },
+        {
+          "value": 4,
+          "count": 2
+        },
+        {
+          "value": 5,
+          "count": 4
+        },
+        {
+          "value": 6,
+          "count": 7
+        }
+      ]
+    },
+    {
+      "name": "gEDoorStatus",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEDoorStatus_Open",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEDoorStatus_Closed",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 1,
+          "count": 205
+        }
+      ]
+    },
+    {
+      "name": "gEEffectDecayMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEEffectDecayMode_Decay",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEEffectDecayMode_Kill",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 6835
+        },
+        {
+          "value": 1,
+          "count": 3
+        }
+      ]
+    },
+    {
+      "name": "gEEffectLoopMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEEffectLoopMode_Once",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEEffectLoopMode_Loop",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEEffectLoopMode_Repeat",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 3
+        },
+        {
+          "value": 1,
+          "count": 847
+        },
+        {
+          "value": 2,
+          "count": 6049
+        }
+      ]
+    },
+    {
+      "name": "gEEffectStopMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEEffectStopMode_Decay",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEEffectStopMode_Disable",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEEffectStopMode_Kill",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 6889
+        },
+        {
+          "value": 2,
+          "count": 10
+        }
+      ]
+    },
+    {
+      "name": "gEEffectTargetMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEEffectTargetMode_Self",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEEffectTargetMode_Parent",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEEffectTargetMode_Script",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 6825
+        },
+        {
+          "value": 1,
+          "count": 14
+        }
+      ]
+    },
+    {
+      "name": "gEEntityType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEEntityType_Game",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEEntityType_Temporary",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 410
+        }
+      ]
+    },
+    {
+      "name": "gEFight",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEFight_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEFight_Lost",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEFight_Won",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEFight_Cancel",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEFight_Running",
+          "value": 4,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2639
+        }
+      ]
+    },
+    {
+      "name": "gEFlightPathType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEFlightPathType_Ballistic",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEFlightPathType_Seeking",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 39
+        },
+        {
+          "value": 1,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "gEFocusNameType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEFocusNameType_Skeleton",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEFocusNameType_Entity",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEFocusNameType_Bone",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEFocusNameType_Disable",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEFocusNameType_Center",
+          "value": 4,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 3080
+        },
+        {
+          "value": 1,
+          "count": 2715
+        },
+        {
+          "value": 3,
+          "count": 1492
+        },
+        {
+          "value": 4,
+          "count": 1456
+        }
+      ]
+    },
+    {
+      "name": "gEFocusPriority",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEFocusPriority_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEFocusPriority_Lowest",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEFocusPriority_Low",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEFocusPriority_Normal",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEFocusPriority_High",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEFocusPriority_Highest",
+          "value": 5,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 382
+        },
+        {
+          "value": 1,
+          "count": 237
+        },
+        {
+          "value": 3,
+          "count": 8124
+        }
+      ]
+    },
+    {
+      "name": "gEGender",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEGender_Male",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEGender_Female",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2403
+        },
+        {
+          "value": 1,
+          "count": 297
+        }
+      ]
+    },
+    {
+      "name": "gEGuardStatus",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEGuardStatus_Active",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEGuardStatus_FirstWarnGiven",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEGuardStatus_SecondWarnGiven",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEGuardStatus_Inactive",
+          "value": 3,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2700
+        }
+      ]
+    },
+    {
+      "name": "gEGuild",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEGuild_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEGuild_Don",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEGuild_Dig",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEGuild_Grd",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEGuild_Cit",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEGuild_Inq",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEGuild_Mag",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gEGuild_Pir",
+          "value": 7,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2843
+        },
+        {
+          "value": 1,
+          "count": 179
+        },
+        {
+          "value": 2,
+          "count": 57
+        },
+        {
+          "value": 3,
+          "count": 46
+        },
+        {
+          "value": 4,
+          "count": 391
+        },
+        {
+          "value": 5,
+          "count": 265
+        },
+        {
+          "value": 6,
+          "count": 123
+        },
+        {
+          "value": 7,
+          "count": 7
+        }
+      ]
+    },
+    {
+      "name": "gEHitDirection",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEHitDirection_Left",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEHitDirection_Right",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2709
+        }
+      ]
+    },
+    {
+      "name": "gEInteractionUseType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEInteractionUseType_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Item",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_NPC",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Roam",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_CoolWeapon",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Anvil",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Forge",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_GrindStone",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Cauldron",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Barbecue",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Alchemy",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_LookAt",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Bookstand",
+          "value": 12,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_TakeCarryable",
+          "value": 13,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_DropCarryable",
+          "value": 14,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_PickOre",
+          "value": 15,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_PickGround",
+          "value": 16,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_DigGround",
+          "value": 17,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Fieldwork",
+          "value": 18,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_WriteScroll",
+          "value": 19,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_SawLog",
+          "value": 20,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_PracticeStaff",
+          "value": 21,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Bed",
+          "value": 22,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_SleepGround",
+          "value": 23,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_SweepFloor",
+          "value": 24,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Dance",
+          "value": 25,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Flute",
+          "value": 26,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Boss",
+          "value": 27,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Throne",
+          "value": 28,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Pace",
+          "value": 29,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Bard",
+          "value": 30,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Stool",
+          "value": 31,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Bench",
+          "value": 32,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Waterpipe",
+          "value": 33,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Fountain",
+          "value": 34,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_PirateTreasure",
+          "value": 35,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Campfire",
+          "value": 36,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Stove",
+          "value": 37,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_SitGround",
+          "value": 38,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Smalltalk",
+          "value": 39,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Preach",
+          "value": 40,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Spectator",
+          "value": 41,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Stand",
+          "value": 42,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Guard",
+          "value": 43,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Trader",
+          "value": 44,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Listener",
+          "value": 45,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Cupboard",
+          "value": 46,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Pee",
+          "value": 47,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Bathtub",
+          "value": 48,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Door",
+          "value": 49,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Chest",
+          "value": 50,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Flee",
+          "value": 51,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Lever",
+          "value": 52,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Button",
+          "value": 53,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Winch",
+          "value": 54,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Destructable",
+          "value": 55,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Goldsmith",
+          "value": 56,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Altar",
+          "value": 57,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Sarcophagus",
+          "value": 58,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_SecretRing",
+          "value": 59,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_MagicOrb",
+          "value": 60,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_RedBarrier",
+          "value": 61,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_BlueBarrier",
+          "value": 62,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_LizardBook",
+          "value": 63,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_PracticeSword",
+          "value": 64,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_PracticeMagic",
+          "value": 65,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Plunder",
+          "value": 66,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Loo",
+          "value": 67,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Attack",
+          "value": 68,
+          "selectable": true
+        },
+        {
+          "name": "gEInteractionUseType_Keyhole",
+          "value": 69,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 1136
+        },
+        {
+          "value": 1,
+          "count": 2621
+        },
+        {
+          "value": 2,
+          "count": 2694
+        },
+        {
+          "value": 3,
+          "count": 13
+        },
+        {
+          "value": 4,
+          "count": 7
+        },
+        {
+          "value": 5,
+          "count": 6
+        },
+        {
+          "value": 6,
+          "count": 7
+        },
+        {
+          "value": 7,
+          "count": 10
+        },
+        {
+          "value": 8,
+          "count": 13
+        },
+        {
+          "value": 9,
+          "count": 3
+        },
+        {
+          "value": 10,
+          "count": 11
+        },
+        {
+          "value": 11,
+          "count": 13
+        },
+        {
+          "value": 12,
+          "count": 52
+        },
+        {
+          "value": 13,
+          "count": 34
+        },
+        {
+          "value": 14,
+          "count": 39
+        },
+        {
+          "value": 15,
+          "count": 64
+        },
+        {
+          "value": 16,
+          "count": 15
+        },
+        {
+          "value": 17,
+          "count": 17
+        },
+        {
+          "value": 18,
+          "count": 23
+        },
+        {
+          "value": 19,
+          "count": 9
+        },
+        {
+          "value": 20,
+          "count": 11
+        },
+        {
+          "value": 21,
+          "count": 14
+        },
+        {
+          "value": 22,
+          "count": 146
+        },
+        {
+          "value": 23,
+          "count": 18
+        },
+        {
+          "value": 24,
+          "count": 55
+        },
+        {
+          "value": 25,
+          "count": 11
+        },
+        {
+          "value": 26,
+          "count": 6
+        },
+        {
+          "value": 27,
+          "count": 84
+        },
+        {
+          "value": 28,
+          "count": 8
+        },
+        {
+          "value": 29,
+          "count": 44
+        },
+        {
+          "value": 30,
+          "count": 5
+        },
+        {
+          "value": 31,
+          "count": 113
+        },
+        {
+          "value": 32,
+          "count": 99
+        },
+        {
+          "value": 33,
+          "count": 11
+        },
+        {
+          "value": 34,
+          "count": 18
+        },
+        {
+          "value": 35,
+          "count": 21
+        },
+        {
+          "value": 36,
+          "count": 56
+        },
+        {
+          "value": 37,
+          "count": 28
+        },
+        {
+          "value": 38,
+          "count": 110
+        },
+        {
+          "value": 39,
+          "count": 73
+        },
+        {
+          "value": 40,
+          "count": 1
+        },
+        {
+          "value": 41,
+          "count": 7
+        },
+        {
+          "value": 42,
+          "count": 123
+        },
+        {
+          "value": 43,
+          "count": 171
+        },
+        {
+          "value": 44,
+          "count": 9
+        },
+        {
+          "value": 46,
+          "count": 65
+        },
+        {
+          "value": 47,
+          "count": 28
+        },
+        {
+          "value": 48,
+          "count": 12
+        },
+        {
+          "value": 49,
+          "count": 35
+        },
+        {
+          "value": 50,
+          "count": 287
+        },
+        {
+          "value": 52,
+          "count": 41
+        },
+        {
+          "value": 53,
+          "count": 33
+        },
+        {
+          "value": 54,
+          "count": 18
+        },
+        {
+          "value": 55,
+          "count": 24
+        },
+        {
+          "value": 56,
+          "count": 6
+        },
+        {
+          "value": 57,
+          "count": 41
+        },
+        {
+          "value": 59,
+          "count": 20
+        },
+        {
+          "value": 61,
+          "count": 6
+        },
+        {
+          "value": 62,
+          "count": 9
+        },
+        {
+          "value": 63,
+          "count": 12
+        },
+        {
+          "value": 64,
+          "count": 3
+        },
+        {
+          "value": 65,
+          "count": 2
+        },
+        {
+          "value": 66,
+          "count": 9
+        },
+        {
+          "value": 68,
+          "count": 52
+        },
+        {
+          "value": 69,
+          "count": 11
+        }
+      ]
+    },
+    {
+      "name": "gEItemCategory",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEItemCategory_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Weapon",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Armor",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Consumable",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Empty_D",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Magic",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Misc",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Written",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Empty_B",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Empty_E",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Empty_F",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gEItemCategory_Count",
+          "value": 11,
+          "selectable": false
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 199
+        },
+        {
+          "value": 1,
+          "count": 220
+        },
+        {
+          "value": 2,
+          "count": 182
+        },
+        {
+          "value": 3,
+          "count": 1592
+        },
+        {
+          "value": 5,
+          "count": 143
+        },
+        {
+          "value": 6,
+          "count": 694
+        },
+        {
+          "value": 7,
+          "count": 129
+        }
+      ]
+    },
+    {
+      "name": "gEItemHoldType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEItemHoldType_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_1H",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_2H",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_BS",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Arrow",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Bow",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_CrossBow",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Bolt",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Fist",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Shield",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Armor",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Helmet",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Staff",
+          "value": 12,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Amulet",
+          "value": 13,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Ring",
+          "value": 14,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Rune",
+          "value": 15,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Torch",
+          "value": 16,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_CarryFront",
+          "value": 17,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Axe",
+          "value": 18,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Cast",
+          "value": 29,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_FocusCast",
+          "value": 31,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Magic",
+          "value": 30,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Apple",
+          "value": 19,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Bread",
+          "value": 20,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Jar",
+          "value": 21,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Joint",
+          "value": 22,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Meat",
+          "value": 23,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Potion",
+          "value": 24,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Saringda",
+          "value": 25,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Saw",
+          "value": 26,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Scoop",
+          "value": 27,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Stew",
+          "value": 28,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_MagicMissile",
+          "value": 32,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_MagicFireball",
+          "value": 33,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_MagicIcelance",
+          "value": 34,
+          "selectable": true
+        },
+        {
+          "name": "gEItemHoldType_Flute",
+          "value": 35,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2217
+        },
+        {
+          "value": 1,
+          "count": 92
+        },
+        {
+          "value": 2,
+          "count": 58
+        },
+        {
+          "value": 3,
+          "count": 41
+        },
+        {
+          "value": 5,
+          "count": 24
+        },
+        {
+          "value": 6,
+          "count": 11
+        },
+        {
+          "value": 8,
+          "count": 4
+        },
+        {
+          "value": 9,
+          "count": 26
+        },
+        {
+          "value": 10,
+          "count": 43
+        },
+        {
+          "value": 11,
+          "count": 11
+        },
+        {
+          "value": 12,
+          "count": 56
+        },
+        {
+          "value": 13,
+          "count": 57
+        },
+        {
+          "value": 14,
+          "count": 57
+        },
+        {
+          "value": 16,
+          "count": 26
+        },
+        {
+          "value": 18,
+          "count": 37
+        },
+        {
+          "value": 19,
+          "count": 93
+        },
+        {
+          "value": 20,
+          "count": 25
+        },
+        {
+          "value": 21,
+          "count": 22
+        },
+        {
+          "value": 22,
+          "count": 8
+        },
+        {
+          "value": 23,
+          "count": 53
+        },
+        {
+          "value": 24,
+          "count": 140
+        },
+        {
+          "value": 25,
+          "count": 3
+        },
+        {
+          "value": 26,
+          "count": 4
+        },
+        {
+          "value": 27,
+          "count": 3
+        },
+        {
+          "value": 28,
+          "count": 21
+        },
+        {
+          "value": 29,
+          "count": 8
+        },
+        {
+          "value": 31,
+          "count": 11
+        },
+        {
+          "value": 32,
+          "count": 1
+        },
+        {
+          "value": 33,
+          "count": 2
+        },
+        {
+          "value": 35,
+          "count": 5
+        }
+      ]
+    },
+    {
+      "name": "gEItemUseType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEItemUseType_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_1H",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_2H",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_BS",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Arrow",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Bow",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_CrossBow",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Bolt",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Fist",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Shield",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Armor",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Helmet",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Staff",
+          "value": 12,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Amulet",
+          "value": 13,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Ring",
+          "value": 14,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Rune",
+          "value": 15,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Torch",
+          "value": 16,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_CarryFront",
+          "value": 17,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Axe",
+          "value": 18,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Cast",
+          "value": 19,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_FocusCast",
+          "value": 20,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_MagicMissile",
+          "value": 21,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_MagicFireball",
+          "value": 22,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_MagicIcelance",
+          "value": 23,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_MagicAmmo",
+          "value": 24,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_MagicFrost",
+          "value": 25,
+          "selectable": true
+        },
+        {
+          "name": "gEItemUseType_Head",
+          "value": 26,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2412
+        },
+        {
+          "value": 1,
+          "count": 94
+        },
+        {
+          "value": 2,
+          "count": 56
+        },
+        {
+          "value": 3,
+          "count": 41
+        },
+        {
+          "value": 4,
+          "count": 16
+        },
+        {
+          "value": 5,
+          "count": 24
+        },
+        {
+          "value": 6,
+          "count": 11
+        },
+        {
+          "value": 7,
+          "count": 3
+        },
+        {
+          "value": 8,
+          "count": 5
+        },
+        {
+          "value": 9,
+          "count": 26
+        },
+        {
+          "value": 10,
+          "count": 43
+        },
+        {
+          "value": 11,
+          "count": 11
+        },
+        {
+          "value": 12,
+          "count": 56
+        },
+        {
+          "value": 13,
+          "count": 57
+        },
+        {
+          "value": 14,
+          "count": 57
+        },
+        {
+          "value": 16,
+          "count": 26
+        },
+        {
+          "value": 17,
+          "count": 6
+        },
+        {
+          "value": 18,
+          "count": 37
+        },
+        {
+          "value": 19,
+          "count": 112
+        },
+        {
+          "value": 20,
+          "count": 43
+        },
+        {
+          "value": 21,
+          "count": 4
+        },
+        {
+          "value": 22,
+          "count": 3
+        },
+        {
+          "value": 24,
+          "count": 12
+        },
+        {
+          "value": 25,
+          "count": 3
+        },
+        {
+          "value": 26,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "gELockStatus",
+      "mask": null,
+      "members": [
+        {
+          "name": "gELockStatus_Locked",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gELockStatus_Unlocked",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 208
+        },
+        {
+          "value": 1,
+          "count": 146
+        }
+      ]
+    },
+    {
+      "name": "gENavObstacleType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gENavObstacleType_Obstacle",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gENavObstacleType_Climbable",
+          "value": 1,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 15292
+        }
+      ]
+    },
+    {
+      "name": "gENavTestResult",
+      "mask": null,
+      "members": [
+        {
+          "name": "gENavTestResult_Succeeded",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_NavPathWithOneDeadEnd",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_NavPathWithTwoDeadEnds",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_NavPathBlockedByCollisionCircle",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_NavPathIllegalBuild",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_PrefPathOutOfNavZone",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_PrefPathBlockedByCollisionCircle",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_PrefPathIllegalBuild",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_NavZoneInConflict",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_NavZoneIllegalBuild",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_NegZoneOutOfNavZone",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_NegZoneIllegalBuild",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_FreePointOutOfNavArea",
+          "value": 12,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_FreePointInNegZone",
+          "value": 13,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_FreePointInCollisionCircle",
+          "value": 14,
+          "selectable": true
+        },
+        {
+          "name": "gENavTestResult_NavOffsetOutOfNavArea",
+          "value": 16,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 4747
+        },
+        {
+          "value": 1,
+          "count": 2
+        },
+        {
+          "value": 8,
+          "count": 2
+        },
+        {
+          "value": 12,
+          "count": 15
+        },
+        {
+          "value": 16,
+          "count": 313
+        }
+      ]
+    },
+    {
+      "name": "gEPartyMemberType",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEPartyMemberType_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEPartyMemberType_Party",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEPartyMemberType_Mob",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEPartyMemberType_Slave",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEPartyMemberType_Controlled",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEPartyMemberType_Summoned",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEPartyMemberType_PlayerGuide",
+          "value": 6,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 2697
+        }
+      ]
+    },
+    {
+      "name": "gEReason",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEReason_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_SVM_Ambient",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_SVM_Combat",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_SVM_Party",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_PlayerTalk",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_ImportantInfo",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_PlayerSneaking",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_PlayerWeapon",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_PlayerRoom",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_PlayerUseBed",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Eat",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Ransack",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Fighter",
+          "value": 12,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Attacker",
+          "value": 13,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Nuisance",
+          "value": 14,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Joke",
+          "value": 15,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Frost",
+          "value": 16,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Damage",
+          "value": 17,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_DamageLivestock",
+          "value": 18,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_MurderLivestock",
+          "value": 19,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Theft",
+          "value": 20,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Illusion",
+          "value": 21,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_GateGuard",
+          "value": 22,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Defeat",
+          "value": 23,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Inspect",
+          "value": 24,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Finish",
+          "value": 25,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Raider",
+          "value": 26,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Enemy",
+          "value": 27,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Murder",
+          "value": 28,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Duel",
+          "value": 29,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Arena",
+          "value": 30,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Kill",
+          "value": 31,
+          "selectable": true
+        },
+        {
+          "name": "gEReason_Count",
+          "value": 32,
+          "selectable": false
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 7874
+        }
+      ]
+    },
+    {
+      "name": "gERecipeCategory",
+      "mask": null,
+      "members": [
+        {
+          "name": "gERecipeCategory_Alchemy",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gERecipeCategory_Cooking",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gERecipeCategory_Frying",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gERecipeCategory_Goldsmith",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gERecipeCategory_WriteScroll",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gERecipeCategory_Smith_Forge",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gERecipeCategory_Smith_Anvil",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gERecipeCategory_Smith_CoolWeapon",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gERecipeCategory_Smith_GrindStone",
+          "value": 9,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 27
+        },
+        {
+          "value": 1,
+          "count": 11
+        },
+        {
+          "value": 3,
+          "count": 42
+        },
+        {
+          "value": 4,
+          "count": 34
+        },
+        {
+          "value": 5,
+          "count": 43
+        },
+        {
+          "value": 6,
+          "count": 16
+        },
+        {
+          "value": 7,
+          "count": 16
+        },
+        {
+          "value": 8,
+          "count": 16
+        },
+        {
+          "value": 9,
+          "count": 16
+        }
+      ]
+    },
+    {
+      "name": "gESpecies",
+      "mask": null,
+      "members": [
+        {
+          "name": "gESpecies_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Human",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Lizard",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Brontok",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Wolf_Tame",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Lurker",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Ashbeast",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Nautilus",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Dragonfly",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Mantis",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Scorpion",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Skeleton",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Swampmummy",
+          "value": 12,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Rotworm",
+          "value": 13,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Skeleton_Tame",
+          "value": 14,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Gnome",
+          "value": 15,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Boar",
+          "value": 16,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Wolf",
+          "value": 17,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Stingrat",
+          "value": 18,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Vulture",
+          "value": 19,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Thundertail",
+          "value": 20,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Ogre",
+          "value": 21,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Ogre_Tame",
+          "value": 22,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Cow",
+          "value": 23,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Pig",
+          "value": 24,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Chicken",
+          "value": 25,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Ghost",
+          "value": 26,
+          "selectable": true
+        },
+        {
+          "name": "gESpecies_Count",
+          "value": 27,
+          "selectable": false
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 157
+        },
+        {
+          "value": 1,
+          "count": 1047
+        },
+        {
+          "value": 2,
+          "count": 311
+        },
+        {
+          "value": 3,
+          "count": 31
+        },
+        {
+          "value": 4,
+          "count": 2
+        },
+        {
+          "value": 5,
+          "count": 47
+        },
+        {
+          "value": 6,
+          "count": 26
+        },
+        {
+          "value": 7,
+          "count": 43
+        },
+        {
+          "value": 8,
+          "count": 117
+        },
+        {
+          "value": 9,
+          "count": 26
+        },
+        {
+          "value": 10,
+          "count": 20
+        },
+        {
+          "value": 11,
+          "count": 118
+        },
+        {
+          "value": 12,
+          "count": 14
+        },
+        {
+          "value": 13,
+          "count": 25
+        },
+        {
+          "value": 14,
+          "count": 1
+        },
+        {
+          "value": 15,
+          "count": 155
+        },
+        {
+          "value": 16,
+          "count": 64
+        },
+        {
+          "value": 17,
+          "count": 194
+        },
+        {
+          "value": 18,
+          "count": 110
+        },
+        {
+          "value": 19,
+          "count": 80
+        },
+        {
+          "value": 20,
+          "count": 12
+        },
+        {
+          "value": 21,
+          "count": 18
+        },
+        {
+          "value": 22,
+          "count": 12
+        },
+        {
+          "value": 23,
+          "count": 8
+        },
+        {
+          "value": 24,
+          "count": 15
+        },
+        {
+          "value": 25,
+          "count": 45
+        },
+        {
+          "value": 26,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "gEWalkMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "gEWalkMode_Run",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gEWalkMode_Sneak",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gEWalkMode_Walk",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gEWalkMode_Sprint",
+          "value": 3,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 2,
+          "count": 2697
+        }
+      ]
+    }
+  ],
+  "unresolved": [
+    {
+      "name": "eEAmbientEnvironment",
+      "observed": [
+        {
+          "value": 0,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "eECollisionSound",
+      "observed": [
+        {
+          "value": 0,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "eEDirectionalShadowType",
+      "observed": [
+        {
+          "value": 2,
+          "count": 87
+        }
+      ]
+    },
+    {
+      "name": "eESpawningSound",
+      "observed": [
+        {
+          "value": 0,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "gEAction",
+      "observed": [
+        {
+          "value": 24,
+          "count": 63
+        }
+      ]
+    },
+    {
+      "name": "gEAttackReason",
+      "observed": [
+        {
+          "value": 0,
+          "count": 120
+        }
+      ]
+    },
+    {
+      "name": "gEBearing",
+      "observed": [
+        {
+          "value": 0,
+          "count": 35
+        }
+      ]
+    },
+    {
+      "name": "gEClass",
+      "observed": [
+        {
+          "value": 3,
+          "count": 61
+        }
+      ]
+    },
+    {
+      "name": "gEFocus",
+      "observed": [
+        {
+          "value": 2,
+          "count": 35
+        }
+      ]
+    },
+    {
+      "name": "gEFocusLookAt",
+      "observed": [
+        {
+          "value": 1,
+          "count": 35
+        }
+      ]
+    },
+    {
+      "name": "gEFocusLookAtKeysFOR",
+      "observed": [
+        {
+          "value": 0,
+          "count": 35
+        }
+      ]
+    },
+    {
+      "name": "gELastFightAgainstPlayer",
+      "observed": [
+        {
+          "value": 0,
+          "count": 61
+        }
+      ]
+    },
+    {
+      "name": "gEPlayerCrime",
+      "observed": [
+        {
+          "value": 0,
+          "count": 60
+        }
+      ]
+    },
+    {
+      "name": "gEPoliticalAlignment",
+      "observed": [
+        {
+          "value": 0,
+          "count": 61
+        }
+      ]
+    },
+    {
+      "name": "gETradeCategory",
+      "observed": [
+        {
+          "value": 0,
+          "count": 63
+        }
+      ]
+    }
+  ]
+}
