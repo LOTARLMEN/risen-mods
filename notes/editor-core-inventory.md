@@ -9,11 +9,11 @@
 | Область | Что уже есть в библиотеке | Доступ из CLI | Чего не хватает |
 |---|---|---|---|
 | Архивы / VFS | `pak.rs`, `vfs.rs`: чтение G3V0, mounted priorities, loose overrides, aliases, отказ неоднозначного имени | `pak-list`, `pak-extract`, `vfs` | Общего редакторского доступа к документам и их изменениям; запись PAK не нужна для существующего loose workflow |
-| Слои | `lrent.rs`: read/write, `empty_like`, root/context bounds; неизвестные поля сохраняются | `layers`, `entities`, `find`, `layer-create` | Самостоятельные операции регистрации существующего слоя, переименования/удаления слоя и исправления ссылок сектора |
-| Мир / секторы | `world.rs`: read/write SEC/WRL, `sector_like`; `wrldatasc.rs`: lossless add/toggle/remove записей | `projects`, `world-sectors`, `layer-create`, `sector-set` | Создание самостоятельного мира, rename/remove с проверкой связей; изменение списка слоёв сейчас возможно через структуры, готовой операции нет |
-| Объекты | `DynamicContext::duplicate/remove`, `Lrent::import/spawn_template`, новые GUID, remap строк и внутренних ссылок | `copy` (в том числе `--into`), `spawn`, `delete` | Reparent; перенос с удалением источника одной операцией; import вложенного узла (сейчас только прямые дети DRE); общая диагностика входящих/внешних ссылок |
+| Слои | `lrent.rs`: read/write, `empty_like`, bounds; `registry`: register/unregister/rename/reparent существующего слоя, составной document::Plan с проверкой итоговых ссылок | `layers`, `entities`, `find`, `layer-create`; registry CLI впереди | Физическое удаление, runtime/script/savegame name dependencies, расширение допустимых root profiles |
+| Мир / секторы | `world.rs`: read/write SEC/WRL, `world_like/sector_like`; `registry`: register/unregister/rename/transfer и checked create_world с собственным WRL/main/local/SEC/empty LRENT | `projects`, `world-sectors`, `layer-create`, `sector-set`; registry/create-world CLI впереди | Runtime startup/playable new world, расширение donor profiles; физическое удаление с полным покрытием зависимостей |
+| Объекты | `DynamicContext::duplicate/remove`, `Lrent::import/spawn_template`; `reparent/transfer_subtree/remove_subtree/set_entity_name` и project-aware registry plans, checked rename с rewrite известных LRENT/TPLE name sites | `copy` (в том числе `--into`), `spawn`, старый `delete`; checked delete/rename/reparent/transfer CLI впереди | Runtime/script/savegame dependencies; import копии вложенного узла пока только через прямых детей DRE; расширение transfer layouts |
 | Трансформации | `Lrent::translate/set_yaw/set_world_matrix`: потомки, local/world, bounds, embedded rigid/navigation poses, проверки отказа | `move` даёт перенос; yaw доступен у `spawn`; `ground` умеет наклон | Публичные операции вращения/масштаба с явной семантикой и native collider limits; ввод поворота/масштаба в `move` |
-| Свойства | `props.rs` raw storage; `value.rs` typed read/write, default enum-каталог 62 схем, атомарные проверки и точные before/after; setters physics/climbable | `--props`, `physics`, `climbable`; общий CLI setter пока впереди | 15 enum-определений без схемы, сложные значения/массивы, add/remove property sets с проверенным class data и зависимостями |
+| Свойства | `value.rs`: typed values/arrays, navigation/water/interpolator/accessors, 66 enum-схем; `property_sets.rs`: donor add/remove/replace пяти visual-классов, native IDs, bounds/resources, project GUID/name guards и общий save plan | `--props`, `physics`, `climbable`; общие setters/sets CLI впереди | 15 enum-определений, непроверенные class data/GUID/script зависимости и политики gameplay/physics/navigation наборов |
 | Шаблоны | `tple.rs`: read/write, `copy_named`, remap GUID/строк; spawn одиночного шаблона | `templates`, `template-copy`, `spawn --from-template` | Общая правка имени/свойств/наборов с валидацией; создание на основе донора и установка вместе с локализацией; copy/spawn multi-template пока отвергаются |
 | Локализация | `tab.rs`: read/write, поиск, добавление/удаление строки, языковые колонки; общий document backup/readback | `tab`, `tab-set`, `tab-delete` | Проверяемая операция изменения ячеек/ключа вместо прямого изменения публичных rows; запись уже общая |
 | Видимые ресурсы | `resource.rs`: inline properties/boundary; `geometry.rs`: позиции/индексы XMSH, часть actor geometry XMAC | `geometry`, OBJ export, bounds при spawn | Lossless модель и writer XMSH со всеми vertex streams, submeshes/materials; существующий `Mesh` хранит только позиции/треугольники и не годится для перезаписи оригинала |
@@ -55,12 +55,65 @@
   проверять тип и размер исходника, диапазон и конечность нового значения, предел string table.
   Ошибка не меняет документ; неизвестные значения и несвязанные bytes сохраняются. Сложные массивы
   и class data добавлять по проверенным layouts. Сначала обычные props, затем безопасные sets.
-  Базовый codec выполнен 2026-10-19 (`value.rs`, `notes/typed-properties.md`); 62 enum-схемы
+  Базовый codec выполнен 2026-10-19 (`value.rs`, `notes/typed-properties.md`); 66 enum-схем
   доступны по умолчанию (`enums.rs`, `notes/enum-catalog.md`), явная схема имеет приоритет.
-  15 неподтверждённых enum-определений, сложные типы/массивы и операции с sets остаются открытыми.
+  Диапазоны/цвета/Euler, массивы известных значений и вложенные object-base поля/массивы готовы
+  (`value/object.rs`): заголовки/class data/opaque и donor table prefix сохраняются.
+  Последняя проверка: 160 Rust + 6 generator tests, 3446 файлов побайтно,
+  2499706 посещённых значений без opaque/refused; 346 value / 21 array / 19 nested probes,
+  1 reference-array / 4 interpolator structural probes; `build/tests/structured-values-development/`.
+  Navigation/water/interpolator, reference arrays и bool-container добавлены в value submodules;
+  класс-данные и связи остаются границей codec; 15 enum по-прежнему открыты.
+  Первая группа sets реализована в `property_sets.rs` (`notes/property-sets.md`): mesh/illumination/
+  billboard/decal/strip, атомарные donor add/remove/replace, native IDs и общий document save plan.
+  Непроверенные gameplay/physics/navigation peers и внешние ссылки дают отказ; дальнейшее расширение
+  зависит от общего project resolver и проверки входящих ссылок из D.
+  Ревью 2026-10-20: 179 Rust tests, 3089 LRENT/TPLE побайтно, 54 add/remove цикла на реальных
+  владельцах; ванильный Titan no-op проходит. Неизменённые ресурсы и консервативные aggregate bounds
+  отмечаются в отчёте; bCGuid/template proxy без схемы запрещены. Последний источник bounds удалять
+  пока нельзя. Evidence: `build/tests/property-sets-development/result.json`.
 - [ ] D. Граф мира и объектов. Операции rename/register/unregister/remove для слоя/сектора,
   reparent, cross-layer transfer и входящие ссылки. Не оставлять dangling refs молча; копирование
   и перенос — разные операции. Создание мира — через проверенный donor + реестр с readback.
+  GUID/name/registry части реализованы 2026-10-20 (`references.rs`, `registry.rs`,
+  `notes/project-registry.md`): snapshots, typed/raw входящие ссылки, явные missing/ambiguous/gaps
+  и guarded внешние GUID refs в property sets. 198 tests; 3092 LRENT/TPLE побайтно / 73078 GUID refs;
+  776 registry документов / 772 связи и 1552 VFS lookups; string remap 3089/0 ошибок.
+  Main/local выбор и SEC flags различаются. 12 PC_Hero name refs Ambiguous; 635 GUID/raw gaps
+  и 10058 missing GUID targets остаются диагностикой. Register/unregister существующих файлов
+  реализованы через EditPlan → document::Plan: полные mounted guards, GUID/name assessment,
+  атомарный main/local, 211 workspace tests + 22 итоговых registry fixtures и 4 isolated restore.
+  Составные registry планы, rename_layer/rename_sector/reparent_layer/transfer_sector готовы:
+  merge/preview/then и final reference overlay, create-only destinations, source empty override при
+  layer rename, сохранность SEC flags/list formatting. 224 workspace tests, 33 registry + 7 WRLDATASC
+  итоговых tests; 5 операций/restore на непустом Testlevel_Kurt_01 с сохранением GUID/bytes.
+  Evidence: `build/tests/registry-structural-development/`. Entity reparent/transfer реализованы:
+  nested subtree, GUID/name/world pose без remap GUID, source/destination одной document-транзакцией,
+  проверка одинакового непустого world membership и итоговых зависимостей. 412 mounted LRENT побайтно,
+  364 transfers (38 nested), 315 reparents и 3 isolated save/restore на реальном доноре;
+  `build/tests/entity-hierarchy-development/`, детали/ограничения в `notes/project-registry.md`.
+  Checked entity deletion реализован через тот же EditPlan: final incoming GUID/name/gaps,
+  subtree любой глубины, сохранность retained payloads/strings и PAK masking/restore.
+  398 real in-memory deletion probes (38 nested), 412 LRENT побайтно и 3 isolated save/restore;
+  `build/tests/entity-deletion-development/`. Полный stock snapshot с retained gaps даёт отказ.
+  Checked entity rename: RejectIncoming/RewriteLayers, schema-backed LRENT sites,
+  final reference-site pairing по owner GUID и прежнему target, document baseline guards.
+  398 in-memory renames (38 nested), 3 isolated save/restore; `entity-names-development`.
+  TPLE incoming-name rewrite добавлен через rename_entity_with_templates и оба preview;
+  донорные LRENT/TPLE name APIs сохраняют exact name→GUID/namespace и проверяют final transaction.
+  3092 документа побайтно, 12 реальных name rewrites (11 TPLE), 3 real-donor isolated save/restore;
+  `build/tests/template-names-development/`. На следующем этапе 635→0 gaps: 232 Context.ID
+  распознаны как own metadata, семь raw profiles подтверждены native, 620 portal refs добавлены.
+  12 full-snapshot dry saves rename/delete проходят, включая NPC/navigation. Retained missing refs
+  требуют точного owner/field/namespace/GUID/extra pairing; ambiguous names сохраняют candidate
+  identities/order/locations. Новые unresolved зависимости и изменения targets отказывают.
+  SectorPersistence file-name refs готовы (rename/unregister/transfer, `set_sector_persistence`,
+  save guard; `notes/project-registry.md`). Физическое удаление файлов и runtime/script/savegame
+  остаются открытыми. `notes/reference-coverage.md`, `build/tests/reference-coverage-development/`.
+  Самостоятельный пустой мир: `Index::create_world`, новый DRE GUID, согласованные ContextBox
+  и root bounds, явный optional local selection, create-only destinations и document restore.
+  Новые файлы не захватывают прежние missing registrations; физические назначения проверяются
+  по активным mounts также до apply. `notes/world-creation.md`, evidence `world-create-development`.
 - [ ] E. Трансформации и шаблоны. Общие операции rotate/scale поверх готовых matrices и bounds,
   затем изменение/копирование шаблонов и составная установка с текстами. Multi-template либо
   получает проверенную поддержку, либо остаётся явным незакрытым ограничением.

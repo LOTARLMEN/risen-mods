@@ -14,6 +14,8 @@ SENTINELS = {
 }
 # Audited independently in shared/rigid_body.h / physics.rs: gravity, six axes, kinematic.
 FLAG_MASKS = {'eERigidbody_Flag': 0xff}
+# Named "no skill" is a real selectable value, not a terminal count / forced-width marker.
+SELECTABLE_SPECIALS = {('gESkill', 'gESkill_None'): 0xffffffff}
 
 
 def generate(reference_path, census_path):
@@ -61,8 +63,11 @@ def generate(reference_path, census_path):
             unresolved.append(dict(name=name, observed=observed))
             continue
         for member in reference[name]:
+            special = SELECTABLE_SPECIALS.get((name, member['name']))
+            if special is not None and member['value'] != special:
+                raise ValueError(f"changed selectable special value: {name}: {member['name']}")
             possible_sentinel = member['name'].lower().endswith(('_count', '_max', '_num', '_force_dword', '_forcedword')) or member['value'] == 0xffffffff
-            if possible_sentinel and member['name'] not in SENTINELS:
+            if possible_sentinel and member['name'] not in SENTINELS and special is None:
                 raise ValueError(f"review new sentinel policy: {name}: {member['name']}")
         schemas.append(dict(name=name, mask=FLAG_MASKS.get(name), members=reference[name], observed=observed))
     snapshot = dict(

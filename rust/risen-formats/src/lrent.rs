@@ -5,6 +5,8 @@
 use crate::archive::{Archive, StrRef};
 use crate::bin_io::{ParseError, Reader, Result, Writer};
 use crate::props::{ClassData, PropertyObject, format_guid};
+mod hierarchy;
+pub(crate) mod names;
 
 /// `bCPropertyID`: GUID + 4 bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,9 +60,10 @@ pub enum Creator {
     Old { flag: u8, id: Option<PropertyId> },
 }
 
-/// One `eCEntity` property set entry: u16, object, u32 (0xDEADBEEF in new files).
+/// One `eCEntity` property set: repeated u16 class version, accessor object, u32 magic.
 #[derive(Debug, Clone)]
 pub struct EntityPropertySet {
+    /// Serialized class version repeated outside the object, not a native property-set type ID.
     pub unknown: u16,
     pub object: PropertyObject,
     pub magic: u32,
@@ -426,6 +429,7 @@ pub const EMPTY_BOX: [f32; 6] = [f32::MAX, f32::MAX, f32::MAX, -f32::MAX, -f32::
 
 /// Bounding sphere (radius, center) around a box: center + half diagonal.
 pub fn box_sphere(b: [f32; 6]) -> [f32; 4] {
+    if b == EMPTY_BOX { return [-f32::MAX, 0., 0., 0.]; }
     let h = [(b[3] - b[0]) / 2.0, (b[4] - b[1]) / 2.0, (b[5] - b[2]) / 2.0];
     [(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt(), b[0] + h[0], b[1] + h[1], b[2] + h[2]]
 }
@@ -526,6 +530,30 @@ impl DynamicContext {
             self.entities[i].geo_box = b;
             self.entities[i].geo_sphere = box_sphere(b);
         }
+    }
+
+    /// Checked owner-only property-set edit, retaining descendants and authored aggregate extents.
+    pub(crate) fn replace_entity_bounds(&mut self, i: usize, mut entity: DynamicEntity, local_box: [f32; 6]) -> std::result::Result<bool, String> {
+        let (parent, _) = self.transform_tree(i)?;
+        let mut node = i;
+        let mut conservative = false;
+        while node != 0 {
+            conservative |= self.entities[node].geo_box != self.node_bounds(node);
+            node = self.parent(node).unwrap(); // checked by transform_tree
+        }
+        if !crate::bounds::valid_box(local_box) { return Err("invalid new local bounds".into()); }
+        let old = &self.entities[i];
+        if old.id != entity.id || old.local_matrix != entity.local_matrix || old.world_matrix != entity.world_matrix {
+            return Err("property-set edit must preserve identity and pose".into());
+        }
+        entity.local_box = local_box;
+        entity.world_box = transform_box(local_box, &entity.world_matrix);
+        entity.world_sphere = box_sphere(entity.world_box);
+        entity.geo_box = if old.geo_box != self.node_bounds(i) { box_union(entity.world_box, old.geo_box) } else { entity.world_box };
+        entity.geo_sphere = box_sphere(entity.geo_box);
+        if !finite_geometry(&entity) { return Err("new bounds overflow entity geometry".into()); }
+        self.commit_transform(&[i], vec![entity], parent, true)?;
+        Ok(conservative)
     }
 
     fn update_ancestor_bounds(&mut self, mut i: usize, extras: &std::collections::HashMap<usize, [f32; 6]>) {

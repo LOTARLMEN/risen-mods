@@ -33,6 +33,8 @@ pub struct Plan {
     root: PathBuf,
     scope: Scope,
     files: Vec<FileChange>,
+    reference_guards: Vec<crate::references::SaveGuard>,
+    registry_guards: Vec<crate::registry::SaveGuard>,
 }
 
 /// An opened document's default target and its original loose-file baseline.
@@ -42,6 +44,7 @@ pub struct Target {
     before: Option<Vec<u8>>,
     writable: bool,
     mounted: bool,
+    opened: Vec<u8>,
 }
 
 impl Target {
@@ -57,6 +60,7 @@ impl Target {
             before,
             writable: !vfs.no_physical || matches!(entry.source, Source::Loose(_)),
             mounted: true,
+            opened: bytes.to_vec(),
         })
     }
 
@@ -67,6 +71,7 @@ impl Target {
             before: Some(bytes.to_vec()),
             writable: !vfs.no_physical,
             mounted: false,
+            opened: bytes.to_vec(),
         }
     }
 
@@ -86,6 +91,19 @@ impl Target {
             return Err("NoPhysical=true: use --out for staging or enable loose overrides".into());
         }
         Ok(plan)
+    }
+
+    /// Bind an operation result to the document actually opened, including archive-only input.
+    pub fn plan_from(
+        &self,
+        expected_input: &[u8],
+        bytes: Vec<u8>,
+        out: Option<&Path>,
+    ) -> Result<Plan> {
+        if expected_input != self.opened {
+            return Err("operation plan belongs to a different opened document".into());
+        }
+        self.plan(bytes, out)
     }
 }
 
@@ -145,6 +163,8 @@ impl Plan {
         Ok(Self {
             root,
             scope,
+            reference_guards: Vec::new(),
+            registry_guards: Vec::new(),
             files: vec![FileChange {
                 path: dest,
                 before,
@@ -167,6 +187,26 @@ impl Plan {
             return Err("duplicate document target".into());
         }
         self.files.extend(other.files);
+        self.reference_guards.extend(other.reference_guards);
+        self.registry_guards.extend(other.registry_guards);
+        Ok(())
+    }
+
+    pub(crate) fn guard_references(&mut self, guard: crate::references::SaveGuard) -> Result<()> {
+        if self.is_installed() && resolve_path(&guard.root)? != self.root {
+            return Err(
+                "reference snapshot and installed destination belong to different games".into(),
+            );
+        }
+        self.reference_guards.push(guard);
+        Ok(())
+    }
+
+    pub(crate) fn guard_registry(&mut self, guard: crate::registry::SaveGuard) -> Result<()> {
+        if !self.is_installed() || resolve_path(&guard.root)? != self.root {
+            return Err("registry snapshot and destination belong to different games".into());
+        }
+        self.registry_guards.push(guard);
         Ok(())
     }
 
@@ -179,6 +219,12 @@ impl Plan {
 
     pub fn apply(self) -> Result<SaveReport> {
         // Validate the entire plan before creating directories, backups or replacing any file.
+        for guard in &self.registry_guards {
+            guard.validate(&self.files)?;
+        }
+        for guard in &self.reference_guards {
+            guard.validate(&self.files)?;
+        }
         for file in &self.files {
             if resolve_path(&file.path)? != file.path {
                 return Err("document target changed".into());

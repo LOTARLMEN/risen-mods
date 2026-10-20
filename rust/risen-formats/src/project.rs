@@ -153,7 +153,7 @@ pub fn plan_sectors(vfs: &GameVfs, world: &str, enable: &[String], disable: &[St
     Ok(changes)
 }
 
-fn validate_name(name: &str) -> Result<()> {
+pub(crate) fn validate_name(name: &str) -> Result<()> {
     if name.is_empty() || name.len() > 64 || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         || name.as_bytes()[0].is_ascii_digit()
     { return Err("layer name: 1..64 ASCII letters, digits or underscores; first character cannot be a digit".into()); }

@@ -79,6 +79,33 @@ pub struct ProjectFile {
 }
 
 impl ProjectFile {
+    /// Clone a modern world header with a new explicit project-list path. All previous
+    /// string slots/properties remain exact; registry::Index::create_world checks donors.
+    pub fn world_like(&self, world_data: &str) -> std::result::Result<Self, String> {
+        let world = self.world().ok_or("donor is not a world")?;
+        if world.version < 36 || world.world_data_file.is_none() {
+            return Err("world donor needs version >=36 and a world-data reference".into());
+        }
+        let path = crate::vfs::normalize(world_data).map_err(|e| e.to_string())?;
+        if !path.to_ascii_lowercase().starts_with("data/common/projects/")
+            || !path.to_ascii_lowercase().ends_with(".wrldatasc")
+            || world_data.chars().any(|c| c as u32 > 255 || c.is_control())
+            || world_data.chars().count() > u16::MAX as usize {
+            return Err("world-data reference must be a Latin-1 project .wrldatasc path".into());
+        }
+        let mut out = self.clone();
+        let reference = if let Some(index) = out.archive.strings.iter().position(|s| s == world_data) {
+            StrRef(u16::try_from(index).map_err(|_| "world string index overflow")?)
+        } else {
+            let index = u16::try_from(out.archive.strings.len()).map_err(|_| "world string table is full")?;
+            out.archive.strings.push(world_data.to_owned());
+            StrRef(index)
+        };
+        let ClassData::World(world) = &mut out.root.body.as_mut().unwrap().data else { unreachable!() };
+        world.world_data_file = Some(reference);
+        Ok(out)
+    }
+
     pub fn read(data: &[u8]) -> Result<Self> {
         let mut archive = Archive::read(data)?;
         let body = std::mem::take(&mut archive.body);

@@ -12,6 +12,8 @@ use crate::bin_io::{ParseError, Reader};
 use crate::lrent::{DynamicContext, DynamicEntity, Lrent};
 use crate::props::{ClassData, Properties, PropertyObject};
 use crate::tple::Tple;
+mod coverage;
+pub(crate) use coverage::class_reference_layout;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Unknown {
@@ -124,7 +126,7 @@ fn interpolator_key_size(ty: &str) -> Option<usize> {
 }
 
 /// Types serialized as `bCObjectBase`: u16 version, u32 size, properties, class data.
-fn is_object_base(ty: &str) -> bool {
+pub(crate) fn is_object_base(ty: &str) -> bool {
     matches!(
         ty,
         "gCInteractionSlot" | "gCSkillValue" | "gCModifySkill" | "gCSkillRange" | "gCCraftIngredient" | "gCMapEntry"
@@ -136,24 +138,55 @@ fn is_object_base(ty: &str) -> bool {
 
 type Sites = std::result::Result<(), String>;
 
+/// Shared layout sites: GUIDs are reported by schema, never by searching arbitrary bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SiteKind { String, EntityName, Entity, Template, UnclassifiedGuid }
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LayoutSite {
+    pub offset: usize,
+    pub kind: SiteKind,
+}
+impl LayoutSite {
+    fn string(offset: usize) -> Self { Self { offset, kind: SiteKind::String } }
+    fn shifted(self, by: usize) -> Self { Self { offset: self.offset + by, ..self } }
+}
+
+/// Includes references in raw inventories, parties and nested accessor objects.
+/// Failure yields no partial layout; callers must record an explicit coverage gap.
+pub(crate) fn class_layout(strings: &[String], class: &str, props: &Properties, data: &[u8])
+    -> std::result::Result<Vec<LayoutSite>, String>
+{
+    let mut sites = Vec::new();
+    class_sites(strings, class, props, data, &mut sites)?;
+    Ok(sites)
+}
+
 /// Collects the offsets of the string indices of one value of type `ty` read from `r`.
 /// Layouts from the Risen Editor (GENOME_Base.cs getObject and the value classes).
-fn value_sites(strings: &[String], ty: &str, r: &mut Reader, out: &mut Vec<usize>) -> Sites {
+fn value_sites(strings: &[String], ty: &str, r: &mut Reader, out: &mut Vec<LayoutSite>) -> Sites {
     let e = |e: crate::bin_io::ParseError| e.msg;
     if let Some(n) = plain_size(ty) {
-        r.bytes(n).map_err(e)?;
+        let at = r.pos();
+        let bytes = r.bytes(n).map_err(e)?;
+        if ty == "bCGuid" && bytes[16] != 0 {
+            out.push(LayoutSite { offset: at, kind: SiteKind::UnclassifiedGuid });
+        }
     } else if is_string_type(ty) {
-        out.push(r.pos());
+        out.push(LayoutSite::string(r.pos()));
         r.u16().map_err(e)?;
     } else if matches!(ty, "eCEntityProxy" | "eCTemplateEntityProxy") {
         r.u16().map_err(e)?;
-        if r.u8().map_err(e)? != 0 {
+        let valid = r.u8().map_err(e)?;
+        if valid != 0 {
+            let kind = if valid != 1 { SiteKind::UnclassifiedGuid }
+                else if ty == "eCEntityProxy" { SiteKind::Entity } else { SiteKind::Template };
+            out.push(LayoutSite { offset: r.pos(), kind });
             r.bytes(20).map_err(e)?; // bCPropertyID
         }
     } else if is_string_proxy_type(ty) {
         r.u16().map_err(e)?;
         if r.u8().map_err(e)? != 0 {
-            out.push(r.pos());
+            out.push(LayoutSite { offset: r.pos(), kind: if ty == "eCEntityStringProxy" { SiteKind::EntityName } else { SiteKind::String } });
             r.u16().map_err(e)?;
         }
     } else if ty == "gSRoutine" {
@@ -182,7 +215,7 @@ fn value_sites(strings: &[String], ty: &str, r: &mut Reader, out: &mut Vec<usize
         if !matches!(sub.remaining(), 0 | 2) {
             return Err(format!("{} bytes of class data", sub.remaining()));
         }
-        out.extend(inner.into_iter().map(|o| start + o));
+        out.extend(inner.into_iter().map(|o| o.shifted(start)));
     } else if ty.starts_with("bTInterpolator") {
         // Mover keys: u8 1, u32 count, keys of floats (time, value(s), linear: 2 flag bytes)
         let key = interpolator_key_size(ty).ok_or_else(|| format!("unknown type {ty}"))?;
@@ -198,7 +231,7 @@ fn value_sites(strings: &[String], ty: &str, r: &mut Reader, out: &mut Vec<usize
 }
 
 /// `bTObjArray<T>` / `bTValArray<T>`: u8 1, u32 count, elements (u8 0 or an empty value = empty array).
-fn array_sites(strings: &[String], ty: &str, r: &mut Reader, out: &mut Vec<usize>) -> Sites {
+fn array_sites(strings: &[String], ty: &str, r: &mut Reader, out: &mut Vec<LayoutSite>) -> Sites {
     let e = |e: crate::bin_io::ParseError| e.msg;
     let inner = &ty[ty.find('<').unwrap() + 1..ty.len() - 1];
     let (elem, is_enum) = match inner.split_once(' ') {
@@ -225,14 +258,14 @@ fn array_sites(strings: &[String], ty: &str, r: &mut Reader, out: &mut Vec<usize
 }
 
 /// Property list: u16 version, u32 count, (str name, str type, u16 version, u32 size, value).
-fn props_sites(strings: &[String], r: &mut Reader, out: &mut Vec<usize>) -> Sites {
+fn props_sites(strings: &[String], r: &mut Reader, out: &mut Vec<LayoutSite>) -> Sites {
     let e = |e: crate::bin_io::ParseError| e.msg;
     r.u16().map_err(e)?;
     let count = r.u32().map_err(e)?;
     for _ in 0..count {
-        out.push(r.pos());
+        out.push(LayoutSite::string(r.pos()));
         r.u16().map_err(e)?;
-        out.push(r.pos());
+        out.push(LayoutSite::string(r.pos()));
         let ty = strings.get(r.u16().map_err(e)? as usize).map_or("", |s| s.as_str());
         r.u16().map_err(e)?;
         let size = r.u32().map_err(e)? as usize;
@@ -240,13 +273,13 @@ fn props_sites(strings: &[String], r: &mut Reader, out: &mut Vec<usize>) -> Site
         let v = r.bytes(size).map_err(e)?;
         let mut inner = Vec::new();
         whole_value_sites(strings, ty, v, &mut inner)?;
-        out.extend(inner.into_iter().map(|o| start + o));
+        out.extend(inner.into_iter().map(|o| o.shifted(start)));
     }
     Ok(())
 }
 
 /// Sites of a complete value buffer (must be consumed exactly).
-fn whole_value_sites(strings: &[String], ty: &str, v: &[u8], out: &mut Vec<usize>) -> Sites {
+pub(crate) fn whole_value_sites(strings: &[String], ty: &str, v: &[u8], out: &mut Vec<LayoutSite>) -> Sites {
     if plain_any_size(ty) {
         return Ok(());
     }
@@ -327,14 +360,14 @@ fn prop_enum(strings: &[String], props: &Properties, name: &str) -> Option<u32> 
 }
 
 /// `bCAccessorPropertyObject` inside class data: same layout as [`PropertyObject`].
-fn object_sites(strings: &[String], r: &mut Reader, out: &mut Vec<usize>) -> Sites {
+fn object_sites(strings: &[String], r: &mut Reader, out: &mut Vec<LayoutSite>) -> Sites {
     let e = |e: ParseError| e.msg;
     r.u16().map_err(e)?;
     if r.u8().map_err(e)? == 0 {
         return Ok(());
     }
     r.bytes(3).map_err(e)?;
-    out.push(r.pos());
+    out.push(LayoutSite::string(r.pos()));
     let class = str_name(strings, r.u16().map_err(e)?);
     r.bytes(7).map_err(e)?;
     let size = r.u32().map_err(e)? as usize;
@@ -347,13 +380,13 @@ fn object_sites(strings: &[String], r: &mut Reader, out: &mut Vec<usize>) -> Sit
     let at = sub.pos();
     let mut data = Vec::new();
     class_sites(strings, class, &props, &all[at..], &mut data).map_err(|why| format!("{class}: {why}"))?;
-    out.extend(inner.into_iter().map(|o| start + o));
-    out.extend(data.into_iter().map(|o| start + at + o));
+    out.extend(inner.into_iter().map(|o| o.shifted(start)));
+    out.extend(data.into_iter().map(|o| o.shifted(start + at)));
     Ok(())
 }
 
 /// u32 count, accessor objects.
-fn objects_sites(strings: &[String], r: &mut Reader, out: &mut Vec<usize>) -> Sites {
+fn objects_sites(strings: &[String], r: &mut Reader, out: &mut Vec<LayoutSite>) -> Sites {
     let n = r.u32().map_err(|e| e.msg)?;
     for _ in 0..n {
         object_sites(strings, r, out)?;
@@ -385,7 +418,7 @@ fn particle_scale(r: &mut Reader, elem: usize) -> Sites {
 /// Layouts from the Risen Editor (LRENT_Base.cs), sizes confirmed on every file of the game.
 /// Level-only classes (portal rooms, occluders, vegetation, sector persistence, ...) are left
 /// unknown on purpose: they are never moved between layers.
-fn class_sites(strings: &[String], class: &str, props: &Properties, d: &[u8], out: &mut Vec<usize>) -> Sites {
+fn class_sites(strings: &[String], class: &str, props: &Properties, d: &[u8], out: &mut Vec<LayoutSite>) -> Sites {
     if d.is_empty() {
         return Ok(());
     }
@@ -606,8 +639,8 @@ impl<'a> StrWalk<'a> {
         let mut sites = Vec::new();
         match whole_value_sites(self.strings, ty, v, &mut sites) {
             Ok(()) => {
-                for at in sites {
-                    self.str_at(v, at);
+                for site in sites.into_iter().filter(|s| matches!(s.kind, SiteKind::String | SiteKind::EntityName)) {
+                    self.str_at(v, site.offset);
                 }
             }
             Err(why) if why == format!("unknown type {ty}") => self.unknown.push(Unknown::Value(ty.to_string())),
@@ -630,8 +663,8 @@ impl<'a> StrWalk<'a> {
                 let mut sites = Vec::new();
                 match class_sites(self.strings, class, &b.props, d, &mut sites) {
                     Ok(()) => {
-                        for at in sites {
-                            self.str_at(d, at);
+                        for site in sites.into_iter().filter(|s| matches!(s.kind, SiteKind::String | SiteKind::EntityName)) {
+                            self.str_at(d, site.offset);
                         }
                     }
                     Err(why) if why == format!("unknown class {class}") => {

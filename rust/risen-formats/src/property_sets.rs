@@ -1,0 +1,1125 @@
+//! Donor-based, atomic structural edits of reviewed static property sets.
+//! Runtime gameplay/physics/navigation dependencies remain explicitly refused by this profile.
+use crate::{
+    archive::StrRef,
+    bin_io::{Reader, Writer},
+    bounds::{self, Bounds},
+    document,
+    lrent::{EntityPropertySet, Lrent, PropertyId},
+    props::{ClassData, PropertyObject},
+    strs::{Remap, StrWalk},
+    tple::{TemplateSet, Tple},
+    value::{ObjectValue, Value},
+    vfs::{GameVfs, VfsError},
+};
+use serde::Deserialize;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    sync::{Arc, LazyLock},
+};
+
+pub type Result<T> = std::result::Result<T, String>;
+
+#[derive(Debug, Deserialize)]
+pub struct ClassType {
+    pub class_name: String,
+    pub type_id: u16,
+    pub module: String,
+    pub rva: u32,
+    pub expected_bytes: String,
+    pub vtable_rva: Option<u32>,
+    pub vtable_slot: Option<u16>,
+}
+#[derive(Debug, Deserialize)]
+pub struct TypeCatalogue {
+    pub version: u16,
+    pub game: String,
+    pub module_sha256: BTreeMap<String, String>,
+    pub classes: Vec<ClassType>,
+}
+static TYPES: LazyLock<TypeCatalogue> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/property-set-types-rev2045.json"))
+        .expect("checked-in property-set type catalogue")
+});
+pub fn catalogue() -> &'static TypeCatalogue {
+    &TYPES
+}
+pub fn class_type(name: &str) -> Option<&'static ClassType> {
+    TYPES
+        .classes
+        .binary_search_by(|item| item.class_name.as_str().cmp(name))
+        .ok()
+        .map(|i| &TYPES.classes[i])
+}
+
+#[derive(Debug, Clone)]
+struct Entry {
+    version: u16,
+    class: Option<StrRef>,
+    object: PropertyObject,
+    magic: u32,
+}
+impl Entry {
+    fn class_name<'a>(&self, strings: &'a [String]) -> Result<&'a str> {
+        let body = self.object.body.as_ref().ok_or("empty property set")?;
+        let name = strings
+            .get(body.class.0 as usize)
+            .ok_or("invalid property-set class index")?;
+        if name.is_empty() {
+            return Err("empty property-set class name".into());
+        }
+        if self.version != body.class_version {
+            return Err(format!(
+                "{name}: wrapper class version differs from object class version"
+            ));
+        }
+        if let Some(class) = self.class {
+            if strings.get(class.0 as usize) != Some(name) {
+                return Err(format!(
+                    "{name}: template outer class differs from object class"
+                ));
+            }
+        }
+        Ok(name)
+    }
+    fn bytes(&self, template: bool) -> Vec<u8> {
+        let mut w = Writer::default();
+        w.u16(self.version);
+        if template {
+            self.class
+                .unwrap_or(self.object.body.as_ref().unwrap().class)
+                .write(&mut w);
+            w.sized(|w| self.object.write(w));
+        } else {
+            self.object.write(&mut w);
+        }
+        w.u32(self.magic);
+        w.buf
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Donor {
+    entry: Entry,
+    strings: Arc<[String]>,
+    owner: [u8; 16],
+}
+impl Donor {
+    pub fn from_layer(layer: &Lrent, entity: usize, class: &str) -> Result<Self> {
+        let entity = layer
+            .entities()
+            .get(entity)
+            .ok_or("donor entity index out of range")?;
+        let entries = layer_entries(&entity.property_sets);
+        Self::select(entries, layer.strings(), entity.id.guid, class)
+    }
+    pub fn from_template(template: &Tple, entity: usize, class: &str) -> Result<Self> {
+        if template.is_multi() || entity != 1 {
+            return Err("property-set donors require an ordinary template entity 1".into());
+        }
+        let entity = template
+            .entities
+            .get(entity)
+            .ok_or("donor template entity out of range")?;
+        Self::select(
+            template_entries(&entity.sets),
+            template.strings(),
+            entity.id.guid,
+            class,
+        )
+    }
+    fn select(
+        entries: Vec<Entry>,
+        strings: &[String],
+        owner: [u8; 16],
+        class: &str,
+    ) -> Result<Self> {
+        let names = validate_entries(&entries, strings)?;
+        let index = names
+            .get(class)
+            .copied()
+            .ok_or_else(|| format!("missing donor set {class}"))?;
+        let entry = entries[index].clone();
+        validate_object(&entry.object, strings)?;
+        Ok(Self {
+            entry,
+            strings: strings.into(),
+            owner,
+        })
+    }
+    pub fn class_name(&self) -> &str {
+        self.entry.object.class(&self.strings)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Edit {
+    Add(Donor),
+    Remove(String),
+    Replace(Donor),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceKind {
+    Mesh,
+    Material,
+    ImageOrMaterial,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceRef {
+    pub class_name: String,
+    pub field: String,
+    pub kind: ResourceKind,
+    pub name: String,
+}
+
+/// Mandatory dependency resolver. A failed lookup aborts the complete operation plan.
+pub trait Resources {
+    fn resource(&mut self, reference: &ResourceRef) -> Result<String>;
+    fn bounds(&mut self, scope: &str, name: &str) -> Result<Option<([f32; 6], String)>>;
+}
+impl Resources for GameVfs {
+    fn resource(&mut self, reference: &ResourceRef) -> Result<String> {
+        let base = reference
+            .name
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(&reference.name);
+        let names = match reference.kind {
+            ResourceKind::Mesh => vec![crate::resource::compiled_name(base, "_xmsh")],
+            ResourceKind::Material => vec![asset_name(base, "_xmat")?],
+            ResourceKind::ImageOrMaterial => {
+                match base
+                    .rsplit_once('.')
+                    .map(|(_, ext)| ext.to_ascii_lowercase())
+                    .as_deref()
+                {
+                    Some("_xmat" | "xmat" | "xshmat") => vec![asset_name(base, "_xmat")?],
+                    Some("_ximg" | "ximg" | "dds" | "tga" | "bmp" | "jpg" | "png") => {
+                        vec![asset_name(base, "_ximg")?]
+                    }
+                    None => vec![asset_name(base, "_ximg")?, asset_name(base, "_xmat")?],
+                    _ => {
+                        return Err(format!(
+                            "unsupported material/image resource extension: {base}"
+                        ));
+                    }
+                }
+            }
+        };
+        let mut hits = Vec::new();
+        for name in names {
+            match self.find("", &name) {
+                Ok(entry) => {
+                    if !hits.contains(&entry.path) {
+                        hits.push(entry.path.clone());
+                    }
+                }
+                Err(VfsError::NotFound(_)) => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        if hits.len() != 1 {
+            return Err(format!(
+                "{}: resource must resolve uniquely, found {}",
+                reference.name,
+                hits.len()
+            ));
+        }
+        Ok(hits.remove(0))
+    }
+    fn bounds(&mut self, scope: &str, name: &str) -> Result<Option<([f32; 6], String)>> {
+        match self.find(scope, name) {
+            Ok(entry) => {
+                let data = self.read(entry).map_err(|e| e.to_string())?;
+                let b = crate::resource::boundary(&data)
+                    .ok_or_else(|| format!("{}: missing/invalid resource boundary", entry.path))?;
+                if !bounds::valid_box(b) {
+                    return Err(format!("{}: invalid resource boundary", entry.path));
+                }
+                Ok(Some((b, entry.path.clone())))
+            }
+            Err(VfsError::NotFound(_)) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+fn asset_name(base: &str, extension: &str) -> Result<String> {
+    let stem = if let Some((stem, ext)) = base.rsplit_once('.') {
+        if ![
+            "_xmat", "xmat", "xshmat", "_ximg", "ximg", "dds", "tga", "bmp", "jpg", "png",
+        ]
+        .iter()
+        .any(|s| ext.eq_ignore_ascii_case(s))
+        {
+            return Err(format!(
+                "unsupported material/image resource extension: {base}"
+            ));
+        }
+        stem
+    } else {
+        base
+    };
+    Ok(format!("{stem}.{extension}"))
+}
+
+#[derive(Debug, Clone)]
+pub struct SetChange {
+    pub class_name: String,
+    pub type_id: u16,
+    pub before: Option<Vec<u8>>,
+    pub after: Option<Vec<u8>>,
+}
+#[derive(Debug, Clone)]
+pub struct Report {
+    pub changes: Vec<SetChange>,
+    pub appended_strings: Vec<String>,
+    pub resources: Vec<(ResourceRef, String)>,
+    /// Existing resource fields retained verbatim; their availability was not revalidated.
+    pub retained_resources: Vec<ResourceRef>,
+    pub rebound_references: usize,
+    pub validated_entity_references: BTreeSet<[u8; 16]>,
+    /// Exact name -> target identity dependencies, preserved by the explicit name API.
+    pub validated_name_references: BTreeMap<String, crate::references::Key>,
+    pub bounds: Option<Bounds>,
+    /// An authored aggregate cannot be decomposed safely; its old extent may prevent shrinking.
+    pub conservative_aggregate_bounds: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Layer,
+    Template,
+}
+#[derive(Debug)]
+pub struct Plan {
+    kind: Kind,
+    before: Vec<u8>,
+    after: Vec<u8>,
+    report: Report,
+    reference_guard: Option<crate::references::SaveGuard>,
+}
+impl Plan {
+    pub fn before_bytes(&self) -> &[u8] {
+        &self.before
+    }
+    pub fn after_bytes(&self) -> &[u8] {
+        &self.after
+    }
+    pub fn report(&self) -> &Report {
+        &self.report
+    }
+    pub fn apply_layer(self, layer: &mut Lrent) -> Result<Report> {
+        if self.kind != Kind::Layer || layer.write() != self.before {
+            return Err("stale or wrong-kind layer property-set plan".into());
+        }
+        let after = Lrent::read(&self.after).map_err(|e| e.to_string())?;
+        *layer = after;
+        Ok(self.report)
+    }
+    pub fn apply_template(self, template: &mut Tple) -> Result<Report> {
+        if self.kind != Kind::Template || template.write() != self.before {
+            return Err("stale or wrong-kind template property-set plan".into());
+        }
+        let after = Tple::read(&self.after).map_err(|e| e.to_string())?;
+        *template = after;
+        Ok(self.report)
+    }
+    pub fn save_plan(
+        &self,
+        target: &document::Target,
+        out: Option<&Path>,
+    ) -> document::Result<document::Plan> {
+        let mut plan = target.plan_from(&self.before, self.after.clone(), out)?;
+        if let Some(guard) = &self.reference_guard {
+            plan.guard_references(guard.clone())?;
+        }
+        Ok(plan)
+    }
+}
+
+fn layer_entries(sets: &[EntityPropertySet]) -> Vec<Entry> {
+    sets.iter()
+        .map(|s| Entry {
+            version: s.unknown,
+            class: None,
+            object: s.object.clone(),
+            magic: s.magic,
+        })
+        .collect()
+}
+fn template_entries(sets: &[TemplateSet]) -> Vec<Entry> {
+    sets.iter()
+        .map(|s| Entry {
+            version: s.id,
+            class: Some(s.class),
+            object: s.object.clone(),
+            magic: s.magic,
+        })
+        .collect()
+}
+fn validate_entries(entries: &[Entry], strings: &[String]) -> Result<BTreeMap<String, usize>> {
+    if strings.len() > 65536 || entries.len() > 254 {
+        return Err("property-set/string table count exceeds supported native limits".into());
+    }
+    let mut names = BTreeMap::new();
+    let mut types = BTreeSet::new();
+    for (i, entry) in entries.iter().enumerate() {
+        let name = entry.class_name(strings)?;
+        if names.insert(name.to_owned(), i).is_some() {
+            return Err(format!("duplicate property-set class {name}"));
+        }
+        if let Some(class) = class_type(name) {
+            if !types.insert(class.type_id) {
+                return Err(format!(
+                    "duplicate native property-set type {} ({name})",
+                    class.type_id
+                ));
+            }
+        }
+    }
+    Ok(names)
+}
+
+fn profile(class: &str) -> Option<bool> {
+    // true = needs exact new bounds. These are the contributions implemented in bounds.rs.
+    match class {
+        "eCMesh_PS" | "eCBillboard_PS" | "eCDecal_PS" | "eCStrip_PS" => Some(true),
+        "eCIlluminated_PS" => Some(false),
+        _ => None,
+    }
+}
+fn peer(class: &str) -> bool {
+    profile(class).is_some()
+        || matches!(
+            class,
+            "eCCollisionShape_PS" | "gCCollisionCircle_PS" | "eCAudioEmitter_PS" | "gCEffect_PS"
+        )
+}
+
+fn validate_object(object: &PropertyObject, strings: &[String]) -> Result<()> {
+    let body = object.body.as_ref().ok_or("empty property set")?;
+    if !matches!(body.data, ClassData::Raw(_)) {
+        return Err("entity property-set class data must be raw".into());
+    }
+    let mut copy = object.clone();
+    let mut bad = None;
+    let mut validate = |s: &mut StrRef| match strings.get(s.0 as usize) {
+        Some(text)
+            if text.chars().count() <= 65535
+                && !text.chars().any(|c| c == '\0' || c as u32 > 255) => {}
+        _ => bad = Some("invalid string index/text in property-set donor".to_owned()),
+    };
+    let mut walker = StrWalk::new(strings, &mut validate);
+    walker.object(&mut copy);
+    if !walker.unknown.is_empty() {
+        return Err(format!(
+            "unsupported property-set class data/values: {:?}",
+            walker.unknown
+        ));
+    }
+    if let Some(bad) = bad {
+        return Err(bad);
+    }
+    let mut names = BTreeSet::new();
+    for property in &body.props.list {
+        let name = strings
+            .get(property.name.0 as usize)
+            .ok_or("invalid property name")?;
+        if !names.insert(name) {
+            return Err(format!("duplicate property {name}"));
+        }
+        if matches!(
+            property.typed(strings).map_err(|e| e.to_string())?,
+            Value::Opaque { .. }
+        ) {
+            return Err(format!("unsupported property value {name}"));
+        }
+    }
+    Ok(())
+}
+
+fn rebind_value(
+    value: &mut Value,
+    type_name: &str,
+    source: [u8; 16],
+    target: [u8; 16],
+    known: &BTreeSet<[u8; 16]>,
+    count: &mut usize,
+    validated: &mut BTreeSet<[u8; 16]>,
+) -> Result<()> {
+    let mut check = |guid: &mut [u8; 16]| -> Result<()> {
+        if *guid == source && source != target {
+            *guid = target;
+            *count += 1;
+        }
+        if !known.contains(guid) {
+            return Err(format!(
+                "unresolved entity reference {}",
+                crate::props::format_guid(guid, true)
+            ));
+        }
+        validated.insert(*guid);
+        Ok(())
+    };
+    match value {
+        Value::EntityProxy(Some(id)) if type_name == "eCEntityProxy" => check(&mut id.guid)?,
+        Value::EntityProxy(Some(_)) | Value::Guid { valid: true, .. } => {
+            return Err(format!(
+                "{type_name}: reference schema not reviewed; cannot assume an entity GUID"
+            ));
+        }
+        // Names (including nested/raw sites) are assessed together after GUID rebinding.
+        Value::Routine(r) => {
+            for id in [
+                &mut r.working_point,
+                &mut r.relaxing_point,
+                &mut r.sleeping_point,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                check(&mut id.guid)?;
+            }
+        }
+        Value::Array(items) => {
+            let inner = crate::value::Kind::of(type_name);
+            let crate::value::Kind::Array { ref element, .. } = inner else {
+                return Err("missing array reference schema".into());
+            };
+            for item in items {
+                rebind_value(
+                    &mut item.value,
+                    element,
+                    source,
+                    target,
+                    known,
+                    count,
+                    validated,
+                )?;
+            }
+        }
+        Value::Object(object) => rebind_object(object, source, target, known, count, validated)?,
+        Value::ReferenceArray(items) => {
+            for item in items {
+                if let Some(object) = item.body_mut() {
+                    rebind_object(object, source, target, known, count, validated)?;
+                }
+            }
+        }
+        Value::Opaque { .. } => {
+            return Err("cannot validate entity references in an opaque donor value".into());
+        }
+        _ => {}
+    }
+    Ok(())
+}
+fn rebind_object(
+    object: &mut ObjectValue,
+    source: [u8; 16],
+    target: [u8; 16],
+    known: &BTreeSet<[u8; 16]>,
+    count: &mut usize,
+    validated: &mut BTreeSet<[u8; 16]>,
+) -> Result<()> {
+    // The typed object writer retains raw class data. It cannot rebind raw GUIDs;
+    // refuse rather than silently copying an unvalidated or donor-self dependency.
+    if object.reference_layout()?.iter().any(|s| {
+        !matches!(
+            s.kind,
+            crate::strs::SiteKind::String | crate::strs::SiteKind::EntityName
+        )
+    }) {
+        return Err("raw donor GUID dependencies require a reviewed rebind policy".into());
+    }
+    let fields: Vec<_> = object
+        .fields()
+        .iter()
+        .map(|f| (f.name().to_owned(), f.type_name().to_owned()))
+        .collect();
+    for (name, type_name) in fields {
+        rebind_value(
+            object.get_mut(&name).map_err(|e| e.to_string())?,
+            &type_name,
+            source,
+            target,
+            known,
+            count,
+            validated,
+        )?;
+    }
+    Ok(())
+}
+fn prepare(
+    donor: &Donor,
+    strings: &mut Vec<String>,
+    target: [u8; 16],
+    scope: &DependencyScope<'_>,
+    report: &mut Report,
+) -> Result<Entry> {
+    let name = donor.class_name();
+    if profile(name).is_none() {
+        return Err(format!("{name}: structural dependency policy not reviewed"));
+    }
+    let mut entry = donor.entry.clone();
+    validate_object(&entry.object, &donor.strings)?;
+    if !strings.starts_with(&donor.strings) {
+        let mut remap = Remap::new(strings, &donor.strings);
+        let mut f = |s: &mut StrRef| remap.remap(s);
+        let mut walk = StrWalk::new(&donor.strings, &mut f);
+        if let Some(class) = &mut entry.class {
+            walk.str(class);
+        }
+        walk.object(&mut entry.object);
+        if !walk.unknown.is_empty() {
+            return Err(format!("unreadable donor: {:?}", walk.unknown));
+        }
+        *strings = remap.finish()?;
+    }
+    // Typed edits change only real GUID fields, never GUID-looking sequences in floats/raw data.
+    for property in &mut entry.object.body.as_mut().unwrap().props.list {
+        let before = property.typed(strings).map_err(|e| e.to_string())?;
+        let mut next = before.clone();
+        rebind_value(
+            &mut next,
+            &strings[property.ty.0 as usize],
+            donor.owner,
+            target,
+            scope.known,
+            &mut report.rebound_references,
+            &mut report.validated_entity_references,
+        )?;
+        if next != before {
+            property
+                .set_typed(strings, &next, None)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    let body = entry.object.body.as_ref().unwrap();
+    for property in &body.props.list {
+        let mut sites = Vec::new();
+        crate::strs::whole_value_sites(
+            strings,
+            &strings[property.ty.0 as usize],
+            &property.value,
+            &mut sites,
+        )?;
+        scope.names(
+            &property.value,
+            sites,
+            strings,
+            &mut report.validated_name_references,
+        )?;
+    }
+    let ClassData::Raw(raw) = &body.data else {
+        unreachable!()
+    };
+    let sites = crate::strs::class_layout(strings, name, &body.props, raw)?;
+    if sites.iter().any(|s| {
+        !matches!(
+            s.kind,
+            crate::strs::SiteKind::String | crate::strs::SiteKind::EntityName
+        )
+    }) {
+        return Err("raw donor GUID dependencies require a reviewed rebind policy".into());
+    }
+    scope.names(raw, sites, strings, &mut report.validated_name_references)?;
+    Ok(entry)
+}
+
+struct DependencyScope<'a> {
+    known: &'a BTreeSet<[u8; 16]>,
+    names: Option<&'a crate::references::Index>,
+}
+impl DependencyScope<'_> {
+    fn names(
+        &self,
+        bytes: &[u8],
+        sites: Vec<crate::strs::LayoutSite>,
+        strings: &[String],
+        validated: &mut BTreeMap<String, crate::references::Key>,
+    ) -> Result<()> {
+        for site in sites
+            .into_iter()
+            .filter(|s| s.kind == crate::strs::SiteKind::EntityName)
+        {
+            let slot = u16::from_le_bytes(bytes[site.offset..site.offset + 2].try_into().unwrap());
+            let name = strings
+                .get(slot as usize)
+                .ok_or("invalid donor name index")?;
+            if name.is_empty() {
+                continue;
+            }
+            let index = self
+                .names
+                .ok_or("entity-name donor dependencies require a reviewed edit/save policy")?;
+            let crate::references::Resolution::Unique(target) = index.resolve_name(name) else {
+                return Err(format!("{name}: missing/ambiguous donor name dependency"));
+            };
+            index.require(target.key)?;
+            validated.insert(name.clone(), target.key);
+        }
+        Ok(())
+    }
+}
+
+fn requirements(entry: &Entry, strings: &[String]) -> Result<Vec<ResourceRef>> {
+    let class = entry.class_name(strings)?;
+    let fields: &[(&str, ResourceKind)] = match class {
+        "eCMesh_PS" => &[("MeshFileName", ResourceKind::Mesh)],
+        "eCBillboard_PS" | "eCDecal_PS" => &[("ImageOrMaterial", ResourceKind::ImageOrMaterial)],
+        "eCStrip_PS" => &[("Material", ResourceKind::Material)],
+        _ => &[],
+    };
+    let body = entry.object.body.as_ref().unwrap();
+    let mut out = Vec::new();
+    for &(field, kind) in fields {
+        let value = body
+            .props
+            .typed(strings, field)
+            .map_err(|e| e.to_string())?;
+        let Value::String(name) = value else {
+            return Err(format!("{class}.{field}: expected resource string"));
+        };
+        if !name.is_empty() {
+            out.push(ResourceRef {
+                class_name: class.into(),
+                field: field.into(),
+                kind,
+                name,
+            });
+        }
+    }
+    Ok(out)
+}
+
+// object_bounds is deliberately permissive for inspection. Structural edits need every
+// contributing field, even when another property set would mask a missing contribution.
+fn checked_bounds_fields(entry: &Entry, strings: &[String]) -> Result<()> {
+    let class = entry.class_name(strings)?;
+    let props = &entry.object.body.as_ref().unwrap().props;
+    let get = |name| props.typed(strings, name).map_err(|e| e.to_string());
+    let vector = |name| -> Result<()> {
+        if matches!(get(name)?, Value::Vector3(_)) {
+            Ok(())
+        } else {
+            Err(format!("{class}.{name}: expected finite vector"))
+        }
+    };
+    match class {
+        "eCMesh_PS" => {
+            if !matches!(get("MeshFileName")?, Value::String(s) if !s.is_empty()) {
+                return Err("exact mesh bounds require a nonempty MeshFileName".into());
+            }
+        }
+        "eCBillboard_PS" => {
+            if !matches!(get("Size")?, Value::Vector2(v) if v.iter().all(|v| *v >= 0.)) {
+                return Err("billboard needs a nonnegative finite Size".into());
+            }
+            vector("Offset")?;
+        }
+        "eCDecal_PS" => {
+            if !matches!(get("Size")?, Value::Vector3(v) if v.iter().all(|v| *v >= 0.)) {
+                return Err("decal needs a nonnegative finite Size".into());
+            }
+            vector("Offset")?;
+        }
+        "eCStrip_PS" => {
+            vector("OffsetLeft")?;
+            vector("OffsetRight")?;
+        }
+        "eCAudioEmitter_PS" => match bounds::enum_value(&entry.object, strings, "Shape") {
+            Some(1) if matches!(get("BoxShape")?, Value::Box(b) if bounds::valid_box(b)) => {}
+            Some(0) if matches!(get("MinDistance")?, Value::Float(v) if v >= 0.) => {}
+            _ => return Err("unsupported or incomplete audio bounds contribution".into()),
+        },
+        _ => {}
+    }
+    Ok(())
+}
+
+fn edit_entries(
+    entries: &mut Vec<Entry>,
+    strings: &mut Vec<String>,
+    owner: PropertyId,
+    scope: &DependencyScope<'_>,
+    edits: &[Edit],
+    template: bool,
+    resources: &mut dyn Resources,
+) -> Result<Report> {
+    let before_table = strings.len();
+    let before_entries = entries.clone();
+    let before_names = validate_entries(entries, strings)?;
+    let mut requested = BTreeSet::new();
+    let mut report = Report {
+        changes: Vec::new(),
+        appended_strings: Vec::new(),
+        resources: Vec::new(),
+        retained_resources: Vec::new(),
+        rebound_references: 0,
+        validated_entity_references: BTreeSet::new(),
+        validated_name_references: BTreeMap::new(),
+        bounds: None,
+        conservative_aggregate_bounds: false,
+    };
+    let mut bounds_change = false;
+    for edit in edits {
+        let name = match edit {
+            Edit::Add(d) | Edit::Replace(d) => d.class_name(),
+            Edit::Remove(name) => name,
+        };
+        let bound = profile(name)
+            .ok_or_else(|| format!("{name}: structural dependency policy not reviewed"))?;
+        if !requested.insert(name.to_owned()) {
+            return Err(format!(
+                "multiple edits for {name}; use one explicit replacement"
+            ));
+        }
+        let index = entries.iter().position(|e| e.object.class(strings) == name);
+        match edit {
+            Edit::Add(_) if index.is_some() => return Err(format!("set {name} already exists")),
+            Edit::Replace(_) | Edit::Remove(_) if index.is_none() => {
+                return Err(format!("set {name} is missing"));
+            }
+            _ => {}
+        }
+        if let Some(i) = index {
+            validate_object(&entries[i].object, strings)?;
+        }
+        let before = index.map(|i| entries[i].bytes(template));
+        let after = match edit {
+            Edit::Remove(_) => {
+                entries.remove(index.unwrap());
+                None
+            }
+            Edit::Add(donor) | Edit::Replace(donor) => {
+                let entry = prepare(donor, strings, owner.guid, scope, &mut report)?;
+                let existing = index
+                    .map(|i| requirements(&entries[i], strings))
+                    .transpose()?
+                    .unwrap_or_default();
+                for reference in requirements(&entry, strings)? {
+                    if existing.contains(&reference) {
+                        report.retained_resources.push(reference);
+                    } else {
+                        let resolved = resources.resource(&reference)?;
+                        report.resources.push((reference, resolved));
+                    }
+                }
+                let bytes = entry.bytes(template);
+                if let Some(i) = index {
+                    entries[i] = entry;
+                } else {
+                    entries.push(entry);
+                }
+                Some(bytes)
+            }
+        };
+        if before != after {
+            bounds_change |= bound;
+            report.changes.push(SetChange {
+                class_name: name.into(),
+                type_id: class_type(name)
+                    .ok_or("unregistered property-set class")?
+                    .type_id,
+                before,
+                after,
+            });
+        }
+    }
+    let after_names = validate_entries(entries, strings)?;
+    if !report.changes.is_empty() {
+        for name in before_names.keys().chain(after_names.keys()) {
+            if !peer(name) {
+                return Err(format!(
+                    "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
+                ));
+            }
+        }
+        if bounds_change {
+            if before_names.contains_key("gCCollisionCircle_PS")
+                || after_names.contains_key("gCCollisionCircle_PS")
+            {
+                return Err(
+                    "bounds change requires project navigation/collision-circle update".into(),
+                );
+            }
+            for entry in before_entries
+                .iter()
+                .chain(entries.iter())
+                .filter(|e| e.object.class(strings) == "eCCollisionShape_PS")
+            {
+                validate_object(&entry.object, strings)?;
+                let ClassData::Raw(raw) = &entry.object.body.as_ref().unwrap().data else {
+                    unreachable!()
+                };
+                let mut reader = Reader::new(raw);
+                reader.u16().map_err(|e| e.to_string())?;
+                let count = reader.u32().map_err(|e| e.to_string())?;
+                if count as usize > reader.remaining() / 3 {
+                    return Err("invalid collision shape count".into());
+                }
+                for _ in 0..count {
+                    let shape =
+                        PropertyObject::read(&mut reader, strings).map_err(|e| e.to_string())?;
+                    // In particular, duplicate adaptation enum/override fields must not let
+                    // a first matching value mask a conflicting second value.
+                    validate_object(&shape, strings)?;
+                }
+                if reader.remaining() != 0 {
+                    return Err(
+                        "legacy collision arrays require a separate structural policy".into(),
+                    );
+                }
+                for shape in
+                    crate::collision::shapes(&entry.object, strings).map_err(|e| e.to_string())?
+                {
+                    if shape.adapt_to_aabb != Some(false) || shape.adapt_mode != Some(0) {
+                        return Err(
+                            "bounds change with native collider AABB adaptation is unsupported"
+                                .into(),
+                        );
+                    }
+                    if shape.outer_box.is_none() || shape.override_entity_aabb.is_none() {
+                        return Err("incomplete collision bounds/override metadata".into());
+                    }
+                }
+            }
+            for entry in entries.iter() {
+                checked_bounds_fields(entry, strings)?;
+            }
+            let objects: Vec<_> = entries.iter().map(|e| &e.object).collect();
+            let b = bounds::object_bounds(&objects, strings, |scope, name| {
+                resources.bounds(scope, name)
+            })?;
+            if b.approximate {
+                return Err("property-set edit needs exact bounds; missing/dynamic resources or default-box fallback".into());
+            }
+            report.bounds = Some(b);
+        }
+    }
+    report.appended_strings = strings[before_table..].to_vec();
+    Ok(report)
+}
+
+pub fn plan_layer(
+    layer: &Lrent,
+    entity: usize,
+    edits: &[Edit],
+    resources: &mut dyn Resources,
+) -> Result<Plan> {
+    plan_layer_checked(layer, entity, edits, resources, None)
+}
+
+/// Project-scoped external entity references, bound to a complete mounted snapshot.
+/// Saving rechecks all mounted baselines and required GUIDs in the final merged transaction.
+pub fn plan_layer_in_project(
+    layer: &Lrent,
+    entity: usize,
+    edits: &[Edit],
+    resources: &mut dyn Resources,
+    references: &crate::references::Index,
+    document: &str,
+) -> Result<Plan> {
+    plan_layer_checked(
+        layer,
+        entity,
+        edits,
+        resources,
+        Some((references, document, false)),
+    )
+}
+
+/// Explicitly preserve donor name dependencies as exact name/target GUID/namespace pairs.
+/// Names are not rebound to the new owner, including donor-self names. Requires a mounted
+/// snapshot for saving; final merged writes may not retarget, rename or duplicate a target.
+pub fn plan_layer_with_name_dependencies(
+    layer: &Lrent,
+    entity: usize,
+    edits: &[Edit],
+    resources: &mut dyn Resources,
+    references: &crate::references::Index,
+    document: &str,
+) -> Result<Plan> {
+    plan_layer_checked(
+        layer,
+        entity,
+        edits,
+        resources,
+        Some((references, document, true)),
+    )
+}
+
+fn plan_layer_checked(
+    layer: &Lrent,
+    entity: usize,
+    edits: &[Edit],
+    resources: &mut dyn Resources,
+    project: Option<(&crate::references::Index, &str, bool)>,
+) -> Result<Plan> {
+    let context = layer.context().ok_or("layer has no dynamic context")?;
+    context.checked_subtree(entity)?;
+    let owner = context.entities[entity].id;
+    let mut known: BTreeSet<_> = context.entities.iter().map(|e| e.id.guid).collect();
+    if known.len() != context.entities.len() {
+        return Err("duplicate entity GUIDs in layer".into());
+    }
+    if let Some((references, document, _)) = project {
+        references.verify_layer(document, layer)?;
+        for &guid in &known {
+            references.require(crate::references::Key {
+                namespace: crate::references::Namespace::Entity,
+                guid,
+            })?;
+        }
+        known = references.unique_entity_guids().collect();
+    }
+    let mut after = layer.clone();
+    let mut entries = layer_entries(&context.entities[entity].property_sets);
+    let mut report = edit_entries(
+        &mut entries,
+        &mut after.archive.strings,
+        owner,
+        &DependencyScope {
+            known: &known,
+            names: project.and_then(|(i, _, allow)| allow.then_some(i)),
+        },
+        edits,
+        false,
+        resources,
+    )?;
+    let mut changed = context.entities[entity].clone();
+    changed.property_sets = entries
+        .into_iter()
+        .map(|e| EntityPropertySet {
+            unknown: e.version,
+            object: e.object,
+            magic: e.magic,
+        })
+        .collect();
+    if let Some(b) = &report.bounds {
+        if changed.unknown_b3 > 1 {
+            return Err("noncanonical entity geometry flag".into());
+        }
+        changed.unknown_b3 = crate::spawn::geometry_flag(
+            changed
+                .property_sets
+                .iter()
+                .map(|e| e.object.class(after.strings())),
+        );
+        report.conservative_aggregate_bounds =
+            after
+                .context_mut()
+                .unwrap()
+                .replace_entity_bounds(entity, changed, b.local_box)?;
+    } else {
+        after.context_mut().unwrap().entities[entity] = changed;
+    }
+    let before = layer.write();
+    let bytes = after.write();
+    if Lrent::read(&bytes).map_err(|e| e.to_string())?.write() != bytes {
+        return Err("property-set layer round trip differs".into());
+    }
+    let reference_guard = project
+        .map(|(index, _, _)| {
+            index.save_guard_with_names(
+                &report.validated_entity_references,
+                &report.validated_name_references,
+            )
+        })
+        .transpose()?;
+    Ok(Plan {
+        kind: Kind::Layer,
+        before,
+        after: bytes,
+        report,
+        reference_guard,
+    })
+}
+
+pub fn plan_template(
+    template: &Tple,
+    edits: &[Edit],
+    resources: &mut dyn Resources,
+) -> Result<Plan> {
+    plan_template_checked(template, edits, resources, None)
+}
+
+/// Preserve exact donor name targets, with the same policy as the layer counterpart.
+pub fn plan_template_with_name_dependencies(
+    template: &Tple,
+    edits: &[Edit],
+    resources: &mut dyn Resources,
+    references: &crate::references::Index,
+    document: &str,
+) -> Result<Plan> {
+    plan_template_checked(template, edits, resources, Some((references, document)))
+}
+
+fn plan_template_checked(
+    template: &Tple,
+    edits: &[Edit],
+    resources: &mut dyn Resources,
+    project: Option<(&crate::references::Index, &str)>,
+) -> Result<Plan> {
+    let entity = template
+        .template()
+        .ok_or("property-set edits require an ordinary two-entity template")?;
+    let mut known: BTreeSet<_> = template.entities.iter().map(|e| e.id.guid).collect();
+    if known.len() != template.entities.len() {
+        return Err("duplicate template entity GUIDs".into());
+    }
+    if let Some((references, document)) = project {
+        references.verify_template(document, template)?;
+        for &guid in &known {
+            references.require(crate::references::Key {
+                namespace: crate::references::Namespace::Template,
+                guid,
+            })?;
+        }
+        known.extend(references.unique_entity_guids());
+    }
+    let mut after = template.clone();
+    let mut entries = template_entries(&entity.sets);
+    let report = edit_entries(
+        &mut entries,
+        &mut after.archive.strings,
+        entity.id,
+        &DependencyScope {
+            known: &known,
+            names: project.map(|(i, _)| i),
+        },
+        edits,
+        true,
+        resources,
+    )?;
+    after.entities[1].sets = entries
+        .into_iter()
+        .map(|e| TemplateSet {
+            id: e.version,
+            class: e.class.unwrap_or(e.object.body.as_ref().unwrap().class),
+            object: e.object,
+            magic: e.magic,
+        })
+        .collect();
+    let before = template.write();
+    let bytes = after.write();
+    if Tple::read(&bytes).map_err(|e| e.to_string())?.write() != bytes {
+        return Err("property-set template round trip differs".into());
+    }
+    let reference_guard = project
+        .map(|(index, _)| {
+            index.save_guard_with_names(
+                &report.validated_entity_references,
+                &report.validated_name_references,
+            )
+        })
+        .transpose()?;
+    Ok(Plan {
+        kind: Kind::Template,
+        before,
+        after: bytes,
+        report,
+        reference_guard,
+    })
+}

@@ -514,6 +514,41 @@
       ]
     },
     {
+      "name": "eEMoverPlayBackMode",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEMoverPlayBackMode_Forward",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEMoverPlayBackMode_Backward",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEMoverPlayBackMode_PingPong",
+          "value": 2,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 758
+        },
+        {
+          "value": 1,
+          "count": 56
+        },
+        {
+          "value": 2,
+          "count": 1
+        }
+      ]
+    },
+    {
       "name": "eEPhysicRangeType",
       "mask": null,
       "members": [
@@ -1623,6 +1658,55 @@
         {
           "value": 6,
           "count": 7
+        }
+      ]
+    },
+    {
+      "name": "gEDirection",
+      "mask": null,
+      "members": [
+        {
+          "name": "eEVelocityDirectionFrom_None",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "eEVelocityDirectionFrom_StartPositionAndOwner",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "eEVelocityDirectionFrom_OwnerAndStartPosition",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "eEVelocityDirectionFrom_Owner",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "eEVelocityDirectionFrom_World",
+          "value": 4,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 1,
+          "count": 1306
+        },
+        {
+          "value": 2,
+          "count": 97
+        },
+        {
+          "value": 3,
+          "count": 158
+        },
+        {
+          "value": 4,
+          "count": 118
         }
       ]
     },
@@ -3846,6 +3930,353 @@
         {
           "value": 9,
           "count": 16
+        }
+      ]
+    },
+    {
+      "name": "gESkill",
+      "mask": null,
+      "members": [
+        {
+          "name": "gESkill_None",
+          "value": 4294967295,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Atrib_HP",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Atrib_MP",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Stat_LV",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Stat_XP",
+          "value": 3,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Stat_LP",
+          "value": 4,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Stat_HP",
+          "value": 5,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Stat_MP",
+          "value": 6,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Stat_STR",
+          "value": 7,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Stat_DEX",
+          "value": 8,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Stat_INT",
+          "value": 9,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Prot_Edge",
+          "value": 10,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Prot_Blunt",
+          "value": 11,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Prot_Point",
+          "value": 12,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Prot_Fire",
+          "value": 13,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Prot_Ice",
+          "value": 14,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Prot_Magic",
+          "value": 15,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Combat_Sword",
+          "value": 16,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Combat_Axe",
+          "value": 17,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Combat_Staff",
+          "value": 18,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Combat_Bow",
+          "value": 19,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Combat_CrossBow",
+          "value": 20,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Magic_Circle",
+          "value": 21,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Magic_Fireball",
+          "value": 22,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Magic_Frost",
+          "value": 23,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Magic_Missile",
+          "value": 24,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Misc_Scribe",
+          "value": 32,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Misc_Alchemy",
+          "value": 31,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Misc_Smith",
+          "value": 25,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Misc_Mining",
+          "value": 26,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Misc_Sneak",
+          "value": 29,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Misc_Lockpick",
+          "value": 27,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Misc_Pickpocket",
+          "value": 28,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Misc_Acrobat",
+          "value": 30,
+          "selectable": true
+        },
+        {
+          "name": "gESkill_Misc_Trophy",
+          "value": 33,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 699
+        },
+        {
+          "value": 1,
+          "count": 606
+        },
+        {
+          "value": 3,
+          "count": 66
+        },
+        {
+          "value": 4,
+          "count": 2
+        },
+        {
+          "value": 5,
+          "count": 64
+        },
+        {
+          "value": 6,
+          "count": 50
+        },
+        {
+          "value": 7,
+          "count": 288
+        },
+        {
+          "value": 8,
+          "count": 123
+        },
+        {
+          "value": 9,
+          "count": 38
+        },
+        {
+          "value": 10,
+          "count": 91
+        },
+        {
+          "value": 11,
+          "count": 88
+        },
+        {
+          "value": 12,
+          "count": 76
+        },
+        {
+          "value": 13,
+          "count": 50
+        },
+        {
+          "value": 14,
+          "count": 47
+        },
+        {
+          "value": 15,
+          "count": 47
+        },
+        {
+          "value": 16,
+          "count": 34
+        },
+        {
+          "value": 17,
+          "count": 18
+        },
+        {
+          "value": 18,
+          "count": 26
+        },
+        {
+          "value": 19,
+          "count": 26
+        },
+        {
+          "value": 20,
+          "count": 20
+        },
+        {
+          "value": 21,
+          "count": 47
+        },
+        {
+          "value": 22,
+          "count": 12
+        },
+        {
+          "value": 23,
+          "count": 16
+        },
+        {
+          "value": 24,
+          "count": 12
+        },
+        {
+          "value": 25,
+          "count": 112
+        },
+        {
+          "value": 26,
+          "count": 10
+        },
+        {
+          "value": 27,
+          "count": 23
+        },
+        {
+          "value": 28,
+          "count": 20
+        },
+        {
+          "value": 29,
+          "count": 36
+        },
+        {
+          "value": 30,
+          "count": 15
+        },
+        {
+          "value": 31,
+          "count": 49
+        },
+        {
+          "value": 32,
+          "count": 49
+        },
+        {
+          "value": 33,
+          "count": 22
+        }
+      ]
+    },
+    {
+      "name": "gESkillModifier",
+      "mask": null,
+      "members": [
+        {
+          "name": "gESkillModifier_AddValue",
+          "value": 0,
+          "selectable": true
+        },
+        {
+          "name": "gESkillModifier_SetToMax",
+          "value": 1,
+          "selectable": true
+        },
+        {
+          "name": "gESkillModifier_SetToValue",
+          "value": 2,
+          "selectable": true
+        },
+        {
+          "name": "gESkillModifier_AddPercentOfMax",
+          "value": 3,
+          "selectable": true
+        }
+      ],
+      "observed": [
+        {
+          "value": 0,
+          "count": 1764
         }
       ]
     },

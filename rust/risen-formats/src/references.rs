@@ -1,0 +1,1200 @@
+//! Snapshot index of schema-backed GUID references. Unknown payloads remain explicit gaps.
+//! This is an offline document graph, not a proof about references in scripts or running saves.
+use crate::{
+    lrent::{Creator, Lrent, PropertyId},
+    props::{ClassData, PropertyObject},
+    strs::{self, SiteKind},
+    tple::Tple,
+    value::{Kind, ObjectValue, Value},
+    vfs::GameVfs,
+};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+pub type Result<T> = std::result::Result<T, String>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub enum Namespace {
+    /// Generic eCEntityProxy lookup: world OR template entity.
+    Entity,
+    Template,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Key {
+    pub namespace: Namespace,
+    pub guid: [u8; 16],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Location {
+    pub document: String,
+    pub entity: Option<usize>,
+    pub field: String,
+}
+impl Location {
+    fn at(&self, field: impl AsRef<str>) -> Self {
+        Self {
+            field: format!("{}/{}", self.field, field.as_ref()),
+            ..self.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Node {
+    pub key: Key,
+    pub document: String,
+    pub entity: usize,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Reference {
+    pub source: Location,
+    pub target: Key,
+    /// PropertyId metadata is retained for diagnostics; it is not part of GUID identity.
+    pub extra: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NameReference {
+    pub source: Location,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum NameOwner {
+    Entity(Key),
+    Root(String),
+}
+type NameSite = (NameOwner, String);
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CoverageGap {
+    pub source: Location,
+    pub reason: String,
+    /// A valid bCGuid whose namespace is unknown; never silently treated as an entity.
+    pub possible_guid: Option<[u8; 16]>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum DocumentKind {
+    Layer,
+    Template,
+}
+
+#[derive(Clone)]
+struct Document {
+    kind: DocumentKind,
+    baseline: Arc<[u8]>,
+    nodes: Vec<Node>,
+    references: Vec<Reference>,
+    name_references: Vec<NameReference>,
+    gaps: Vec<CoverageGap>,
+}
+
+#[derive(Default)]
+pub struct Builder {
+    documents: BTreeMap<String, Document>,
+}
+
+pub struct Index {
+    documents: BTreeMap<String, Document>,
+    nodes: BTreeMap<Key, Vec<Node>>,
+    named_nodes: BTreeMap<String, Vec<Node>>,
+    name_references: Vec<NameReference>,
+    references: Vec<Reference>,
+    incoming: BTreeMap<Key, Vec<usize>>,
+    gaps: Vec<CoverageGap>,
+    mounted_scope: Option<String>,
+    mounted_root: Option<PathBuf>,
+}
+
+#[derive(Debug, Serialize)]
+pub enum Resolution<'a> {
+    Missing,
+    Unique(&'a Node),
+    Ambiguous(&'a [Node]),
+}
+
+/// A removal assessment is deliberately fail-closed for incomplete GUID coverage.
+/// It does not authorize project registration changes or account for arbitrary script references.
+pub struct RemovalAssessment<'a> {
+    pub incoming: Vec<&'a Reference>,
+    pub incoming_names: Vec<&'a NameReference>,
+    pub coverage_gaps: Vec<&'a CoverageGap>,
+    pub unresolved_targets: Vec<Key>,
+}
+impl RemovalAssessment<'_> {
+    pub fn require_clear_guid_graph(&self) -> Result<()> {
+        if !self.incoming.is_empty()
+            || !self.incoming_names.is_empty()
+            || !self.coverage_gaps.is_empty()
+            || !self.unresolved_targets.is_empty()
+        {
+            return Err(format!(
+                "reference removal blocked: {} incoming GUIDs, {} incoming names, {} coverage gaps, {} missing/ambiguous targets",
+                self.incoming.len(),
+                self.incoming_names.len(),
+                self.coverage_gaps.len(),
+                self.unresolved_targets.len()
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn document_key(path: &str) -> Result<String> {
+    let path = path.replace('\\', "/");
+    if path
+        .split('/')
+        .any(|c| c.is_empty() || c == "." || c == ".." || c.contains(':'))
+    {
+        return Err("reference document needs an unambiguous relative virtual path".into());
+    }
+    Ok(path.to_ascii_lowercase())
+}
+
+impl Builder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add_layer(&mut self, path: &str, layer: &Lrent) -> Result<()> {
+        let path = document_key(path)?;
+        if !path.ends_with(".lrent") {
+            return Err("layer reference document must end in .lrent".into());
+        }
+        let mut scan = Scan::new(&path);
+        scan.object(&layer.root, layer.strings(), &scan.root());
+        self.insert(path, scan.finish(DocumentKind::Layer, layer.write()))
+    }
+
+    pub fn add_template(&mut self, path: &str, template: &Tple) -> Result<()> {
+        let path = document_key(path)?;
+        if !path.ends_with(".tple") {
+            return Err("template reference document must end in .tple".into());
+        }
+        let mut scan = Scan::new(&path);
+        for (i, entity) in template.entities.iter().enumerate() {
+            let name = template
+                .strings()
+                .get(entity.name.0 as usize)
+                .map(String::as_str);
+            if name.is_none() {
+                scan.gap(
+                    &Location {
+                        document: path.clone(),
+                        entity: Some(i),
+                        field: format!("entities[{i}]/name"),
+                    },
+                    "invalid entity-name index",
+                    None,
+                );
+            }
+            // Serialized identities, including roots/prefab instances. Native helper-parent
+            // redirection is separate from the identity stored in a proxy.
+            scan.node(Namespace::Template, entity.id, i, name.unwrap_or(""));
+            let location = Location {
+                document: path.clone(),
+                entity: Some(i),
+                field: format!("entities[{i}]"),
+            };
+            if let Some(id) = entity.ref_template {
+                scan.reference(&location.at("ref_template"), Namespace::Template, id);
+            }
+            for (set, entry) in entity.sets.iter().enumerate() {
+                scan.object(
+                    &entry.object,
+                    template.strings(),
+                    &location.at(format!("sets[{set}]")),
+                );
+            }
+        }
+        self.insert(path, scan.finish(DocumentKind::Template, template.write()))
+    }
+
+    fn insert(&mut self, path: String, document: Document) -> Result<()> {
+        if self.documents.contains_key(&path) {
+            return Err(format!("duplicate reference document {path}"));
+        }
+        self.documents.insert(path, document);
+        Ok(())
+    }
+
+    pub fn finish(self) -> Index {
+        let mut index = Index {
+            documents: self.documents,
+            nodes: BTreeMap::new(),
+            named_nodes: BTreeMap::new(),
+            name_references: Vec::new(),
+            references: Vec::new(),
+            incoming: BTreeMap::new(),
+            gaps: Vec::new(),
+            mounted_scope: None,
+            mounted_root: None,
+        };
+        for document in index.documents.values() {
+            for node in &document.nodes {
+                index.nodes.entry(node.key).or_default().push(node.clone());
+                if !node.name.is_empty() {
+                    index
+                        .named_nodes
+                        .entry(node.name.clone())
+                        .or_default()
+                        .push(node.clone());
+                }
+                if node.key.namespace == Namespace::Template {
+                    index
+                        .nodes
+                        .entry(Key {
+                            namespace: Namespace::Entity,
+                            guid: node.key.guid,
+                        })
+                        .or_default()
+                        .push(node.clone());
+                }
+            }
+            for reference in &document.references {
+                index
+                    .incoming
+                    .entry(reference.target)
+                    .or_default()
+                    .push(index.references.len());
+                index.references.push(reference.clone());
+            }
+            index.gaps.extend(document.gaps.clone());
+            index
+                .name_references
+                .extend(document.name_references.clone());
+        }
+        index
+    }
+}
+
+impl Index {
+    /// All effective layers under the explicit project scope and all mounted templates.
+    /// Other worlds are included only when the supplied scope includes them.
+    pub fn from_vfs(vfs: &GameVfs, layer_scope: &str) -> Result<Self> {
+        let scope = document_key(layer_scope)?;
+        if scope != "data/common/projects" && !scope.starts_with("data/common/projects/") {
+            return Err("layer scope must be data/common/projects or its child".into());
+        }
+        let mut builder = Builder::new();
+        for entry in vfs.files(&scope, ".lrent") {
+            let bytes = vfs.read(entry).map_err(|e| e.to_string())?;
+            let layer = Lrent::read(&bytes).map_err(|e| format!("{}: {e}", entry.path))?;
+            if layer.write() != bytes {
+                return Err(format!(
+                    "{}: reference input round trip differs",
+                    entry.path
+                ));
+            }
+            builder.add_layer(&entry.path, &layer)?;
+        }
+        for entry in vfs.files("data/common/templates", ".tple") {
+            let bytes = vfs.read(entry).map_err(|e| e.to_string())?;
+            let template = Tple::read(&bytes).map_err(|e| format!("{}: {e}", entry.path))?;
+            if template.write() != bytes {
+                return Err(format!(
+                    "{}: reference input round trip differs",
+                    entry.path
+                ));
+            }
+            builder.add_template(&entry.path, &template)?;
+        }
+        let mut index = builder.finish();
+        index.mounted_scope = Some(scope);
+        index.mounted_root = Some(vfs.root.clone());
+        Ok(index)
+    }
+
+    pub fn document_count(&self) -> usize {
+        self.documents.len()
+    }
+    pub fn nodes(&self) -> impl Iterator<Item = &Node> {
+        self.documents.values().flat_map(|d| &d.nodes)
+    }
+    pub fn references(&self) -> &[Reference] {
+        &self.references
+    }
+    pub fn name_references(&self) -> &[NameReference] {
+        &self.name_references
+    }
+    /// Exact Latin-1 names, case-sensitive like the native bCString name map.
+    /// Retain all candidates rather than reproducing the runtime's first loaded match.
+    pub fn resolve_name(&self, name: &str) -> Resolution<'_> {
+        match self.named_nodes.get(name).map(Vec::as_slice) {
+            None | Some([]) => Resolution::Missing,
+            Some([node]) => Resolution::Unique(node),
+            Some(nodes) => Resolution::Ambiguous(nodes),
+        }
+    }
+    pub fn unresolved_names(&self) -> impl Iterator<Item = &NameReference> {
+        self.name_references
+            .iter()
+            .filter(|r| !matches!(self.resolve_name(&r.name), Resolution::Unique(_)))
+    }
+    pub fn incoming_names(&self, key: Key) -> impl Iterator<Item = &NameReference> {
+        self.name_references.iter().filter(move |reference| {
+            self.named_nodes.get(&reference.name).is_some_and(|nodes| {
+                nodes.iter().any(|n| {
+                    n.key.guid == key.guid
+                        && (key.namespace == Namespace::Entity
+                            || n.key.namespace == Namespace::Template)
+                })
+            })
+        })
+    }
+
+    fn name_sites(&self) -> Result<BTreeMap<NameSite, &NameReference>> {
+        let owners: BTreeMap<_, _> = self
+            .nodes()
+            .map(|n| ((n.document.as_str(), n.entity), n.key))
+            .collect();
+        let mut sites = BTreeMap::new();
+        for reference in &self.name_references {
+            let source = &reference.source;
+            let site = if let Some(entity) = source.entity {
+                let key = *owners
+                    .get(&(source.document.as_str(), entity))
+                    .ok_or("missing name-reference owner")?;
+                let field = source
+                    .field
+                    .split_once('/')
+                    .ok_or("invalid name-reference field")?
+                    .1;
+                (NameOwner::Entity(key), field.to_owned())
+            } else {
+                (
+                    NameOwner::Root(source.document.clone()),
+                    source.field.clone(),
+                )
+            };
+            if sites.insert(site, reference).is_some() {
+                return Err("ambiguous name-reference owner/site".into());
+            }
+        }
+        Ok(sites)
+    }
+
+    /// Pair reference sites by owner identity, not by renumbered entity index or layer path.
+    /// A rewritten name must still resolve to exactly the old target GUID/namespace.
+    pub(crate) fn verify_name_edits(
+        &self,
+        after: &Self,
+        _changed: &BTreeSet<String>,
+    ) -> Result<bool> {
+        let mut renamed = false;
+        for old in self.nodes() {
+            if let Resolution::Unique(new) = after.resolve(old.key)
+                && old.name != new.name
+            {
+                self.require(old.key)?;
+                if !matches!(after.resolve_name(&new.name), Resolution::Unique(n) if n.key == old.key)
+                {
+                    return Err("entity rename has an empty/ambiguous destination name".into());
+                }
+                renamed = true;
+            }
+        }
+        if renamed && !after.gaps.is_empty() {
+            return Err(format!(
+                "entity rename blocked by {} retained reference coverage gaps",
+                after.gaps.len()
+            ));
+        }
+        let final_sites = after.name_sites()?;
+        let old_sites = self.name_sites()?;
+        for ((owner, field), reference) in &old_sites {
+            if let NameOwner::Entity(key) = owner {
+                match after.resolve(*key) {
+                    Resolution::Missing => continue, // deleted owner
+                    Resolution::Ambiguous(_) => {
+                        return Err("ambiguous retained name-reference owner".into());
+                    }
+                    Resolution::Unique(_) => (),
+                }
+            }
+            let next = final_sites
+                .get(&(owner.clone(), field.clone()))
+                .ok_or("structural edit lost a retained entity-name reference site")?;
+            let stable = match self.resolve_name(&reference.name) {
+                Resolution::Unique(old) => {
+                    matches!(after.resolve_name(&next.name), Resolution::Unique(new) if new.key == old.key)
+                }
+                Resolution::Missing => {
+                    reference.name == next.name
+                        && matches!(after.resolve_name(&next.name), Resolution::Missing)
+                }
+                Resolution::Ambiguous(nodes) => {
+                    reference.name == next.name
+                        && matches!(after.resolve_name(&next.name), Resolution::Ambiguous(final_nodes)
+                            if nodes.len()==final_nodes.len() && nodes.iter().zip(final_nodes).all(|(a,b)|
+                                a.key==b.key && a.document==b.document && a.name==b.name))
+                }
+            };
+            if !stable {
+                return Err("structural edit changes an existing entity-name resolution".into());
+            }
+        }
+        for (site, reference) in &final_sites {
+            if !old_sites.contains_key(site)
+                && !matches!(after.resolve_name(&reference.name), Resolution::Unique(_))
+            {
+                return Err(
+                    "structural edit introduces an unresolved entity-name reference".into(),
+                );
+            }
+        }
+        Ok(renamed)
+    }
+    pub fn gaps(&self) -> &[CoverageGap] {
+        &self.gaps
+    }
+    pub fn duplicates(&self) -> impl Iterator<Item = (&Key, &[Node])> {
+        self.nodes
+            .iter()
+            .filter(|(_, nodes)| nodes.len() > 1)
+            .map(|(key, nodes)| (key, nodes.as_slice()))
+    }
+    pub fn resolve(&self, key: Key) -> Resolution<'_> {
+        match self.nodes.get(&key).map(Vec::as_slice) {
+            None | Some([]) => Resolution::Missing,
+            Some([node]) => Resolution::Unique(node),
+            Some(nodes) => Resolution::Ambiguous(nodes),
+        }
+    }
+    pub fn require(&self, key: Key) -> Result<&Node> {
+        match self.resolve(key) {
+            Resolution::Unique(node) => Ok(node),
+            Resolution::Missing => Err(format!(
+                "missing {:?} reference {}",
+                key.namespace,
+                crate::props::format_guid(&key.guid, true)
+            )),
+            Resolution::Ambiguous(nodes) => Err(format!(
+                "ambiguous {:?} reference {}: {} candidates",
+                key.namespace,
+                crate::props::format_guid(&key.guid, true),
+                nodes.len()
+            )),
+        }
+    }
+    pub fn incoming(&self, key: Key) -> impl Iterator<Item = &Reference> {
+        let generic = Key {
+            namespace: Namespace::Entity,
+            guid: key.guid,
+        };
+        self.incoming
+            .get(&key)
+            .into_iter()
+            .flatten()
+            .chain(
+                (key.namespace == Namespace::Template)
+                    .then(|| self.incoming.get(&generic))
+                    .flatten()
+                    .into_iter()
+                    .flatten(),
+            )
+            .map(|&i| &self.references[i])
+    }
+    pub fn unresolved(&self) -> impl Iterator<Item = &Reference> {
+        self.references
+            .iter()
+            .filter(|r| !matches!(self.resolve(r.target), Resolution::Unique(_)))
+    }
+    pub fn unique_entity_guids(&self) -> impl Iterator<Item = [u8; 16]> + '_ {
+        self.nodes
+            .iter()
+            .filter(|(key, nodes)| {
+                key.namespace == Namespace::Entity
+                    && nodes.len() == 1
+                    && nodes[0].key.namespace == Namespace::Entity
+            })
+            .map(|(key, _)| key.guid)
+    }
+
+    /// Exact baseline binding; indices/owners from a different or modified layer are refused.
+    pub fn verify_layer(&self, path: &str, layer: &Lrent) -> Result<()> {
+        let path = document_key(path)?;
+        let document = self
+            .documents
+            .get(&path)
+            .ok_or("layer is absent from the reference snapshot")?;
+        if document.kind != DocumentKind::Layer || document.baseline.as_ref() != layer.write() {
+            return Err("layer differs from the reference snapshot baseline".into());
+        }
+        Ok(())
+    }
+
+    pub fn verify_template(&self, path: &str, template: &Tple) -> Result<()> {
+        let path = document_key(path)?;
+        let document = self
+            .documents
+            .get(&path)
+            .ok_or("template is absent from the reference snapshot")?;
+        if document.kind != DocumentKind::Template || document.baseline.as_ref() != template.write()
+        {
+            return Err("template differs from the reference snapshot baseline".into());
+        }
+        Ok(())
+    }
+
+    /// Re-read the effective mounted set, so added loose overrides and changed/removed files
+    /// invalidate a snapshot too. Call on a freshly opened VFS before consuming an audit.
+    pub fn verify_vfs(&self, vfs: &GameVfs) -> Result<()> {
+        let scope = self
+            .mounted_scope
+            .as_ref()
+            .ok_or("reference snapshot was not built from mounted VFS")?;
+        let entries: BTreeMap<_, _> = vfs
+            .files(scope, ".lrent")
+            .chain(vfs.files("data/common/templates", ".tple"))
+            .map(|entry| (entry.path.to_ascii_lowercase(), entry))
+            .collect();
+        if entries.len() != self.documents.len() || entries.keys().ne(self.documents.keys()) {
+            return Err("mounted reference document set changed; rebuild the snapshot".into());
+        }
+        for (path, document) in &self.documents {
+            if vfs.read(entries[path]).map_err(|e| e.to_string())? != document.baseline.as_ref() {
+                return Err(format!("{path}: mounted reference baseline changed"));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn verify_registry_scope(&self, vfs: &GameVfs) -> Result<()> {
+        if self.mounted_scope.as_deref() != Some("data/common/projects")
+            || self
+                .mounted_root
+                .as_ref()
+                .and_then(|p| std::fs::canonicalize(p).ok())
+                != std::fs::canonicalize(&vfs.root).ok()
+        {
+            return Err("registration edits require the full mounted project reference snapshot of this game".into());
+        }
+        self.verify_vfs(vfs)
+    }
+
+    /// Rebuild the reference graph for a reviewed transaction's final LRENT/TPLE bytes.
+    /// Source baselines remain owned by the original index/save guard, never this preview.
+    pub(crate) fn template_baselines(&self) -> BTreeMap<String, Arc<[u8]>> {
+        self.documents
+            .iter()
+            .filter(|(p, _)| p.ends_with(".tple"))
+            .map(|(p, d)| (p.clone(), d.baseline.clone()))
+            .collect()
+    }
+
+    /// A name edit/deletion may retain a known already-missing GUID dependency. Match the
+    /// exact semantic site by owner identity, so deletion/reindexing cannot pick another owner.
+    /// New targets, namespace/extra changes, ambiguity and lost previously-resolved targets
+    /// are never covered by this exception. New registrations use their stricter policy.
+    pub(crate) fn retains_missing_reference(&self, after: &Self, reference: &Reference) -> bool {
+        if !matches!(self.resolve(reference.target), Resolution::Missing)
+            || !matches!(after.resolve(reference.target), Resolution::Missing)
+        {
+            return false;
+        }
+        let source = &reference.source;
+        let (document, entity, field) = if let Some(entity) = source.entity {
+            let Some(owner) = after
+                .nodes()
+                .find(|n| n.document == source.document && n.entity == entity)
+            else {
+                return false;
+            };
+            if after.require(owner.key).is_err() {
+                return false;
+            }
+            let Ok(old) = self.require(owner.key) else {
+                return false;
+            };
+            let Some((_, field)) = source.field.split_once('/') else {
+                return false;
+            };
+            (&old.document, Some(old.entity), field)
+        } else {
+            (&source.document, None, source.field.as_str())
+        };
+        self.references.iter().any(|old| {
+            old.target == reference.target
+                && old.extra == reference.extra
+                && old.source.document == *document
+                && old.source.entity == entity
+                && (if entity.is_some() {
+                    old.source.field.split_once('/').map(|(_, f)| f)
+                } else {
+                    Some(old.source.field.as_str())
+                }) == Some(field)
+        })
+    }
+
+    pub(crate) fn with_document_changes(
+        &self,
+        changes: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<Self> {
+        let mut builder = Builder {
+            documents: self.documents.clone(),
+        };
+        for (path, bytes) in changes
+            .iter()
+            .filter(|(p, _)| p.ends_with(".lrent") || p.ends_with(".tple"))
+        {
+            builder.documents.remove(path);
+            if path.ends_with(".lrent") {
+                builder.add_layer(path, &Lrent::read(bytes).map_err(|e| e.to_string())?)?;
+            } else {
+                builder.add_template(path, &Tple::read(bytes).map_err(|e| e.to_string())?)?;
+            }
+        }
+        Ok(builder.finish())
+    }
+
+    pub fn assess_removal(&self, targets: &BTreeSet<Key>) -> RemovalAssessment<'_> {
+        let owners: BTreeSet<_> = targets
+            .iter()
+            .filter_map(|key| match self.resolve(*key) {
+                Resolution::Unique(node) => Some((node.document.as_str(), node.entity)),
+                _ => None,
+            })
+            .collect();
+        let retained = |source: &Location| {
+            !source
+                .entity
+                .is_some_and(|entity| owners.contains(&(source.document.as_str(), entity)))
+        };
+        RemovalAssessment {
+            incoming: targets
+                .iter()
+                .flat_map(|key| self.incoming(*key))
+                .filter(|r| retained(&r.source))
+                .collect(),
+            incoming_names: targets
+                .iter()
+                .flat_map(|key| self.incoming_names(*key))
+                .filter(|r| retained(&r.source))
+                .collect(),
+            coverage_gaps: self.gaps.iter().filter(|g| retained(&g.source)).collect(),
+            unresolved_targets: targets
+                .iter()
+                .copied()
+                .filter(|key| !matches!(self.resolve(*key), Resolution::Unique(_)))
+                .collect(),
+        }
+    }
+
+    /// Assess identities actually deleted by a combined edit. The baseline establishes
+    /// unique target identities/names; the final graph supplies retained owners and gaps.
+    /// Unlike assess_removal (detaching still-present files), targets must be absent after.
+    pub fn assess_deleted<'a>(
+        &self,
+        targets: &BTreeSet<Key>,
+        after: &'a Self,
+    ) -> RemovalAssessment<'a> {
+        let names: BTreeSet<_> = self
+            .nodes()
+            .filter(|n| targets.contains(&n.key))
+            .map(|n| n.name.as_str())
+            .collect();
+        RemovalAssessment {
+            incoming: targets
+                .iter()
+                .flat_map(|key| after.incoming(*key))
+                .collect(),
+            incoming_names: after
+                .name_references
+                .iter()
+                .filter(|r| names.contains(r.name.as_str()))
+                .collect(),
+            coverage_gaps: after.gaps.iter().collect(),
+            unresolved_targets: targets
+                .iter()
+                .copied()
+                .filter(|key| {
+                    !matches!(self.resolve(*key), Resolution::Unique(_))
+                        || !matches!(after.resolve(*key), Resolution::Missing)
+                })
+                .collect(),
+        }
+    }
+
+    pub(crate) fn save_guard(&self, required: &BTreeSet<[u8; 16]>) -> Result<SaveGuard> {
+        self.save_guard_with_names(required, &BTreeMap::new())
+    }
+
+    pub(crate) fn save_guard_with_names(
+        &self,
+        required: &BTreeSet<[u8; 16]>,
+        required_names: &BTreeMap<String, Key>,
+    ) -> Result<SaveGuard> {
+        let root = self
+            .mounted_root
+            .clone()
+            .ok_or("saving project-resolved references requires a mounted VFS snapshot")?;
+        let scope = self
+            .mounted_scope
+            .clone()
+            .ok_or("missing mounted reference scope")?;
+        let required: BTreeSet<_> = required
+            .iter()
+            .map(|&guid| Key {
+                namespace: Namespace::Entity,
+                guid,
+            })
+            .collect();
+        for key in &required {
+            self.require(*key)?;
+        }
+        for (name, key) in required_names {
+            self.require(*key)?;
+            if !matches!(self.resolve_name(name), Resolution::Unique(node) if node.key == *key) {
+                return Err(format!("{name}: name dependency target changed"));
+            }
+        }
+        Ok(SaveGuard {
+            root,
+            scope,
+            required,
+            required_names: required_names.clone(),
+            documents: self
+                .documents
+                .iter()
+                .map(|(path, document)| (path.clone(), document.baseline.clone()))
+                .collect(),
+            nodes: self
+                .documents
+                .iter()
+                .map(|(path, document)| {
+                    (path.clone(), document.nodes.iter().map(|n| n.key).collect())
+                })
+                .collect(),
+        })
+    }
+}
+
+/// Exact read preconditions shared cheaply with a document save plan.
+#[derive(Debug, Clone)]
+pub(crate) struct SaveGuard {
+    pub root: PathBuf,
+    scope: String,
+    documents: BTreeMap<String, Arc<[u8]>>,
+    nodes: BTreeMap<String, Vec<Key>>,
+    required: BTreeSet<Key>,
+    required_names: BTreeMap<String, Key>,
+}
+impl SaveGuard {
+    pub(crate) fn validate(&self, changes: &[crate::document::FileChange]) -> Result<()> {
+        let vfs = GameVfs::open(&self.root).map_err(|e| e.to_string())?;
+        let entries: BTreeMap<_, _> = vfs
+            .files(&self.scope, ".lrent")
+            .chain(vfs.files("data/common/templates", ".tple"))
+            .map(|entry| (entry.path.to_ascii_lowercase(), entry))
+            .collect();
+        if entries.len() != self.documents.len() || entries.keys().ne(self.documents.keys()) {
+            return Err("mounted reference document set changed before save".into());
+        }
+        for (path, expected) in &self.documents {
+            if vfs.read(entries[path]).map_err(|e| e.to_string())? != expected.as_ref() {
+                return Err(format!("{path}: reference dependency changed before save"));
+            }
+        }
+        let mut counts: BTreeMap<Key, usize> = BTreeMap::new();
+        for key in self.nodes.values().flatten() {
+            *counts.entry(*key).or_default() += 1;
+            if key.namespace == Namespace::Template {
+                *counts
+                    .entry(Key {
+                        namespace: Namespace::Entity,
+                        guid: key.guid,
+                    })
+                    .or_default() += 1;
+            }
+        }
+        // Evaluate the final transaction, including merged edits to dependency documents.
+        for change in changes {
+            let Some(path) = relative_virtual(&self.root, &change.path) else {
+                continue;
+            };
+            let in_scope = path.starts_with(&format!("{}/", self.scope))
+                && path.ends_with(".lrent")
+                || path.starts_with("data/common/templates/") && path.ends_with(".tple");
+            if !in_scope {
+                continue;
+            }
+            let bytes = change.after.as_ref().ok_or(
+                "removing reference document overrides in a guarded transaction is not supported",
+            )?;
+            let mut builder = Builder::new();
+            if path.ends_with(".lrent") {
+                builder.add_layer(&path, &Lrent::read(bytes).map_err(|e| e.to_string())?)?;
+            } else {
+                builder.add_template(&path, &Tple::read(bytes).map_err(|e| e.to_string())?)?;
+            }
+            for key in self.nodes.get(&path).into_iter().flatten() {
+                *counts.get_mut(key).unwrap() -= 1;
+                if key.namespace == Namespace::Template {
+                    *counts
+                        .get_mut(&Key {
+                            namespace: Namespace::Entity,
+                            guid: key.guid,
+                        })
+                        .unwrap() -= 1;
+                }
+            }
+            for node in builder.documents[&path].nodes.iter() {
+                *counts.entry(node.key).or_default() += 1;
+                if node.key.namespace == Namespace::Template {
+                    *counts
+                        .entry(Key {
+                            namespace: Namespace::Entity,
+                            guid: node.key.guid,
+                        })
+                        .or_default() += 1;
+                }
+            }
+        }
+        for key in &self.required {
+            if counts.get(key) != Some(&1) {
+                return Err(format!(
+                    "transaction removes or duplicates required reference {}",
+                    crate::props::format_guid(&key.guid, true)
+                ));
+            }
+        }
+        if !self.required_names.is_empty() {
+            let mut builder = Builder::new();
+            let mut final_documents = self.documents.clone();
+            for change in changes {
+                if let Some(path) = relative_virtual(&self.root, &change.path)
+                    && (path.starts_with(&format!("{}/", self.scope)) && path.ends_with(".lrent")
+                        || path.starts_with("data/common/templates/") && path.ends_with(".tple"))
+                {
+                    let bytes = change
+                        .after
+                        .as_ref()
+                        .ok_or("cannot remove a name dependency override")?;
+                    final_documents.insert(path, Arc::from(bytes.as_slice()));
+                }
+            }
+            for (path, bytes) in final_documents {
+                if path.ends_with(".lrent") {
+                    builder.add_layer(&path, &Lrent::read(&bytes).map_err(|e| e.to_string())?)?;
+                } else {
+                    builder.add_template(&path, &Tple::read(&bytes).map_err(|e| e.to_string())?)?;
+                }
+            }
+            let final_index = builder.finish();
+            for (name, key) in &self.required_names {
+                final_index.require(*key)?;
+                if !matches!(final_index.resolve_name(name), Resolution::Unique(node) if node.key == *key)
+                {
+                    return Err(format!("transaction changes required name target {name}"));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+fn relative_virtual(root: &Path, path: &Path) -> Option<String> {
+    let root = std::fs::canonicalize(root).ok()?;
+    let path = crate::document::resolve_path(path).ok()?;
+    Some(
+        path.strip_prefix(root)
+            .ok()?
+            .to_str()?
+            .replace('\\', "/")
+            .to_ascii_lowercase(),
+    )
+}
+
+struct Scan {
+    document: String,
+    nodes: Vec<Node>,
+    references: Vec<Reference>,
+    name_references: Vec<NameReference>,
+    gaps: Vec<CoverageGap>,
+}
+impl Scan {
+    fn new(document: &str) -> Self {
+        Self {
+            document: document.into(),
+            nodes: Vec::new(),
+            references: Vec::new(),
+            name_references: Vec::new(),
+            gaps: Vec::new(),
+        }
+    }
+    fn root(&self) -> Location {
+        Location {
+            document: self.document.clone(),
+            entity: None,
+            field: "root".into(),
+        }
+    }
+    fn finish(self, kind: DocumentKind, baseline: Vec<u8>) -> Document {
+        Document {
+            kind,
+            baseline: baseline.into(),
+            nodes: self.nodes,
+            references: self.references,
+            name_references: self.name_references,
+            gaps: self.gaps,
+        }
+    }
+    fn node(&mut self, namespace: Namespace, id: PropertyId, entity: usize, name: &str) {
+        self.nodes.push(Node {
+            key: Key {
+                namespace,
+                guid: id.guid,
+            },
+            document: self.document.clone(),
+            entity,
+            name: name.into(),
+        });
+    }
+    fn reference(&mut self, source: &Location, namespace: Namespace, id: PropertyId) {
+        self.references.push(Reference {
+            source: source.clone(),
+            target: Key {
+                namespace,
+                guid: id.guid,
+            },
+            extra: id.extra,
+        });
+    }
+    fn name_reference(&mut self, source: &Location, name: &str) {
+        if !name.is_empty() {
+            self.name_references.push(NameReference {
+                source: source.clone(),
+                name: name.into(),
+            });
+        }
+    }
+    fn gap(
+        &mut self,
+        source: &Location,
+        reason: impl Into<String>,
+        possible_guid: Option<[u8; 16]>,
+    ) {
+        self.gaps.push(CoverageGap {
+            source: source.clone(),
+            reason: reason.into(),
+            possible_guid,
+        });
+    }
+    fn object(&mut self, object: &PropertyObject, strings: &[String], source: &Location) {
+        let Some(body) = &object.body else { return };
+        let source = source.at(object.class(strings));
+        if object.class(strings).is_empty() {
+            self.gap(&source, "invalid class string index", None);
+        }
+        for (i, property) in body.props.list.iter().enumerate() {
+            let Some(name) = strings.get(property.name.0 as usize) else {
+                self.gap(
+                    &source.at(format!("properties[{i}]")),
+                    "invalid property name index",
+                    None,
+                );
+                continue;
+            };
+            let Some(ty) = strings.get(property.ty.0 as usize) else {
+                self.gap(&source.at(name), "invalid property type index", None);
+                continue;
+            };
+            match property.typed(strings) {
+                // eCContextBase::ID is the layer context's own identity (native GetID/SetID
+                // access +0x10), not an eCEntity/bCPropertyID target. Keep unknown GUID fields strict.
+                Ok(Value::Guid { .. })
+                    if ty == "bCGuid"
+                        && name == "ID"
+                        && object.class(strings) == "eCEntityDynamicContext"
+                        && matches!(body.data, ClassData::DynamicContext(_)) => {}
+                Ok(value) => self.value(&value, ty, &source.at(format!("properties[{i}]:{name}"))),
+                Err(e) => self.gap(&source.at(name), e.to_string(), None),
+            }
+        }
+        match &body.data {
+            ClassData::Raw(data) => self.raw(
+                object.class(strings),
+                &body.props,
+                data,
+                strings,
+                &source.at("class_data"),
+            ),
+            ClassData::DynamicLayer(layer) => {
+                self.object(&layer.context, strings, &source.at("context"))
+            }
+            ClassData::DynamicContext(context) => {
+                for (i, entity) in context.entities.iter().enumerate() {
+                    if strings.get(entity.name.0 as usize).is_none() {
+                        self.gap(
+                            &Location {
+                                document: self.document.clone(),
+                                entity: Some(i),
+                                field: format!("entities[{i}]/name"),
+                            },
+                            "invalid entity-name index",
+                            None,
+                        );
+                    }
+                    self.node(
+                        Namespace::Entity,
+                        entity.id,
+                        i,
+                        strings
+                            .get(entity.name.0 as usize)
+                            .map_or("", String::as_str),
+                    );
+                    let location = Location {
+                        document: self.document.clone(),
+                        entity: Some(i),
+                        field: format!("entities[{i}]"),
+                    };
+                    let id = match &entity.creator {
+                        Creator::Proxy(p) => p.id,
+                        Creator::Old { id, .. } => *id,
+                    };
+                    if let Some(id) = id {
+                        self.reference(&location.at("creator"), Namespace::Template, id);
+                    }
+                    for (set, entry) in entity.property_sets.iter().enumerate() {
+                        self.object(&entry.object, strings, &location.at(format!("sets[{set}]")));
+                    }
+                }
+            }
+            ClassData::Sector(_) | ClassData::World(_) => self.gap(
+                &source,
+                "project registry is outside the GUID reference profile",
+                None,
+            ),
+        }
+    }
+    fn raw(
+        &mut self,
+        class: &str,
+        props: &crate::props::Properties,
+        data: &[u8],
+        strings: &[String],
+        source: &Location,
+    ) {
+        match strs::class_reference_layout(strings, class, props, data) {
+            Ok(sites) => self.sites(data, sites, strings, source),
+            Err(e) => self.gap(source, format!("{class}: {e}"), None),
+        }
+    }
+    fn sites(
+        &mut self,
+        data: &[u8],
+        sites: Vec<strs::LayoutSite>,
+        strings: &[String],
+        source: &Location,
+    ) {
+        for site in sites {
+            let namespace = match site.kind {
+                SiteKind::String => continue,
+                SiteKind::EntityName => {
+                    let index =
+                        u16::from_le_bytes(data[site.offset..site.offset + 2].try_into().unwrap());
+                    let location = source.at(format!("+0x{:x}", site.offset));
+                    match strings.get(index as usize) {
+                        Some(name) => self.name_reference(&location, name),
+                        None => self.gap(&location, "invalid entity-name string index", None),
+                    }
+                    continue;
+                }
+                SiteKind::Entity => Namespace::Entity,
+                SiteKind::Template => Namespace::Template,
+                SiteKind::UnclassifiedGuid => {
+                    self.gap(
+                        &source.at(format!("+0x{:x}", site.offset)),
+                        "unclassified GUID/reference validity in class data",
+                        Some(data[site.offset..site.offset + 16].try_into().unwrap()),
+                    );
+                    continue;
+                }
+            };
+            let guid = data[site.offset..site.offset + 16].try_into().unwrap();
+            let extra =
+                u32::from_le_bytes(data[site.offset + 16..site.offset + 20].try_into().unwrap());
+            self.reference(
+                &source.at(format!("+0x{:x}", site.offset)),
+                namespace,
+                PropertyId { guid, extra },
+            );
+        }
+    }
+    fn fields(&mut self, object: &ObjectValue, source: &Location) {
+        for field in object.fields() {
+            self.value(field.value(), field.type_name(), &source.at(field.name()));
+        }
+        match object.reference_layout() {
+            Ok(sites) => self.sites(
+                object.class_data(),
+                sites,
+                object.reference_strings(),
+                &source.at("class_data"),
+            ),
+            Err(e) => self.gap(&source.at("class_data"), e, None),
+        }
+    }
+    fn value(&mut self, value: &Value, ty: &str, source: &Location) {
+        match value {
+            Value::EntityProxy(Some(id)) => match ty {
+                "eCEntityProxy" => self.reference(source, Namespace::Entity, *id),
+                "eCTemplateEntityProxy" => self.reference(source, Namespace::Template, *id),
+                _ => self.gap(
+                    source,
+                    format!("unknown proxy namespace: {ty}"),
+                    Some(id.guid),
+                ),
+            },
+            Value::Guid { guid, valid: true } => self.gap(
+                source,
+                "bCGuid namespace requires a field schema",
+                Some(*guid),
+            ),
+            Value::Routine(routine) => {
+                for (name, id) in [
+                    ("working_point", routine.working_point),
+                    ("relaxing_point", routine.relaxing_point),
+                    ("sleeping_point", routine.sleeping_point),
+                ] {
+                    if let Some(id) = id {
+                        self.reference(&source.at(name), Namespace::Entity, id);
+                    }
+                }
+            }
+            Value::Array(items) => {
+                let Kind::Array { element, .. } = Kind::of(ty) else {
+                    self.gap(source, "unknown array element schema", None);
+                    return;
+                };
+                for (i, item) in items.iter().enumerate() {
+                    self.value(&item.value, &element, &source.at(format!("[{i}]")));
+                }
+            }
+            Value::Object(object) => self.fields(object, source),
+            Value::ReferenceArray(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    if let Some(object) = item.body() {
+                        self.fields(object, &source.at(format!("[{i}]")));
+                    }
+                }
+            }
+            Value::StringProxy(Some(name)) if ty == "eCEntityStringProxy" => {
+                self.name_reference(source, name)
+            }
+            Value::Opaque { type_name, .. } => {
+                self.gap(source, format!("opaque property value {type_name}"), None)
+            }
+            _ => {}
+        }
+    }
+}

@@ -46,6 +46,7 @@ pub struct GameVfs {
     pub entries: Vec<VfsEntry>,
     paks: Vec<Pak>,
     index: HashMap<String, usize>,
+    mounts: Vec<Mount>,
 }
 
 #[derive(Debug)]
@@ -60,7 +61,7 @@ fn invalid(message: impl Into<String>) -> VfsError {
 }
 
 /// Canonical virtual key. Reject traversal rather than letting archive paths escape a mount.
-fn normalize(path: &str) -> Result<String, VfsError> {
+pub(crate) fn normalize(path: &str) -> Result<String, VfsError> {
     let path = path.replace('\\', "/");
     let path = if path.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("#G3:")) { &path[4..] } else { &path };
     let mut parts = Vec::new();
@@ -170,7 +171,7 @@ impl GameVfs {
             let virtual_path = if section == "bin" { format!("bin/{key}") } else { key };
             expand_mount(&virtual_path, &physical, section == "packed", &mut mounts)?;
         }
-        let mut vfs = Self { root, mountlist, no_physical, no_packed, entries: Vec::new(), paks: Vec::new(), index: HashMap::new() };
+        let mut vfs = Self { root, mountlist, no_physical, no_packed, entries: Vec::new(), paks: Vec::new(), index: HashMap::new(), mounts: Vec::new() };
         let mut files = BTreeMap::new();
         // Mount section order in Engine.dll: Bin, Physical, Packed. Within Packed the native
         // implementation registers directories before archives; loose sources have precedence.
@@ -202,7 +203,26 @@ impl GameVfs {
         }
         vfs.entries = files.into_values().collect();
         vfs.index = vfs.entries.iter().enumerate().map(|(i, e)| (e.path.to_ascii_lowercase(), i)).collect();
+        vfs.mounts = mounts;
         Ok(vfs)
+    }
+
+    /// Physical candidates for an existing or absent virtual file under active loose mounts.
+    /// Multiple aliases remain explicit; callers must not assume a game-shaped destination.
+    pub fn loose_destinations(&self, path: &str) -> Result<Vec<PathBuf>, VfsError> {
+        let path = normalize(path)?;
+        let key = path.to_ascii_lowercase();
+        let mut destinations = Vec::new();
+        for mount in &self.mounts {
+            if mount.packed && self.no_physical { continue; }
+            let prefix = mount.virtual_path.to_ascii_lowercase();
+            if under(&key, &prefix) && key != prefix {
+                let relative = if prefix.is_empty() { path.as_str() } else { &path[prefix.len() + 1..] };
+                let destination = mount.physical.join(relative);
+                if !destinations.contains(&destination) { destinations.push(destination); }
+            }
+        }
+        Ok(destinations)
     }
 
     pub fn archive_count(&self) -> usize { self.paks.len() }
@@ -218,22 +238,27 @@ impl GameVfs {
 
     /// Full virtual path, path relative to scope, or unique basename within scope.
     pub fn find(&self, scope: &str, spec: &str) -> Result<&VfsEntry, VfsError> {
+        let hits = self.find_candidates(scope, spec)?;
+        match hits.as_slice() {
+            [] => Err(VfsError::NotFound(format!("{}: not found under {}", normalize(spec)?.to_ascii_lowercase(), normalize(scope)?.to_ascii_lowercase()))),
+            [entry] => Ok(entry),
+            [first, second, ..] => Err(invalid(format!("{}: ambiguous name; use a full path: {}, {}", normalize(spec)?.to_ascii_lowercase(), first.path, second.path))),
+        }
+    }
+
+    /// The same path rules as find, retaining all ambiguous basename matches for diagnostics.
+    pub fn find_candidates(&self, scope: &str, spec: &str) -> Result<Vec<&VfsEntry>, VfsError> {
         let explicit_path = spec.contains(['/', '\\']);
         let scope = normalize(scope)?.to_ascii_lowercase();
         let spec = normalize(spec)?.to_ascii_lowercase();
         if explicit_path {
             for key in [spec.clone(), format!("{scope}/{spec}")] {
-                if let Some(&i) = self.index.get(&key) && under(&key, &scope) { return Ok(&self.entries[i]); }
+                if let Some(&i) = self.index.get(&key) && under(&key, &scope) { return Ok(vec![&self.entries[i]]); }
             }
         }
-        let mut hits = self.files(&scope, "").filter(|e| {
+        Ok(self.files(&scope, "").filter(|e| {
             !spec.contains('/') && e.path.rsplit('/').next().is_some_and(|name| name.eq_ignore_ascii_case(&spec))
-        });
-        let first = hits.next().ok_or_else(|| VfsError::NotFound(format!("{spec}: not found under {scope}")))?;
-        if let Some(second) = hits.next() {
-            return Err(invalid(format!("{spec}: ambiguous name; use a full path: {}, {}", first.path, second.path)));
-        }
-        Ok(first)
+        }).collect())
     }
 
     pub fn read(&self, e: &VfsEntry) -> Result<Vec<u8>, VfsError> {

@@ -2,6 +2,38 @@
 
 Время местное: Europe/Kaliningrad (UTC+02:00). Записи ведутся с 15 октября 2026 года.
 
+## 2026-10-20
+
+- 07:41 — Восстановлена запись незавершённой работы 19 октября после 15:27: native PS-каталог, донорные операции пяти visual-классов и document save. Сохранённые логи подтверждают 176 Rust tests и 3089 LRENT/TPLE побайтно; время завершения той сессии не приписано. Исходный corpus.json сохранён, историческая сводка включена в build/tests/property-sets-development/result.json.
+
+- 07:41 — Разобраны шесть замечаний Claude: сохранение старых ресурсных ссылок, отчёт о несужаемых авторских bounds, общее правило geometry flag и запрет remap GUID без схемы. 179 Rust + 9 generator tests, 3089 файлов побайтно и 54 реальных add/remove цикла прошли; debug/release, CLI 07:40:08. Clippy workspace — с предупреждениями, all-targets блокирует прежний approx_constant в curved_ground. Игра не запускалась; далее project/incoming refs, ограничения C сохранены в TODO.
+
+- 08:04 — Добавлен GUID resolver LRENT/TPLE, входящие ссылки и guarded внешние refs в property sets; native подтвердил template targets у общего eCEntityProxy. 188 tests, 3092 mounted документа побайтно, 73078 ссылок и 3089 string remaps прошли; debug/release, CLI 07:59:42. 647 gaps и 10058 отсутствующих целей сохранены как диагностика, не исправлялись; Clippy с прежними предупреждениями. Игра не запускалась; evidence build/tests/references-development, далее registry/name graph.
+
+- 09:19 — Добавлены registry graph WRL/WRLDATASC/SEC/LRENT и точный entity-name resolver; native подтвердил раздельные main/local/SEC flags. 198 tests, 776 registry документов / 772 связи, 1552 VFS lookups и 3089 string remaps прошли; CLI release 09:17:42. 12 PC_Hero name refs сохранены как Ambiguous, registry missing один; исходные данные не менялись. Evidence build/tests/registry-development; далее структурные register/unregister и name-edit policy.
+
+- 09:56 — Register/unregister слоёв/секторов подключены к document::Plan: main/local атомарны, GUID/name assessment и mounted baseline guards переживают merge. 211 workspace tests + 22 итоговых registry fixtures, 362 архивных round trips, debug/release прошли (CLI 09:52:34). Четыре isolated операции/restore на реальных WRL/SEC и empty_like LRENT прошли; 776/3092 исходных документов прежние. Evidence registry-transactions-development; далее rename/reparent/transfer и составные edits. Игра не запускалась.
+
+- 10:15 — Добавлены составные registry планы, rename_layer/sector, reparent_layer и transfer_sector с итоговым GUID/name assessment; source PAK при layer rename закрывает empty_like override. 224 workspace tests, 33 registry + 7 WRLDATASC, 362 round trips, debug/release прошли (CLI 10:15:08). Пять операций/restore на непустом Testlevel_Kurt_01 сохранили GUID/bytes; 776/3092 source baseline прежние. Evidence registry-structural-development; далее entity reparent/transfer. Игра не запускалась.
+
+- 10:20 — Уточнён верхний план TODO: пять оставшихся направлений ядра явно отделены от CLI, GUI и отложенной физики; следующий шаг — entity reparent/transfer. Убраны устаревшие формулировки о повторной инвентаризации, отсутствии project GUID guards и составных registry планов. Содержание сверено с editor-core-inventory; новые задачи сверх существующего плана не добавлены. Изменена только документация, сборка не требовалась.
+
+- 13:05 — Добавлены entity reparent/transfer вложенных поддеревьев: GUID/name/world pose, ancestor bounds и одна транзакция двух слоёв. 233 workspace tests, 412 LRENT побайтно, 364 transfers (38 nested), 315 reparents и 3 isolated save/restore прошли; debug/release, CLI 13:05:06. Clippy с прежними предупреждениями; игра не запускалась. Evidence entity-hierarchy-development; далее checked entity deletion и name-edit/save policy.
+
+- 13:53 — Добавлено checked удаление поддеревьев с итоговыми incoming GUID/name/gaps, составными планами и общим backup/restore; retained payloads/strings сохранены. 244 tests, 412 LRENT побайтно, 398 deletion probes (38 nested), 3 isolated save/restore и debug/release прошли; CLI 13:52:37, Clippy с прежними предупреждениями. Полный stock snapshot блокируется 635 retained gaps; игра не изменялась и не запускалась. Evidence entity-deletion-development; далее name-edit/save policy.
+
+- 14:08 — Добавлен checked rename entity: отказ/обновление известных LRENT name refs, сохранение target GUID и общий transaction save. 258 tests, 412 LRENT побайтно, 398 renames (38 nested), 3 isolated save/restore и debug/release прошли; CLI 14:08:02, Clippy с прежними предупреждениями. TPLE incoming refs и 635 stock gaps блокируют save; игра не менялась. Evidence entity-names-development; далее создание самостоятельного мира, donor name policy остаётся открытой.
+
+- 14:35 — Добавлен create_world: собственные WRL/main/local/SEC/empty LRENT, новый DRE GUID и согласованный ContextBox; guards запрещают захват missing registrations и неверные mounts. 274 tests, 776 round trips, 15 real plans / 5 save plans и 3 isolated create/restore прошли; debug/release, CLI 14:34:52, Clippy с прежними предупреждениями. Игра не менялась/не запускалась; runtime startup не проверен. Evidence world-create-development; далее TPLE name rewrite и donor name guards.
+
+- 15:03 — Добавлены TPLE incoming-name rewrite и явные donor name APIs с сохранением target GUID/namespace; guards проверяют итоговую merged транзакцию. 285 tests, 3092 mounted round trips, 12 name rewrites (11 TPLE), 3 isolated save/restore и прежние 513 no-op / 54 donor цикла прошли; CLI 15:02:22, Clippy с 23 прежними warnings. Игра не менялась; 635 stock gaps остаются блокирующими. Evidence template-names-development; далее схемы 232 bCGuid/navigation.
+
+- 15:36 — Снята общая блокировка reference save: 635→0 gaps, Context.ID и семь raw профилей подтверждены native, добавлены 620 portal refs. Retained missing refs проверяются по owner/field/target; исправлен Windows case у loose paths. 297 tests, 3092 round trips, 12/12 full-snapshot dry saves и 3 isolated save/restore прошли; CLI 15:30:46, Clippy с 23 прежними warnings. Игра не менялась; evidence reference-coverage-development. Далее SectorPersistence file refs.
+
+- 16:00 — Начаты file-name зависимости `gCSectorPersistence_PS` (5 stock World_MCP в SysDyn, native UpdateSectors/CollectSectors разобран): registry читает записи, rename/unregister/transfer их обновляют, `set_sector_persistence` и общий save guard. 305 tests / 0 failed. Corpus check не дозапущен (неверное ожидание в примере), docs не обновлены; игра не менялась, не закоммичено.
+
+- 19:00 — Завершены SectorPersistence file refs: corpus 776 registry / 0 gaps, 349 записей и 349 побайтных re-encodes; dry-save rename/set/transfer прошли, удаление World_MCP отвергнуто guard, unregister story-сектора — прежним GUID guard (9 incoming). 305 tests, Clippy lib 23 прежних, CLI release 18:58:16. Notes обновлены; игра не менялась, не закоммичено.
+
 ## 2026-10-19
 
 - 07:51 — Продолжена физика ящика (7.1). Хост 0.8.0 от 07:37:28 установлен с backup/deploy-20261019-073828, 26 прочих DLL/INI сохранены; 14 новых, 93 object, 32 frame/hook проверки прошли. В тесте пользователя пол обновился до Y=68.66, но герой остался на Y=171.79: «Да, герой висит». Пересчёта опоры недостаточно; исследуются native idle flags и ограничение скорости опоры 100 см/с. Игра работает, исправление не подтверждено.
@@ -23,6 +55,14 @@
 - 10:28 — Подключён default enum-каталог: 62 схемы / 486 записей, маска флагов, исключение 5 Count markers; 15 определений остаются неподтверждёнными. 130 Rust + 5 generator tests прошли, 3446 файлов побайтно и 280 изменений в памяти; неизвестные числа/биты сохранены. Debug/release собран, CLI 10:25:42; игра не запускалась, data не менялись. Evidence в build/tests/enum-catalog-development; далее сложные значения/массивы.
 
 - 10:34 — По просьбе пользователя подготовлена локальная фиксация текущего ядра редактора и накопленных изменений live bridge. Последние проверки: 130 Rust + 5 generator tests, 3446 файлов побайтно; результаты сохранены в build/tests/enum-catalog-development. В TODO оставлена точка продолжения: сложные значения/массивы и property sets; 15 enum остаются открытыми, физика отложена. Игровой тест не запускался.
+
+- 14:50 — Добавлены диапазоны/цвета/Euler и массивы известных значений с атомарными строками и сохранением metadata элементов; gEDirection расширил каталог до 63 схем. 137 Rust + 5 generator tests, 3446 файлов побайтно, 309 изменений значений / 12 перестановок и расширений массивов прошли; debug/release, CLI 14:48:36. Evidence: build/tests/complex-values-development; игра не запускалась, далее вложенные структуры и property sets.
+
+- 15:06 — Добавлены вложенные object-base поля/массивы с сохранением заголовков/class data/opaque и проверкой строковых доноров; gESkill/gESkillModifier расширили каталог до 65 схем. 147 Rust + 6 generator tests, 3446 файлов побайтно, 3424 объекта / 9055 полей и 18 nested probes прошли; debug/release, CLI 15:05:32. Evidence: build/tests/nested-values-development; игра не запускалась, далее navigation/water и остальные сложные значения.
+
+- 15:27 — Добавлены navigation/water, четыре интерполятора, reference arrays и bool-container; enum-каталог 66 схем. 160 Rust + 6 generator tests, 3446 файлов побайтно и 2499706 значений без opaque/refused; 928 интерполяторов / 1207 ключей проверены в памяти. Debug/release, CLI 15:26:01; evidence build/tests/structured-values-development. Игра не запускалась; непустые history/3 ref-типа проверены fixtures, далее безопасные property sets.
+
+- 17:17 — Ревью незакоммиченной работы Codex (сложные значения, property sets): 176 Rust tests release прошли, clippy без замечаний. Работа по property sets не завершена: сессия Codex оборвалась по лимиту около 16:02. Найдено 6 недочётов по property sets — записаны подпунктами в TODO (пункт C). Код не менялся, игра не запускалась.
 
 ## 2026-10-18
 

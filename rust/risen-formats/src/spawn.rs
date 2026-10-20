@@ -20,6 +20,13 @@ use crate::tple::Tple;
 /// Entities with one of these sets carry game state: SaveGameRelevant.
 const SAVED: [&str; 6] = ["gCNPC_PS", "gCItem_PS", "gCInventory_PS", "gCLock_PS", "eCMover_PS", "gCStateGraph_PS"];
 
+/// Shared offline policy for the serialized unknown_b3 geometry flag (not a runtime meaning claim).
+pub(crate) fn geometry_flag<'a>(classes: impl IntoIterator<Item = &'a str>) -> u8 {
+    u8::from(classes.into_iter().any(|class| matches!(class,
+        "eCMesh_PS" | "eCAnimation_PS" | "eCCollisionShape_PS" | "eCSpeedTree_PS" | "gCNPC_PS" | "gCItem_PS"
+    )))
+}
+
 impl Lrent {
     /// Adds an entity of template `t` at `pos` (rotation = the template's) as a new child of the layer
     /// root; `local_box` = the mesh bounds. Returns its index. Nothing is changed on error
@@ -91,9 +98,7 @@ impl Lrent {
             flags_4000_8000_10000: Some([1, 1, 1]),
             unknown_b2: None,
             // 1 for every entity with a mesh / animation / collision shape, 0 for lights, VFX, sounds.
-            unknown_b3: ["eCMesh_PS", "eCAnimation_PS", "eCCollisionShape_PS", "eCSpeedTree_PS", "gCNPC_PS", "gCItem_PS"]
-                .iter()
-                .any(|c| has(c)) as u8,
+            unknown_b3: geometry_flag(classes.iter().map(String::as_str)),
             picking_enabled: flag(3),
             collision_enabled: flag(4),
             insert_type: te.insert_type,

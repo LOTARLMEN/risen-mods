@@ -24,7 +24,7 @@ fn property(name: &str, number: u32) -> (Property, Vec<String>) {
 #[test]
 fn catalogues_are_sorted_disjoint_and_have_unique_names_and_deliberate_domains() {
     let schemas = enums::catalog();
-    assert_eq!(schemas.len(), 62);
+    assert_eq!(schemas.len(), 66);
     assert_eq!(enums::unresolved().len(), 15);
     assert!(schemas.windows(2).all(|w| w[0].name() < w[1].name()));
     assert!(
@@ -100,6 +100,31 @@ fn every_label_is_exact_and_count_markers_cannot_be_selected_as_new_values() {
     );
     assert!(enums::schema("gEGender ").is_none());
     assert!(enums::schema("GEGENDER").is_none());
+    // This array-only enum uses these exact labels in the reference. Do not invent aliases
+    // matching its type name or silently equate it with a similarly named enum.
+    let direction = enums::schema("gEDirection").unwrap();
+    assert_eq!(
+        direction.value_by_name("eEVelocityDirectionFrom_World"),
+        Some(4)
+    );
+    assert_eq!(direction.value_by_name("gEDirection_World"), None);
+    let skill = enums::schema("gESkill").unwrap();
+    assert_eq!(skill.value_by_name("gESkill_None"), Some(u32::MAX));
+    assert_eq!(skill.status(u32::MAX), EnumStatus::Known);
+    assert!(skill.permits(0, u32::MAX));
+    assert!(!skill.permits(0, 34));
+    let modifier = enums::schema("gESkillModifier").unwrap();
+    assert_eq!(
+        modifier.value_by_name("gESkillModifier_AddPercentOfMax"),
+        Some(3)
+    );
+    assert!(!modifier.permits(0, 4));
+    let playback = enums::schema("eEMoverPlayBackMode").unwrap();
+    assert_eq!(
+        playback.value_by_name("eEMoverPlayBackMode_PingPong"),
+        Some(2)
+    );
+    assert!(!playback.permits(0, 3));
 }
 
 #[test]

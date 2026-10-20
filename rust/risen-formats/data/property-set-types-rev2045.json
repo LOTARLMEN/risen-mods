@@ -1,0 +1,631 @@
+{
+  "version": 1,
+  "game": "Steam Risen x64 Rev.2045",
+  "module_sha256": {
+    "Engine.dll": "89ff6dcc07053e876948b02faa3a098fc66b9443d7e0c7e5525ecaa7a7b07c76",
+    "Game.dll": "63d7c9a6df9dc69d9fe3f768dff840adcf8f402d32cd20326b647abf9e239fd3"
+  },
+  "classes": [
+    {
+      "class_name": "eCAnimation_PS",
+      "type_id": 82,
+      "module": "Engine.dll",
+      "rva": 5085968,
+      "expected_bytes": "b852000000c3"
+    },
+    {
+      "class_name": "eCArea_StringProperty_PS",
+      "type_id": 97,
+      "module": "Engine.dll",
+      "rva": 5121536,
+      "expected_bytes": "b861000000c3"
+    },
+    {
+      "class_name": "eCAudioEmitter_PS",
+      "type_id": 75,
+      "module": "Engine.dll",
+      "rva": 5157056,
+      "expected_bytes": "b84b000000c3"
+    },
+    {
+      "class_name": "eCBillboard_PS",
+      "type_id": 94,
+      "module": "Engine.dll",
+      "rva": 5183696,
+      "expected_bytes": "b85e000000c3"
+    },
+    {
+      "class_name": "eCBodyPart_PS",
+      "type_id": 101,
+      "module": "Engine.dll",
+      "rva": 5091504,
+      "expected_bytes": "b865000000c3"
+    },
+    {
+      "class_name": "eCCollisionShapeBase_PS",
+      "type_id": 14,
+      "module": "Engine.dll",
+      "rva": 6651520,
+      "expected_bytes": "b80e000000c3"
+    },
+    {
+      "class_name": "eCCollisionShape_PS",
+      "type_id": 14,
+      "module": "Engine.dll",
+      "rva": 6651520,
+      "expected_bytes": "b80e000000c3",
+      "vtable_rva": 10235848,
+      "vtable_slot": 29
+    },
+    {
+      "class_name": "eCDecal_PS",
+      "type_id": 92,
+      "module": "Engine.dll",
+      "rva": 5236656,
+      "expected_bytes": "b85c000000c3"
+    },
+    {
+      "class_name": "eCDirectionalLight_PS",
+      "type_id": 16,
+      "module": "Engine.dll",
+      "rva": 5839616,
+      "expected_bytes": "b810000000c3"
+    },
+    {
+      "class_name": "eCDynamicLight_PS",
+      "type_id": 15,
+      "module": "Engine.dll",
+      "rva": 5843760,
+      "expected_bytes": "b80f000000c3"
+    },
+    {
+      "class_name": "eCEditorEntityPropertySet",
+      "type_id": 25,
+      "module": "Engine.dll",
+      "rva": 7011824,
+      "expected_bytes": "b819000000c3"
+    },
+    {
+      "class_name": "eCEntityPropertySet",
+      "type_id": 1,
+      "module": "Engine.dll",
+      "rva": 7013024,
+      "expected_bytes": "b801000000c3"
+    },
+    {
+      "class_name": "eCGenericEntityListener_PS",
+      "type_id": 93,
+      "module": "Engine.dll",
+      "rva": 7016240,
+      "expected_bytes": "b85d000000c3"
+    },
+    {
+      "class_name": "eCHemisphere_PS",
+      "type_id": 19,
+      "module": "Engine.dll",
+      "rva": 5848272,
+      "expected_bytes": "b813000000c3"
+    },
+    {
+      "class_name": "eCIlluminated_PS",
+      "type_id": 61,
+      "module": "Engine.dll",
+      "rva": 5853696,
+      "expected_bytes": "b83d000000c3"
+    },
+    {
+      "class_name": "eCLightStreaks_PS",
+      "type_id": 77,
+      "module": "Engine.dll",
+      "rva": 6037328,
+      "expected_bytes": "b84d000000c3"
+    },
+    {
+      "class_name": "eCMesh_PS",
+      "type_id": 2,
+      "module": "Engine.dll",
+      "rva": 6052880,
+      "expected_bytes": "b802000000c3"
+    },
+    {
+      "class_name": "eCMover_PS",
+      "type_id": 81,
+      "module": "Engine.dll",
+      "rva": 6095184,
+      "expected_bytes": "b851000000c3"
+    },
+    {
+      "class_name": "eCOccluder_PS",
+      "type_id": 35,
+      "module": "Engine.dll",
+      "rva": 6782688,
+      "expected_bytes": "b823000000c3"
+    },
+    {
+      "class_name": "eCParticle_PS",
+      "type_id": 73,
+      "module": "Engine.dll",
+      "rva": 6136192,
+      "expected_bytes": "b849000000c3"
+    },
+    {
+      "class_name": "eCPhysicsScene_PS",
+      "type_id": 63,
+      "module": "Engine.dll",
+      "rva": 6684048,
+      "expected_bytes": "b83f000000c3"
+    },
+    {
+      "class_name": "eCPointLight_PS",
+      "type_id": 17,
+      "module": "Engine.dll",
+      "rva": 5863920,
+      "expected_bytes": "b811000000c3"
+    },
+    {
+      "class_name": "eCPortalRoom_PS",
+      "type_id": 98,
+      "module": "Engine.dll",
+      "rva": 6791760,
+      "expected_bytes": "b862000000c3"
+    },
+    {
+      "class_name": "eCPrecipitation_PS",
+      "type_id": 79,
+      "module": "Engine.dll",
+      "rva": 7445744,
+      "expected_bytes": "b84f000000c3"
+    },
+    {
+      "class_name": "eCRigidBodyBase_PS",
+      "type_id": 13,
+      "module": "Engine.dll",
+      "rva": 6670096,
+      "expected_bytes": "b80d000000c3"
+    },
+    {
+      "class_name": "eCRigidBody_PS",
+      "type_id": 13,
+      "module": "Engine.dll",
+      "rva": 6670096,
+      "expected_bytes": "b80d000000c3",
+      "vtable_rva": 10239808,
+      "vtable_slot": 29
+    },
+    {
+      "class_name": "eCSkydome_PS",
+      "type_id": 33,
+      "module": "Engine.dll",
+      "rva": 7220112,
+      "expected_bytes": "b821000000c3"
+    },
+    {
+      "class_name": "eCSpeedTreeBBMesh_PS",
+      "type_id": 105,
+      "module": "Engine.dll",
+      "rva": 7259072,
+      "expected_bytes": "b869000000c3"
+    },
+    {
+      "class_name": "eCSpeedTreeWind_PS",
+      "type_id": 38,
+      "module": "Engine.dll",
+      "rva": 7261872,
+      "expected_bytes": "b826000000c3"
+    },
+    {
+      "class_name": "eCSpeedTree_PS",
+      "type_id": 37,
+      "module": "Engine.dll",
+      "rva": 7247232,
+      "expected_bytes": "b825000000c3"
+    },
+    {
+      "class_name": "eCStaticAmbientLight_PS",
+      "type_id": 58,
+      "module": "Engine.dll",
+      "rva": 5875616,
+      "expected_bytes": "b83a000000c3"
+    },
+    {
+      "class_name": "eCStaticLight_PS",
+      "type_id": 0,
+      "module": "Engine.dll",
+      "rva": 5881776,
+      "expected_bytes": "33c0c3"
+    },
+    {
+      "class_name": "eCStaticPointLight_PS",
+      "type_id": 59,
+      "module": "Engine.dll",
+      "rva": 5883744,
+      "expected_bytes": "b83b000000c3"
+    },
+    {
+      "class_name": "eCStrip_PS",
+      "type_id": 72,
+      "module": "Engine.dll",
+      "rva": 7336000,
+      "expected_bytes": "b848000000c3"
+    },
+    {
+      "class_name": "eCVegetationBrush_PS",
+      "type_id": 53,
+      "module": "Engine.dll",
+      "rva": 7376496,
+      "expected_bytes": "b835000000c3"
+    },
+    {
+      "class_name": "eCVegetation_PS",
+      "type_id": 52,
+      "module": "Engine.dll",
+      "rva": 7369792,
+      "expected_bytes": "b834000000c3"
+    },
+    {
+      "class_name": "eCWeatherZone_PS",
+      "type_id": 78,
+      "module": "Engine.dll",
+      "rva": 7462384,
+      "expected_bytes": "b84e000000c3"
+    },
+    {
+      "class_name": "gCAIHelper_FreePoint_PS",
+      "type_id": 27,
+      "module": "Game.dll",
+      "rva": 8017216,
+      "expected_bytes": "b81b000000c3"
+    },
+    {
+      "class_name": "gCAIHelper_Label_PS",
+      "type_id": 26,
+      "module": "Game.dll",
+      "rva": 8020448,
+      "expected_bytes": "b81a000000c3"
+    },
+    {
+      "class_name": "gCAIZone_PS",
+      "type_id": 74,
+      "module": "Game.dll",
+      "rva": 9590592,
+      "expected_bytes": "b84a000000c3"
+    },
+    {
+      "class_name": "gCAnchor_PS",
+      "type_id": 65,
+      "module": "Game.dll",
+      "rva": 8022064,
+      "expected_bytes": "b841000000c3"
+    },
+    {
+      "class_name": "gCArena_PS",
+      "type_id": 50,
+      "module": "Game.dll",
+      "rva": 9252016,
+      "expected_bytes": "b832000000c3"
+    },
+    {
+      "class_name": "gCBook_PS",
+      "type_id": 67,
+      "module": "Game.dll",
+      "rva": 10080576,
+      "expected_bytes": "b843000000c3"
+    },
+    {
+      "class_name": "gCCastInfo_PS",
+      "type_id": 85,
+      "module": "Game.dll",
+      "rva": 9251888,
+      "expected_bytes": "b855000000c3"
+    },
+    {
+      "class_name": "gCCharacterMovement_PS",
+      "type_id": 21,
+      "module": "Game.dll",
+      "rva": 9286032,
+      "expected_bytes": "b815000000c3"
+    },
+    {
+      "class_name": "gCClock_PS",
+      "type_id": 32,
+      "module": "Game.dll",
+      "rva": 9253920,
+      "expected_bytes": "b820000000c3"
+    },
+    {
+      "class_name": "gCCollisionCircle_PS",
+      "type_id": 7,
+      "module": "Game.dll",
+      "rva": 9593968,
+      "expected_bytes": "b807000000c3"
+    },
+    {
+      "class_name": "gCCombatSystem_PS",
+      "type_id": 96,
+      "module": "Game.dll",
+      "rva": 8349184,
+      "expected_bytes": "b860000000c3"
+    },
+    {
+      "class_name": "gCDamage_PS",
+      "type_id": 41,
+      "module": "Game.dll",
+      "rva": 8422096,
+      "expected_bytes": "b829000000c3"
+    },
+    {
+      "class_name": "gCDialog_PS",
+      "type_id": 55,
+      "module": "Game.dll",
+      "rva": 9258432,
+      "expected_bytes": "b837000000c3"
+    },
+    {
+      "class_name": "gCDoor_PS",
+      "type_id": 57,
+      "module": "Game.dll",
+      "rva": 9244128,
+      "expected_bytes": "b839000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorAnchor",
+      "type_id": 65,
+      "module": "Game.dll",
+      "rva": 8443376,
+      "expected_bytes": "b841000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorCollisionCircle",
+      "type_id": 7,
+      "module": "Game.dll",
+      "rva": 8448576,
+      "expected_bytes": "b807000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorDoor",
+      "type_id": 57,
+      "module": "Game.dll",
+      "rva": 8457824,
+      "expected_bytes": "b839000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorDynamicCollisionCircle",
+      "type_id": 6,
+      "module": "Game.dll",
+      "rva": 8459408,
+      "expected_bytes": "b806000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorFreepoint",
+      "type_id": 27,
+      "module": "Game.dll",
+      "rva": 8461168,
+      "expected_bytes": "b81b000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorNavOffset",
+      "type_id": 49,
+      "module": "Game.dll",
+      "rva": 8464064,
+      "expected_bytes": "b831000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorNavPath",
+      "type_id": 10,
+      "module": "Game.dll",
+      "rva": 8468496,
+      "expected_bytes": "b80a000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorNavZone",
+      "type_id": 8,
+      "module": "Game.dll",
+      "rva": 8478448,
+      "expected_bytes": "b808000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorNegZone",
+      "type_id": 9,
+      "module": "Game.dll",
+      "rva": 8487232,
+      "expected_bytes": "b809000000c3"
+    },
+    {
+      "class_name": "gCDummyCollectorPrefPath",
+      "type_id": 11,
+      "module": "Game.dll",
+      "rva": 8496208,
+      "expected_bytes": "b80b000000c3"
+    },
+    {
+      "class_name": "gCDummyVisualBase_PS",
+      "type_id": 3,
+      "module": "Game.dll",
+      "rva": 8442416,
+      "expected_bytes": "b803000000c3"
+    },
+    {
+      "class_name": "gCDynamicCollisionCircle_PS",
+      "type_id": 6,
+      "module": "Game.dll",
+      "rva": 9604752,
+      "expected_bytes": "b806000000c3"
+    },
+    {
+      "class_name": "gCEffect_PS",
+      "type_id": 76,
+      "module": "Game.dll",
+      "rva": 8566832,
+      "expected_bytes": "b84c000000c3"
+    },
+    {
+      "class_name": "gCGameScript_PS",
+      "type_id": 100,
+      "module": "Game.dll",
+      "rva": 9849552,
+      "expected_bytes": "b864000000c3"
+    },
+    {
+      "class_name": "gCInteraction_PS",
+      "type_id": 40,
+      "module": "Game.dll",
+      "rva": 9154272,
+      "expected_bytes": "b828000000c3"
+    },
+    {
+      "class_name": "gCInventory_PS",
+      "type_id": 31,
+      "module": "Game.dll",
+      "rva": 9175840,
+      "expected_bytes": "b81f000000c3"
+    },
+    {
+      "class_name": "gCItem_PS",
+      "type_id": 39,
+      "module": "Game.dll",
+      "rva": 9198656,
+      "expected_bytes": "b827000000c3"
+    },
+    {
+      "class_name": "gCLetter_PS",
+      "type_id": 66,
+      "module": "Game.dll",
+      "rva": 10082336,
+      "expected_bytes": "b842000000c3"
+    },
+    {
+      "class_name": "gCLock_PS",
+      "type_id": 56,
+      "module": "Game.dll",
+      "rva": 9245728,
+      "expected_bytes": "b838000000c3"
+    },
+    {
+      "class_name": "gCMapInfo_PS",
+      "type_id": 103,
+      "module": "Game.dll",
+      "rva": 10095040,
+      "expected_bytes": "b867000000c3"
+    },
+    {
+      "class_name": "gCMap_PS",
+      "type_id": 68,
+      "module": "Game.dll",
+      "rva": 10093408,
+      "expected_bytes": "b844000000c3"
+    },
+    {
+      "class_name": "gCNPC_PS",
+      "type_id": 30,
+      "module": "Game.dll",
+      "rva": 9743792,
+      "expected_bytes": "b81e000000c3"
+    },
+    {
+      "class_name": "gCNavHelper_PS",
+      "type_id": 12,
+      "module": "Game.dll",
+      "rva": 9611760,
+      "expected_bytes": "b80c000000c3"
+    },
+    {
+      "class_name": "gCNavOffset_PS",
+      "type_id": 49,
+      "module": "Game.dll",
+      "rva": 9659152,
+      "expected_bytes": "b831000000c3"
+    },
+    {
+      "class_name": "gCNavPath_PS",
+      "type_id": 10,
+      "module": "Game.dll",
+      "rva": 9664416,
+      "expected_bytes": "b80a000000c3"
+    },
+    {
+      "class_name": "gCNavZone_PS",
+      "type_id": 8,
+      "module": "Game.dll",
+      "rva": 9684224,
+      "expected_bytes": "b808000000c3"
+    },
+    {
+      "class_name": "gCNavigation_PS",
+      "type_id": 5,
+      "module": "Game.dll",
+      "rva": 9634384,
+      "expected_bytes": "b805000000c3"
+    },
+    {
+      "class_name": "gCNegZone_PS",
+      "type_id": 9,
+      "module": "Game.dll",
+      "rva": 9706000,
+      "expected_bytes": "b809000000c3"
+    },
+    {
+      "class_name": "gCParty_PS",
+      "type_id": 64,
+      "module": "Game.dll",
+      "rva": 9766656,
+      "expected_bytes": "b840000000c3"
+    },
+    {
+      "class_name": "gCPrefPath_PS",
+      "type_id": 11,
+      "module": "Game.dll",
+      "rva": 9713984,
+      "expected_bytes": "b80b000000c3"
+    },
+    {
+      "class_name": "gCProjectile2_PS",
+      "type_id": 70,
+      "module": "Game.dll",
+      "rva": 9780928,
+      "expected_bytes": "b846000000c3"
+    },
+    {
+      "class_name": "gCRecipe_PS",
+      "type_id": 90,
+      "module": "Game.dll",
+      "rva": 10095392,
+      "expected_bytes": "b85a000000c3"
+    },
+    {
+      "class_name": "gCScriptRoutine_PS",
+      "type_id": 36,
+      "module": "Game.dll",
+      "rva": 9856400,
+      "expected_bytes": "b824000000c3"
+    },
+    {
+      "class_name": "gCSectorPersistence_PS",
+      "type_id": 88,
+      "module": "Game.dll",
+      "rva": 10070192,
+      "expected_bytes": "b858000000c3"
+    },
+    {
+      "class_name": "gCSkills_PS",
+      "type_id": 86,
+      "module": "Game.dll",
+      "rva": 9926512,
+      "expected_bytes": "b856000000c3"
+    },
+    {
+      "class_name": "gCStateGraph_PS",
+      "type_id": 80,
+      "module": "Game.dll",
+      "rva": 9975472,
+      "expected_bytes": "b850000000c3"
+    },
+    {
+      "class_name": "gCWaterZone_PS",
+      "type_id": 91,
+      "module": "Game.dll",
+      "rva": 9720880,
+      "expected_bytes": "b85b000000c3"
+    }
+  ],
+  "unreadable": []
+}

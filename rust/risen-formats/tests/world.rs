@@ -161,3 +161,31 @@ fn new_sector_drops_old_layer_names_and_enables_it() {
     assert!(!new.archive.strings.iter().any(|s| s == "OldLayer"));
     assert_eq!(donor.write(), bytes);
 }
+
+#[test]
+fn world_like_changes_only_pointer_and_appends_exact_string_without_mutating_donor() {
+    let bytes=fixture("gCWorld", &[200,0,3,0], &["#G3:/data/common/projects/Old.wrldatasc"]);
+    let donor=ProjectFile::read(&bytes).unwrap();
+    let path="#G3:/data/common/projects/Fresh/Fresh.wrldatasc";
+    let out=donor.world_like(path).unwrap();
+    assert_eq!(donor.write(),bytes);
+    assert_eq!(&out.archive.strings[..donor.archive.strings.len()],donor.archive.strings);
+    assert_eq!(out.archive.str(out.world().unwrap().world_data_file.unwrap()),path);
+    let mut expected=donor.clone();let slot=expected.archive.intern(path);
+    let ClassData::World(w)=&mut expected.root.body.as_mut().unwrap().data else {unreachable!()};w.world_data_file=Some(slot);
+    assert_eq!(out.write(),expected.write());assert_eq!(ProjectFile::read(&out.write()).unwrap().write(),out.write());
+}
+
+#[test]
+fn world_like_checks_legacy_paths_and_string_capacity_with_existing_slot_reuse() {
+    let bytes=fixture("gCWorld", &[200,0,3,0], &["#G3:/data/common/projects/Old.wrldatasc"]);
+    let mut donor=ProjectFile::read(&bytes).unwrap();
+    for path in ["data/other/x.wrldatasc","data/common/projects/../x.wrldatasc","C:/x.wrldatasc","data/common/projects/x.sec","data/common/projects/世界.wrldatasc"] {
+        assert!(donor.world_like(path).is_err());assert_eq!(donor.write(),bytes);
+    }
+    donor.archive.strings.resize(65536,"Unused".into());let before=donor.write();
+    assert!(donor.world_like("data/common/projects/New.wrldatasc").is_err());assert_eq!(donor.write(),before);
+    assert_eq!(donor.world_like("#G3:/data/common/projects/Old.wrldatasc").unwrap().write(),before);
+    let old=ProjectFile::read(&fixture("gCWorld", &[35,0], &[])).unwrap();
+    assert!(old.world_like("data/common/projects/New.wrldatasc").is_err());
+}

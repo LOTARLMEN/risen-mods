@@ -7,6 +7,28 @@ use risen_formats::vfs::{GameVfs, Source};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
+#[test]
+fn absent_loose_destinations_keep_alias_conflicts_and_do_not_create_directories() {
+    let f=Fixture::new();
+    let v=f.mounts("NoPhysical=false","[Packed]\ndata/common/projects\n[Physical]\ndata/common/projects/new=data/elsewhere");
+    let candidates=v.loose_destinations("#G3:/data/common/projects/new/New.wrl").unwrap();
+    assert_eq!(candidates.len(),2);
+    assert!(candidates.contains(&v.root.join("data/common/projects/new/New.wrl")));
+    assert!(candidates.contains(&v.root.join("data/elsewhere/New.wrl")));
+    assert!(!f.0.join("data").exists());
+    assert!(v.loose_destinations("data/common/projects/../escape.wrl").is_err());
+    assert!(v.loose_destinations("unmounted/world.wrl").unwrap().is_empty());
+}
+
+#[test]
+fn absent_loose_destinations_obey_nophysical_and_expanded_wildcard_mounts() {
+    let f=Fixture::new();f.file("data/worlds/one/existing.wrl",b"existing");
+    let v=f.mounts("NoPhysical=true","[Packed]\ndata/common/projects\n[Physical]\ndata/worlds/*");
+    assert!(v.loose_destinations("data/common/projects/new.wrl").unwrap().is_empty());
+    assert_eq!(v.loose_destinations("data/worlds/one/new.wrl").unwrap(),vec![v.root.join("data/worlds/one/new.wrl")]);
+    assert!(v.loose_destinations("data/worlds/two/new.wrl").unwrap().is_empty());
+}
+
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {

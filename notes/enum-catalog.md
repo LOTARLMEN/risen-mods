@@ -1,6 +1,6 @@
 # Enum catalogue — 2026-10-19
 
-`risen-formats::enums` supplies default domains for 62 enum types found by exact identifier in
+`risen-formats::enums` supplies default domains for 66 enum types found by exact identifier in
 both the shipped LRENT/TPLE/SEC/WRL corpus and the RisenEditor reference. Fifteen observed identifiers
 have no matching definition in that source and deliberately get no default domain.
 
@@ -31,6 +31,9 @@ Lookup is exact and case sensitive; labels remain fully qualified. Similar enum 
   `FROZEN=0x7e` is retained; the catalogue does not infer flags from a type's name or numeric pattern.
 - Five terminal `Count` declarations are inspectable but not selectable: gEComment, gECrime,
   gEItemCategory, gEReason and gESpecies. Existing count values can remain unchanged.
+- `gESkill_None=0xffffffff` is an explicitly reviewed selectable "no skill" value, not a terminal
+  count. The generator checks its exact enum/name/number; no other all-bits-set member is accepted
+  automatically. All 35 gESkill members and four gESkillModifier members retain reference labels.
 - `EnumStatus` distinguishes known values, count sentinels, unknown numbers and unknown mask bits.
   Unknown existing values survive read/no-op writes with exact bytes. An unknown number cannot be
   selected as a new target just because some shipped file contains it.
@@ -45,7 +48,7 @@ physics/navigation/resource fields still belong to document operations. No CLI s
 ## Evidence and unresolved definitions
 
 Reference: local `D:/RisenModding/ed_src/RisenEditor-master/Code/Risen FileSystem/REnums.cs`.
-Its 183 enum declarations contain 1274 literal-valued members. Only the 62 definitions whose type
+Its 183 enum declarations contain 1274 literal-valued members. Only the 66 definitions whose type
 identifiers also occur in the current corpus are selected. Their full member lists come from the
 reference, including members not used in shipped instances; corpus agreement is not a claim that
 every unused member was tested in the native runtime. The exact source SHA256 is embedded in provenance.
@@ -75,13 +78,14 @@ Reference schemas are labelled as reference plus corpus evidence, not as a compl
 From `rust/`, generate a fresh census (read-only):
 
 ```powershell
-cargo run --release -p risen-formats --example typed_values_check -- ../../data/common/projects.pak ../../data/common/templates.pak > ../build/tests/enum-catalog-development/corpus.json
+New-Item -ItemType Directory -Force ../build/tests/structured-values-development | Out-Null
+cargo run --release -p risen-formats --example typed_values_check -- ../../data/common/projects.pak ../../data/common/templates.pak > ../build/tests/structured-values-development/corpus.json
 ```
 
 Then from the repo:
 
 ```powershell
-python -I tools/generate-enum-catalog.py --reference 'D:/RisenModding/ed_src/RisenEditor-master/Code/Risen FileSystem/REnums.cs' --census build/tests/enum-catalog-development/corpus.json --out rust/risen-formats/data/enum-catalog-rev2045.json --check
+python -I tools/generate-enum-catalog.py --reference 'D:/RisenModding/ed_src/RisenEditor-master/Code/Risen FileSystem/REnums.cs' --census build/tests/structured-values-development/corpus.json --out rust/risen-formats/data/enum-catalog-rev2045.json --check
 ```
 
 `--check` compares without writing. Omit it only after reviewing the new inputs and intended snapshot.
@@ -104,3 +108,27 @@ bytes were retained and unresolved edits refused. There were no installed data c
 Evidence: `build/tests/enum-catalog-development/result.json`, `corpus.json`, cargo/corpus logs;
 `census.json` preserves the initial observation pass and `reference.json` the research extraction.
 The production JSON and the strict generator are self-contained in the repository.
+
+The subsequent array step visits enum members inside typed arrays as well. It adds `gEDirection`
+from 1679 elements (values 1..4) and its full five-member reference list (0..4): now 63 schemas /
+491 named entries. The reference labels really start with `eEVelocityDirectionFrom_`; no
+`gEDirection_` aliases are invented. The 15 unresolved types and 17 unknown numbers are unchanged.
+
+Object-base census, 2026-10-19: nested fields additionally expose gESkill and gESkillModifier.
+Their exact reference definitions add 39 labels, giving 65 schemas / 530 labels. The reviewed
+gESkill_None policy permits its 0xffffffff value without treating it as a count or accepting other
+unreviewed sentinel-like values. The new six-test generator suite and all 147 Rust tests passed;
+3446 corpus files matched byte-for-byte, and the new census regenerates the snapshot exactly.
+The original 15 unresolved types (719 occurrences) and 17 unknown eEPhysicRangeType occurrences
+are unchanged. Evidence: `build/tests/nested-values-development/`.
+
+Structured-value census, 2026-10-19: opening the known eCMover_PS accessor prefix exposes
+eEMoverPlayBackMode. The exact reference and Engine exports agree on the identifier; its three
+reference members (Forward=0, Backward=1, PingPong=2) give 66 schemas / 533 labels. There is no
+new sentinel/mask policy. The original 15 unresolved identifiers and 17 unknown eEPhysicRangeType
+occurrences remain unchanged. All 160 Rust + 6 generator tests and exact regeneration passed.
+Evidence: `build/tests/structured-values-development/`.
+
+Regenerate/check the current snapshot using `build/tests/structured-values-development/corpus.json`.
+The nested-values, complex-values and original top-level-only censuses reproduce the historical
+65-, 63- and 62-schema snapshots respectively.

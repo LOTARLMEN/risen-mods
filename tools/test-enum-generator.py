@@ -52,6 +52,18 @@ class GeneratorTests(unittest.TestCase):
         result = self.snapshot('public enum Test { Test_One=1, Test_Two=2, Test_Three=3 }', {'Test': {'1': 1}})
         self.assertIsNone(result['schemas'][0]['mask'])
 
+    def test_skill_none_is_a_reviewed_selectable_value_not_a_general_sentinel_exception(self):
+        source = 'public enum gESkill : uint { gESkill_None=0xffffffff, gESkill_Atrib_HP=0 }'
+        result = self.snapshot(source, {'gESkill': {'0': 1}})
+        self.assertEqual(result['schemas'][0]['members'][0],
+                         dict(name='gESkill_None', value=0xffffffff, selectable=True))
+        for source, name in [
+                ('public enum Other { gESkill_None=0xffffffff }', 'Other'),
+                ('public enum gESkill { gESkill_None=0 }', 'gESkill'),
+                ('public enum gESkill { gESkill_Unknown=0xffffffff }', 'gESkill')]:
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                self.snapshot(source, {name: {'0': 1}})
+
 
 if __name__ == '__main__':
     unittest.main()

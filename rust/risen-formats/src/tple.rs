@@ -12,9 +12,10 @@ use crate::strs::Remap;
 
 pub const MAGIC: &[u8; 8] = b"GENOMETP";
 
-/// One property set of a template entity: u16 id, class name, u32 object size, object, u32 0xDEADC0DE.
+/// One property set: repeated u16 class version, class name, u32 object size, object, u32 magic.
 #[derive(Debug, Clone)]
 pub struct TemplateSet {
+    /// Historical field name: serialized class version, NOT native eEPropertySetType.
     pub id: u16,
     pub class: StrRef,
     pub object: PropertyObject,

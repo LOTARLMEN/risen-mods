@@ -1,0 +1,206 @@
+//! A separate empty project; no donor sector registrations or world identities are copied.
+use super::*;
+use crate::{lrent::Lrent, project, value::Value};
+
+fn empty_layer_metadata(layer: &mut Lrent) -> Result<()> {
+    fn header(
+        object: &mut crate::props::PropertyObject,
+        strings: &mut Vec<String>,
+        context: bool,
+    ) -> Result<()> {
+        let body = object.body.as_mut().ok_or("empty layer donor header")?;
+        let mut seen = BTreeSet::new();
+        for property in &mut body.props.list {
+            let name = strings
+                .get(property.name.0 as usize)
+                .ok_or("invalid layer metadata name")?
+                .clone();
+            if !seen.insert(name.clone()) {
+                return Err("duplicate layer donor metadata".into());
+            }
+            let ty = strings
+                .get(property.ty.0 as usize)
+                .ok_or("invalid layer metadata type")?
+                .clone();
+            match (
+                context,
+                name.as_str(),
+                ty.as_str(),
+                property.typed(strings).map_err(|e| e.to_string())?,
+            ) {
+                (
+                    false,
+                    "EntityType",
+                    "bTPropertyContainer<enum gEEntityType>",
+                    Value::Enum { value: 0, .. },
+                ) => (),
+                (false, "OriginImportName", "bCString", Value::String(name)) if name.is_empty() => {
+                }
+                (false, "IsPersistable", "bool", Value::Bool(_)) => property.value[0] = 1,
+                (true, "ID", "bCGuid", Value::Guid { valid: false, .. }) => (), // invalid payload remains exact
+                (true, "ContextBox", "bCBox", Value::Box(_)) => {
+                    property
+                        .set_typed(strings, &Value::Box(crate::lrent::EMPTY_BOX), None)
+                        .map_err(|e| e.to_string())?;
+                }
+                _ => {
+                    return Err(format!(
+                        "unreviewed empty-layer donor metadata: {name} ({ty})"
+                    ));
+                }
+            }
+        }
+        match &mut body.data {
+            crate::props::ClassData::DynamicLayer(layer) if !context => {
+                header(&mut layer.context, strings, true)
+            }
+            crate::props::ClassData::DynamicContext(_) if context => Ok(()),
+            _ => Err("unexpected empty layer/context class".into()),
+        }
+    }
+    header(&mut layer.root, &mut layer.archive.strings, false)
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct WorldDonors<'a> {
+    pub world: &'a str,
+    pub sector: &'a str,
+    pub layer: &'a str,
+}
+
+// World/sector properties are not part of the entity reference graph. Accept only the
+// observed Rev.2045 metadata profile, instead of copying unclassified dependencies.
+fn donor_metadata(file: &ProjectFile, sector: bool) -> Result<()> {
+    let body = file.root.body.as_ref().ok_or("empty project donor")?;
+    let mut seen = BTreeSet::new();
+    for property in &body.props.list {
+        let name = file.archive.str(property.name);
+        if !seen.insert(name) {
+            return Err("duplicate donor project property".into());
+        }
+        let ty = file.archive.str(property.ty);
+        match (
+            name,
+            ty,
+            property
+                .typed(&file.archive.strings)
+                .map_err(|e| e.to_string())?,
+        ) {
+            ("IsPersistable", "bool", Value::Bool(_)) => (),
+            ("EnabledOnStartup" | "SaveGameRelevant", "bool", Value::Bool(_)) if sector => (),
+            (
+                "EntityLayers",
+                "bTRefPtrArray<class gCDynamicLayer *>",
+                Value::ReferenceArray(items),
+            ) if sector && items.is_empty() => (),
+            (
+                "GeometryLayers",
+                "bTRefPtrArray<class gCGeometryLayer *>",
+                Value::ReferenceArray(items),
+            ) if sector && items.is_empty() => (),
+            _ => return Err(format!("unreviewed project donor metadata: {name} ({ty})")),
+        }
+    }
+    let required: &[&str] = if sector {
+        &["EnabledOnStartup", "SaveGameRelevant", "IsPersistable"]
+    } else {
+        &["IsPersistable"]
+    };
+    if required.iter().any(|name| !seen.contains(name)) {
+        return Err("project donor lacks required persistence/startup metadata".into());
+    }
+    Ok(())
+}
+
+impl Index {
+    /// Create a new empty world under projects/<name>. local_selection explicitly selects
+    /// whether a fresh local list exists; Some(false) leaves the new sector unselected.
+    /// No gameplay content/hero/startup scripts are synthesized. Review changes, then save.
+    pub fn create_world(
+        &self,
+        name: &str,
+        donors: WorldDonors<'_>,
+        local_selection: Option<bool>,
+    ) -> Result<EditPlan> {
+        project::validate_name(name).map_err(|e| e.to_string())?;
+        if !self.gaps.is_empty() {
+            return Err("world creation requires complete registration coverage".into());
+        }
+        let world_path = self.unique(FileKind::World, donors.world)?;
+        let sector_path = self.unique(FileKind::Sector, donors.sector)?;
+        let layer_path = self.unique(FileKind::Layer, donors.layer)?;
+        // The source world may have unrelated missing stock sectors, but its main/local
+        // lists and the donor sector must be well-defined.
+        self.world_view(&world_path)?;
+        self.checked_edges(&sector_path)?;
+        let Contents::Project(world) = &self.documents[&world_path].contents else {
+            unreachable!()
+        };
+        let Contents::Project(sector) = &self.documents[&sector_path].contents else {
+            unreachable!()
+        };
+        donor_metadata(world, false)?;
+        donor_metadata(sector, true)?;
+        let stem = format!("{name}_Main");
+        let base = project_path(&format!("{PROJECTS}/{name}"))?;
+        let destination = |suffix: &str| project_path(&format!("{base}/{name}{suffix}"));
+        let world_dest = destination(".wrl")?;
+        let list_dest = destination(".wrldatasc")?;
+        let local_dest = destination("_local.wrldatasc")?;
+        let sector_dest = project_path(&format!("{base}/{stem}.sec"))?;
+        let layer_dest = project_path(&format!("{base}/{stem}.lrent"))?;
+        // Reserve even an omitted optional local basename: it must not attach an old list.
+        for (kind, path) in [
+            (FileKind::World, &world_dest),
+            (FileKind::WorldData, &list_dest),
+            (FileKind::WorldData, &local_dest),
+            (FileKind::Sector, &sector_dest),
+            (FileKind::Layer, &layer_dest),
+        ] {
+            if self.resolve(kind, path.rsplit('/').next().unwrap()) != Resolution::Missing {
+                return Err(format!(
+                    "new world destination basename already exists: {path}"
+                ));
+            }
+        }
+        let mut world = world.world_like(&format!("#G3:/{list_dest}"))?;
+        for p in &mut world.root.body.as_mut().unwrap().props.list {
+            p.value[0] = 1;
+        } // reviewed bool only
+        let sector = sector.sector_like(&[&stem])?;
+        let mut layer = Lrent::read(&self.documents[&layer_path].baseline)
+            .map_err(|e| e.to_string())?
+            .empty_like()?;
+        empty_layer_metadata(&mut layer)?;
+        let context = layer.context_mut().unwrap();
+        if let Some(enabled) = &mut context.enabled {
+            *enabled = 1;
+        }
+        context.entities[0].enabled = 1;
+        let mut references = crate::references::Builder::new();
+        references.add_layer(&layer_dest, &layer)?;
+        let references = references.finish();
+        if !references.references().is_empty()
+            || !references.name_references().is_empty()
+            || !references.gaps().is_empty()
+        {
+            return Err("empty world layer donor carries unreviewed/external dependencies".into());
+        }
+        let mut main = WorldData::read(b"[Sector.List]\n").unwrap();
+        main.set_sector(&stem, true).map_err(|e| e.to_string())?;
+        let mut changes = BTreeMap::from([
+            (world_dest, world.write()),
+            (list_dest, main.write()),
+            (sector_dest, sector.write()),
+            (layer_dest, layer.write()),
+        ]);
+        if let Some(selected) = local_selection {
+            let mut local = WorldData::read(b"[Sector.List]\n").unwrap();
+            local
+                .set_sector(&stem, selected)
+                .map_err(|e| e.to_string())?;
+            changes.insert(local_dest, local.write());
+        }
+        self.edit(changes)
+    }
+}
