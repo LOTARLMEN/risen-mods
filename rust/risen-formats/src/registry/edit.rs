@@ -38,6 +38,8 @@ pub struct EditPlan {
     /// Explicit set_sector_persistence targets: (world, lowercase sector name).
     persistence: BTreeSet<(String, String)>,
     changes: BTreeMap<String, Vec<u8>>,
+    /// Removed loose overrides: the packed copy they reveal, or None when the file disappears.
+    removals: BTreeMap<String, Option<Arc<[u8]>>>,
 }
 
 impl Index {
@@ -77,6 +79,7 @@ impl Index {
             template_baseline: None,
             preserve_missing: false,
             persistence: BTreeSet::new(),
+            removals: BTreeMap::new(),
             baseline: self
                 .documents
                 .iter()
@@ -84,6 +87,14 @@ impl Index {
                 .collect(),
             changes,
         };
+        plan.after()?;
+        Ok(plan)
+    }
+
+    /// Remove one loose override; `revealed` is the packed copy the mounted VFS then serves.
+    pub(super) fn removal(&self, path: &str, revealed: Option<Arc<[u8]>>) -> Result<EditPlan> {
+        let mut plan = self.edit(BTreeMap::new())?;
+        plan.removals.insert(path.to_owned(), revealed);
         plan.after()?;
         Ok(plan)
     }
@@ -276,7 +287,7 @@ impl EditPlan {
     ) -> Result<()> {
         let mut changes = self.changes.clone();
         changes.extend(edits);
-        self.replace_changes(changes, Some(baseline))
+        self.replace(changes, self.removals.clone(), Some(baseline))
     }
 
     /// Final reference graph for planning subsequent edits; the original mounted
@@ -292,7 +303,28 @@ impl EditPlan {
             }
         }
         self.verify_templates(refs)?;
-        refs.with_document_changes(&self.changes)
+        refs.with_document_edits(&self.effective(), &self.deleted())
+    }
+
+    /// Written documents plus packed copies revealed by removed overrides.
+    fn effective(&self) -> BTreeMap<String, Vec<u8>> {
+        let mut out = self.changes.clone();
+        for (path, revealed) in &self.removals {
+            if let Some(bytes) = revealed {
+                out.insert(path.clone(), bytes.to_vec());
+            }
+        }
+        out
+    }
+    fn deleted(&self) -> BTreeSet<String> {
+        self.removals
+            .iter()
+            .filter(|(_, r)| r.is_none())
+            .map(|(p, _)| p.clone())
+            .collect()
+    }
+    fn touches(&self, path: &str) -> bool {
+        self.changes.contains_key(path) || self.removals.contains_key(path)
     }
 
     fn verify_templates(&self, refs: &references::Index) -> Result<()> {
@@ -309,11 +341,34 @@ impl EditPlan {
     pub fn changes(&self) -> &BTreeMap<String, Vec<u8>> {
         &self.changes
     }
+    /// Removed loose overrides; true when removal reveals a packed copy.
+    pub fn removals(&self) -> impl Iterator<Item = (&str, bool)> {
+        self.removals.iter().map(|(p, r)| (p.as_str(), r.is_some()))
+    }
 
     /// Final virtual registry, without touching the mounted game. Use it to plan a
     /// subsequent operation against the result of this one, then combine using `then`.
     pub fn preview(&self) -> Result<Index> {
         self.after()
+    }
+
+    pub(super) fn preview_baseline(&self) -> Result<Index> {
+        self.index(false)
+    }
+
+    pub(super) fn original_bytes(&self, path: &str) -> Option<&[u8]> {
+        self.baseline
+            .get(path)
+            .or_else(|| self.template_baseline.as_ref().and_then(|b| b.get(path)))
+            .map(AsRef::as_ref)
+    }
+
+    pub(super) fn final_bytes(&self, path: &str) -> Option<&[u8]> {
+        match self.removals.get(path) {
+            Some(revealed) => revealed.as_deref(),
+            None => self.changes.get(path).map(Vec::as_slice)
+                .or_else(|| self.original_bytes(path)),
+        }
     }
 
     /// Combine independent edits of the exact same read snapshot. Conflicting outputs
@@ -336,7 +391,17 @@ impl EditPlan {
             }
             changes.insert(path, bytes);
         }
-        self.replace_changes(changes, templates)?;
+        let mut removals = self.removals.clone();
+        for (path, revealed) in other.removals {
+            if removals.get(&path).is_some_and(|old| *old != revealed) {
+                return Err(format!("conflicting registry removal {path}"));
+            }
+            removals.insert(path, revealed);
+        }
+        if removals.keys().any(|p| changes.contains_key(p)) {
+            return Err("registry plans both write and remove one document".into());
+        }
+        self.replace(changes, removals, templates)?;
         self.preserve_missing = preserve_missing;
         self.persistence.extend(other.persistence);
         Ok(())
@@ -366,16 +431,33 @@ impl EditPlan {
         }
         let templates = self.template_baseline.clone().or(next.template_baseline);
         let mut changes = self.changes.clone();
-        changes.extend(next.changes);
-        self.replace_changes(changes, templates)?;
+        let mut removals = self.removals.clone();
+        for (path, bytes) in next.changes {
+            // Writing over a revealed packed copy is an ordinary replacement of the override.
+            if let Some(revealed) = removals.remove(&path)
+                && revealed.is_none()
+            {
+                return Err(format!("{path}: deleted document cannot be written again"));
+            }
+            changes.insert(path, bytes);
+        }
+        for (path, revealed) in next.removals {
+            if !self.baseline.contains_key(&path) {
+                return Err(format!("{path}: only mounted overrides can be removed"));
+            }
+            changes.remove(&path);
+            removals.insert(path, revealed);
+        }
+        self.replace(changes, removals, templates)?;
         self.preserve_missing = preserve_missing;
         self.persistence.extend(next.persistence);
         Ok(())
     }
 
-    fn replace_changes(
+    fn replace(
         &mut self,
         mut changes: BTreeMap<String, Vec<u8>>,
+        removals: BTreeMap<String, Option<Arc<[u8]>>>,
         templates: Option<BTreeMap<String, Arc<[u8]>>>,
     ) -> Result<()> {
         changes.retain(|p, bytes| {
@@ -390,6 +472,7 @@ impl EditPlan {
             preserve_missing: self.preserve_missing,
             persistence: self.persistence.clone(),
             changes,
+            removals,
         };
         candidate.after()?;
         *self = candidate;
@@ -399,17 +482,13 @@ impl EditPlan {
     fn index(&self, edited: bool) -> Result<Index> {
         let mut builder = Builder::new();
         for (path, baseline) in &self.baseline {
-            builder.add(
-                path,
-                if edited {
-                    self.changes
-                        .get(path)
-                        .map(Vec::as_slice)
-                        .unwrap_or(baseline)
-                } else {
-                    baseline
-                },
-            )?;
+            let bytes = match (edited, self.removals.get(path)) {
+                (false, _) => baseline,
+                (true, Some(None)) => continue,
+                (true, Some(Some(revealed))) => revealed,
+                (true, None) => self.changes.get(path).map(Vec::as_slice).unwrap_or(baseline),
+            };
+            builder.add(path, bytes)?;
         }
         if edited {
             for (path, bytes) in &self.changes {
@@ -444,7 +523,32 @@ impl EditPlan {
                 }
             }
         }
-        for path in self.changes.keys() {
+        for path in self.removals.keys() {
+            if !self.baseline.contains_key(path) {
+                return Err(format!("{path}: only mounted overrides can be removed"));
+            }
+        }
+        if !self.deleted().is_empty() {
+            // A file that disappears must not change how any untouched document resolves,
+            // including a former ambiguity that would silently become unique.
+            for edge in &index.registrations {
+                if self.touches(&edge.source) {
+                    continue;
+                }
+                let old = before
+                    .registrations
+                    .iter()
+                    .find(|o| o.source == edge.source && o.field == edge.field);
+                if old.map(|o| &o.resolution) != Some(&edge.resolution) {
+                    return Err(format!(
+                        "deleting a project file changes registration {} {}",
+                        edge.source, edge.field
+                    ));
+                }
+            }
+        }
+        // Revealed packed copies are checked like written documents.
+        for (path, bytes) in &self.effective() {
             if path.ends_with(".tple") {
                 if !self
                     .template_baseline
@@ -453,7 +557,7 @@ impl EditPlan {
                 {
                     return Err("template edits require an existing bound template baseline".into());
                 }
-                crate::tple::Tple::read(&self.changes[path]).map_err(|e| e.to_string())?;
+                crate::tple::Tple::read(bytes).map_err(|e| e.to_string())?;
                 continue;
             }
             if matches!(index.documents[path].contents, Contents::List(_)) {
@@ -475,8 +579,9 @@ impl EditPlan {
         Ok(index)
     }
 
-    /// No writes occur here. Review `files()`, then `apply()` like other document edits.
-    /// Use an isolated game-shaped tree for staging.
+    /// Validated offline authoring; no promise about scripts or existing saved state.
+    /// For an explicit preservation scope use save_with_policy. No writes occur here;
+    /// review files(), then apply(). Use an isolated game-shaped tree for staging.
     pub fn save(
         &self,
         vfs: &GameVfs,
@@ -501,12 +606,14 @@ impl EditPlan {
             &after.persistence_state(),
             &self.persistence,
         )?;
-        let updated_refs = if self
-            .changes
+        let effective = self.effective();
+        let deleted_files = self.deleted();
+        let updated_refs = if effective
             .keys()
+            .chain(&deleted_files)
             .any(|p| p.ends_with(".lrent") || p.ends_with(".tple"))
         {
-            Some(refs.with_document_changes(&self.changes)?)
+            Some(refs.with_document_edits(&effective, &deleted_files)?)
         } else {
             None
         };
@@ -560,7 +667,7 @@ impl EditPlan {
                     }
                 }
             }
-            if refs.verify_name_edits(final_refs, &self.changes.keys().cloned().collect())?
+            if refs.verify_name_edits(final_refs, &effective.keys().cloned().collect())?
                 && !before.gaps.is_empty()
             {
                 return Err("entity rename requires complete registration coverage".into());
@@ -578,7 +685,7 @@ impl EditPlan {
             .collect::<BTreeSet<_>>();
         for edge in &after.registrations {
             if edge.kind == EdgeKind::Layer
-                && self.changes.contains_key(&edge.source)
+                && self.touches(&edge.source)
                 && !before
                     .registrations
                     .iter()
@@ -591,7 +698,7 @@ impl EditPlan {
             .iter()
             .cloned()
             .chain(
-                self.changes
+                effective
                     .keys()
                     .filter(|p| p.ends_with(".lrent") || p.ends_with(".tple"))
                     .cloned(),
@@ -645,7 +752,7 @@ impl EditPlan {
         // Protect explicitly detached layers even in a currently unregistered sector.
         for edge in &before.registrations {
             if edge.kind == EdgeKind::Layer
-                && self.changes.contains_key(&edge.source)
+                && self.touches(&edge.source)
                 && let Resolution::Unique(layer) = &edge.resolution
                 && after.incoming(layer)?.is_empty()
             {
@@ -741,12 +848,34 @@ impl EditPlan {
                 result = Some(plan);
             }
         }
+        let mut removed = BTreeMap::new();
+        for (path, revealed) in &self.removals {
+            let entry = fresh.find(PROJECTS, path)?;
+            let dest = document::resolve_path(&entry.loose)?;
+            if !matches!(&entry.source, crate::vfs::Source::Loose(p) if document::resolve_path(p)? == dest)
+            {
+                return Err("removed project override is not a mounted loose file".into());
+            }
+            checked_destination(&fresh, path, &dest)?;
+            let actual = fresh.revealed(entry).map(|e| fresh.read(e)).transpose()?;
+            if actual.as_deref() != revealed.as_deref() {
+                return Err("packed copy behind a removed override changed".into());
+            }
+            let plan = document::Plan::remove_override(&fresh.root, &dest)?;
+            removed.insert(dest, revealed.clone());
+            if let Some(result) = &mut result {
+                result.merge(plan)?;
+            } else {
+                result = Some(plan);
+            }
+        }
         let mut result = result.ok_or("registration edit has no changes")?;
         result.guard_references(refs.save_guard(&BTreeSet::new())?)?;
         result.guard_registry(SaveGuard {
             root: document::resolve_path(&fresh.root)?,
             baseline: self.baseline.clone(),
             expected,
+            removed,
             mountlist: std::fs::read(fresh.root.join("bin/mountlist_packed.ini"))?,
         })?;
         Ok(result)
@@ -757,6 +886,8 @@ pub(crate) struct SaveGuard {
     pub root: PathBuf,
     baseline: BTreeMap<String, Arc<[u8]>>,
     expected: BTreeMap<PathBuf, Vec<u8>>,
+    /// Removed overrides and the packed copy each must reveal.
+    removed: BTreeMap<PathBuf, Option<Arc<[u8]>>>,
     mountlist: Vec<u8>,
 }
 impl SaveGuard {
@@ -773,10 +904,33 @@ impl SaveGuard {
             preserve_missing: false,
             persistence: BTreeSet::new(),
             changes: BTreeMap::new(),
+            removals: BTreeMap::new(),
         };
         snapshot.index(false)?.verify_vfs(&fresh)?;
         if fresh.no_physical {
             return Err("NoPhysical=true: registration overrides would be ignored".into());
+        }
+        for (path, revealed) in &self.removed {
+            let virtual_path = path
+                .strip_prefix(&self.root)
+                .map_err(|e| e.to_string())?
+                .to_string_lossy()
+                .replace('\\', "/");
+            checked_destination(&fresh, &virtual_path, path).map_err(|e| e.to_string())?;
+            let entry = fresh.find(PROJECTS, &virtual_path).map_err(|e| e.to_string())?;
+            if !matches!(entry.source, crate::vfs::Source::Loose(_))
+                || document::resolve_path(&entry.loose).map_err(|e| e.to_string())? != *path
+            {
+                return Err("removed override mount changed".into());
+            }
+            let actual = fresh
+                .revealed(entry)
+                .map(|e| fresh.read(e))
+                .transpose()
+                .map_err(|e| e.to_string())?;
+            if actual.as_deref() != revealed.as_deref() {
+                return Err("packed copy behind a removed override changed".into());
+            }
         }
         for path in self.expected.keys() {
             let virtual_path = path
@@ -815,6 +969,10 @@ impl SaveGuard {
             if let Some(expected) = self.expected.get(&change.path) {
                 if change.after.as_ref() != Some(expected) {
                     return Err("registration output changed after planning".into());
+                }
+            } else if self.removed.contains_key(&change.path) {
+                if change.after.is_some() {
+                    return Err("registration removal changed after planning".into());
                 }
             } else {
                 let name = change.path.to_string_lossy().to_ascii_lowercase();

@@ -1,7 +1,7 @@
 use super::*;
 
 /// Like stock SysDyn layers: a DRE and a non-root World_MCP owning the set.
-fn persistence(guid: [u8; 16], entries: &[(&str, u8)]) -> Lrent {
+pub(super) fn persistence(guid: [u8; 16], entries: &[(&str, u8)]) -> Lrent {
     let mut l = populated([guid[0] ^ 0x80; 16], "DRE");
     let mut owner = populated(guid, "World_MCP").entities()[0].clone();
     owner.name = l.archive.intern("World_MCP");

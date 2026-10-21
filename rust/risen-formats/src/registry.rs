@@ -6,6 +6,12 @@ mod structural;
 mod entities;
 mod creation;
 mod persistence;
+mod files;
+mod compatibility;
+pub use compatibility::{
+    CompatibilityPolicy, CompatibilityReport, DocumentImpact, IdentityImpact, IdentityLocation,
+    ReviewedSave,
+};
 pub use edit::EditPlan;
 pub use entities::NameReferencePolicy;
 pub use creation::WorldDonors;
@@ -84,7 +90,7 @@ pub enum EdgeKind {
     Layer,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Registration {
     pub source: String,
     pub field: String,

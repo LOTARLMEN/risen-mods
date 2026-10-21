@@ -72,12 +72,122 @@ fn encode(entries: &[(StrRef, bool)]) -> Vec<u8> {
     data
 }
 
+/// A deliberately narrow donor profile: the stock two-entity system layer. Copy
+/// the owner header and this set only, with fresh IDs and a fresh string table.
+/// Other World_MCP sets (including scripts/weather/clock) are not donors here.
+pub(super) fn new_layer(bytes: &[u8], entries: &[(&str, bool)]) -> Result<Lrent> {
+    use crate::{
+        lrent::{new_guid, Creator, EntityProxy, IDENTITY},
+        strs::Remap,
+    };
+    let donor = Lrent::read(bytes).map_err(|e| e.to_string())?;
+    // Validate the original persistence payload before replacing its entries.
+    read(bytes)?;
+    let context = donor.context().ok_or("persistence donor has no context")?;
+    if context.entities.len() != 2 || context.hierarchy != [(0, 1), (-1, -1)] {
+        return Err("persistence donor needs a DRE and one direct World_MCP child".into());
+    }
+    let mut owner = context.entities[1].clone();
+    if donor.archive.str(owner.name) != "World_MCP"
+        || (
+            owner.version,
+            owner.geo_version,
+            owner.entity_version,
+            owner.node_version,
+        ) != (214, 214, 217, 210)
+        || owner.local_matrix != IDENTITY
+        || owner.world_matrix != IDENTITY
+        || !matches!(
+            &owner.creator,
+            Creator::Proxy(EntityProxy {
+                version: 1,
+                id: None
+            })
+        )
+        || owner.enabled != 1
+        || owner.save_game_relevant != Some(1)
+        || owner.id.extra != 0
+        || ![1e18, 1e10]
+            .iter()
+            .any(|&r| owner.local_box == [-r, -r, -r, r, r, r])
+        || owner.world_box != owner.local_box
+        || owner.geo_box != owner.local_box
+        || owner.world_sphere != owner.geo_sphere
+        || !owner.geo_sphere.iter().all(|v| v.is_finite())
+    {
+        return Err("unreviewed World_MCP donor header/pose/bounds".into());
+    }
+    owner
+        .property_sets
+        .retain(|s| s.object.class(donor.strings()) == CLASS);
+    if owner.property_sets.len() != 1 {
+        return Err("persistence donor needs exactly one sector persistence set".into());
+    }
+    let mut set = owner.property_sets.pop().unwrap();
+    let body = set
+        .object
+        .body
+        .as_ref()
+        .ok_or("empty persistence donor set")?;
+    if set.unknown != 1 || body.class_version != 1 || !body.props.list.is_empty() {
+        return Err("unreviewed sector persistence donor properties/version".into());
+    }
+    let mut layer = donor.clone();
+    // Keep original header slots while replacing the context with a fresh empty
+    // root. Remap the retained header/owner strings together below.
+    let mut fresh_context = donor.empty_like()?.context().unwrap().clone();
+    fresh_context.entities[0].name = donor.entities()[0].name;
+    *layer.context_mut().unwrap() = fresh_context;
+    owner.id.guid = new_guid();
+    let context = layer.context_mut().unwrap();
+    context.enabled = Some(1);
+    context.entities[0].enabled = 1;
+    context.entities.push(owner);
+    context.hierarchy = vec![(0, 1), (-1, -1)];
+    context.update_root_bounds();
+    let strings = layer.strings().to_vec();
+    let mut remap = Remap::new(&[], &strings);
+    let unknown = layer.walk_strs(&mut |s| remap.remap(s));
+    if !unknown.is_empty() {
+        return Err(format!("unreviewed persistence donor strings: {unknown:?}"));
+    }
+    // The general transfer walker deliberately does not authorize this class.
+    // Here its properties are empty and its only data strings are the new entries.
+    let body = set.object.body.as_mut().unwrap();
+    remap.remap(&mut body.class);
+    layer.archive.strings = remap.finish()?;
+    let mut encoded = Vec::with_capacity(entries.len());
+    for (name, enabled) in entries {
+        let slot = match layer.strings().iter().position(|s| s == name) {
+            Some(slot) => slot,
+            None => {
+                let slot = layer.strings().len();
+                u16::try_from(slot).map_err(|_| "new persistence string table is full")?;
+                layer.archive.strings.push((*name).to_owned());
+                slot
+            }
+        };
+        encoded.push((StrRef(slot as u16), *enabled));
+    }
+    body.data = ClassData::Raw(encode(&encoded));
+    layer.context_mut().unwrap().entities[1]
+        .property_sets
+        .push(set);
+    Ok(layer)
+}
+
 pub(super) fn read(bytes: &[u8]) -> Result<Vec<Entry>> {
     let layer = Lrent::read(bytes).map_err(|e| e.to_string())?;
     let strings = layer.strings();
     let mut out = Vec::new();
     for (i, entity) in layer.entities().iter().enumerate() {
-        if entity.set_classes(strings).iter().filter(|c| **c == CLASS).count() > 1 {
+        if entity
+            .set_classes(strings)
+            .iter()
+            .filter(|c| **c == CLASS)
+            .count()
+            > 1
+        {
             return Err("entity has several sector persistence sets".into());
         }
         for set in &entity.property_sets {
@@ -140,7 +250,11 @@ fn edit_layer(
             encoded.push((StrRef(slot), enabled));
         }
         let context = layer.context_mut().unwrap();
-        let body = context.entities[i].property_sets[j].object.body.as_mut().unwrap();
+        let body = context.entities[i].property_sets[j]
+            .object
+            .body
+            .as_mut()
+            .unwrap();
         body.data = ClassData::Raw(encode(&encoded));
     }
     Ok(layer.write())
@@ -154,7 +268,11 @@ pub(super) struct State {
 }
 
 impl Index {
-    pub(super) fn add_persistence(&mut self, path: &str, entries: Result<Vec<Entry>>) -> Vec<CoverageGap> {
+    pub(super) fn add_persistence(
+        &mut self,
+        path: &str,
+        entries: Result<Vec<Entry>>,
+    ) -> Vec<CoverageGap> {
         let entries = match entries {
             Ok(entries) => entries,
             Err(reason) => {
@@ -200,7 +318,11 @@ impl Index {
             let Ok(view) = self.world_view(&file.path) else {
                 continue;
             };
-            let names = view.sectors.iter().map(|s| s.name.to_ascii_lowercase()).collect();
+            let names = view
+                .sectors
+                .iter()
+                .map(|s| s.name.to_ascii_lowercase())
+                .collect();
             let layers = view
                 .sectors
                 .iter()
@@ -218,7 +340,11 @@ impl Index {
             for name in names {
                 state.registered.insert((world.clone(), name));
             }
-            for entry in self.persistence.iter().filter(|e| layers.contains(&e.layer)) {
+            for entry in self
+                .persistence
+                .iter()
+                .filter(|e| layers.contains(&e.layer))
+            {
                 state
                     .entries
                     .entry((world.clone(), entry.spelling.to_ascii_lowercase()))
@@ -234,7 +360,8 @@ impl Index {
         // An empty set has no entries, so count the sets in the decoded layers.
         let mut sets = BTreeSet::new();
         for layer in &self.world_layers()[world].1 {
-            let decoded = Lrent::read(&self.documents[layer].baseline).map_err(|e| e.to_string())?;
+            let decoded =
+                Lrent::read(&self.documents[layer].baseline).map_err(|e| e.to_string())?;
             for entity in decoded.entities() {
                 if entity.property_set(decoded.strings(), CLASS).is_some() {
                     sets.insert((layer.clone(), entity.id.text()));
@@ -298,7 +425,10 @@ impl Index {
             return Err("sector persistence edit requires complete registration coverage".into());
         }
         let name = sector.strip_suffix(".sec").unwrap_or(sector);
-        let listed = view.sectors.iter().find(|s| s.name.eq_ignore_ascii_case(name));
+        let listed = view
+            .sectors
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case(name));
         if enabled.is_some() && listed.is_none() {
             return Err("sector is not registered in the world".into());
         }
@@ -307,7 +437,9 @@ impl Index {
             .ok_or("world has no sector persistence set")?;
         let mut found = false;
         let bytes = edit_layer(&self.documents[&layer].baseline, |_, entries| {
-            let at = entries.iter().position(|(n, _)| n.eq_ignore_ascii_case(name));
+            let at = entries
+                .iter()
+                .position(|(n, _)| n.eq_ignore_ascii_case(name));
             found = at.is_some();
             match (at, enabled) {
                 (Some(at), Some(value)) => entries[at].1 = value,
@@ -342,7 +474,10 @@ impl Index {
             .collect();
         for layer in layers {
             let bytes = edit_layer(&self.documents[&layer].baseline, |_, entries| {
-                for entry in entries.iter_mut().filter(|(n, _)| n.eq_ignore_ascii_case(old)) {
+                for entry in entries
+                    .iter_mut()
+                    .filter(|(n, _)| n.eq_ignore_ascii_case(old))
+                {
                     entry.0 = new.to_owned();
                 }
                 Ok(())
@@ -368,7 +503,10 @@ pub(super) fn verify(
             continue;
         }
         let (old, new) = (get(before, key), get(after, key));
-        let (was, is) = (before.registered.contains(key), after.registered.contains(key));
+        let (was, is) = (
+            before.registered.contains(key),
+            after.registered.contains(key),
+        );
         let message = if was && is && old != new {
             "persisted state of a registered sector would change"
         } else if !was && is && new.iter().any(|e| old.contains(e)) {

@@ -636,13 +636,18 @@ impl Index {
         })
     }
 
-    pub(crate) fn with_document_changes(
+    /// Final LRENT/TPLE bytes replace their documents; deleted files drop theirs.
+    pub(crate) fn with_document_edits(
         &self,
         changes: &BTreeMap<String, Vec<u8>>,
+        deleted: &BTreeSet<String>,
     ) -> Result<Self> {
         let mut builder = Builder {
             documents: self.documents.clone(),
         };
+        for path in deleted {
+            builder.documents.remove(path);
+        }
         for (path, bytes) in changes
             .iter()
             .filter(|(p, _)| p.ends_with(".lrent") || p.ends_with(".tple"))
@@ -828,14 +833,14 @@ impl SaveGuard {
             if !in_scope {
                 continue;
             }
-            let bytes = change.after.as_ref().ok_or(
-                "removing reference document overrides in a guarded transaction is not supported",
-            )?;
+            let bytes = effective_after(&vfs, &entries, &path, change)?;
             let mut builder = Builder::new();
-            if path.ends_with(".lrent") {
-                builder.add_layer(&path, &Lrent::read(bytes).map_err(|e| e.to_string())?)?;
-            } else {
-                builder.add_template(&path, &Tple::read(bytes).map_err(|e| e.to_string())?)?;
+            if let Some(bytes) = &bytes {
+                if path.ends_with(".lrent") {
+                    builder.add_layer(&path, &Lrent::read(bytes).map_err(|e| e.to_string())?)?;
+                } else {
+                    builder.add_template(&path, &Tple::read(bytes).map_err(|e| e.to_string())?)?;
+                }
             }
             for key in self.nodes.get(&path).into_iter().flatten() {
                 *counts.get_mut(key).unwrap() -= 1;
@@ -848,7 +853,7 @@ impl SaveGuard {
                         .unwrap() -= 1;
                 }
             }
-            for node in builder.documents[&path].nodes.iter() {
+            for node in builder.documents.get(&path).iter().flat_map(|d| &d.nodes) {
                 *counts.entry(node.key).or_default() += 1;
                 if node.key.namespace == Namespace::Template {
                     *counts
@@ -876,11 +881,10 @@ impl SaveGuard {
                     && (path.starts_with(&format!("{}/", self.scope)) && path.ends_with(".lrent")
                         || path.starts_with("data/common/templates/") && path.ends_with(".tple"))
                 {
-                    let bytes = change
-                        .after
-                        .as_ref()
-                        .ok_or("cannot remove a name dependency override")?;
-                    final_documents.insert(path, Arc::from(bytes.as_slice()));
+                    match effective_after(&vfs, &entries, &path, change)? {
+                        Some(bytes) => final_documents.insert(path, Arc::from(bytes)),
+                        None => final_documents.remove(&path),
+                    };
                 }
             }
             for (path, bytes) in final_documents {
@@ -901,6 +905,24 @@ impl SaveGuard {
         }
         Ok(())
     }
+}
+/// Mounted bytes after a change: written bytes, or the packed copy a removed override reveals.
+fn effective_after(
+    vfs: &GameVfs,
+    entries: &BTreeMap<String, &crate::vfs::VfsEntry>,
+    path: &str,
+    change: &crate::document::FileChange,
+) -> Result<Option<Vec<u8>>> {
+    if let Some(bytes) = &change.after {
+        return Ok(Some(bytes.clone()));
+    }
+    let entry = entries
+        .get(path)
+        .ok_or("removed reference document is not mounted")?;
+    vfs.revealed(entry)
+        .map(|e| vfs.read(e))
+        .transpose()
+        .map_err(|e| e.to_string())
 }
 fn relative_virtual(root: &Path, path: &Path) -> Option<String> {
     let root = std::fs::canonicalize(root).ok()?;

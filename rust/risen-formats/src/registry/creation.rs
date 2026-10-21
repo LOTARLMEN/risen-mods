@@ -2,11 +2,12 @@
 use super::*;
 use crate::{lrent::Lrent, project, value::Value};
 
-fn empty_layer_metadata(layer: &mut Lrent) -> Result<()> {
+fn layer_metadata(layer: &mut Lrent, bounds: [f32; 6]) -> Result<()> {
     fn header(
         object: &mut crate::props::PropertyObject,
         strings: &mut Vec<String>,
         context: bool,
+        bounds: [f32; 6],
     ) -> Result<()> {
         let body = object.body.as_mut().ok_or("empty layer donor header")?;
         let mut seen = BTreeSet::new();
@@ -38,9 +39,12 @@ fn empty_layer_metadata(layer: &mut Lrent) -> Result<()> {
                 }
                 (false, "IsPersistable", "bool", Value::Bool(_)) => property.value[0] = 1,
                 (true, "ID", "bCGuid", Value::Guid { valid: false, .. }) => (), // invalid payload remains exact
+                // Rev.2045 Context.ID is an own context ID, not an entity target.
+                // All 232 valid stock values use this null placeholder; retain it.
+                (true, "ID", "bCGuid", Value::Guid { valid: true, guid }) if guid == [0; 16] => (),
                 (true, "ContextBox", "bCBox", Value::Box(_)) => {
                     property
-                        .set_typed(strings, &Value::Box(crate::lrent::EMPTY_BOX), None)
+                        .set_typed(strings, &Value::Box(bounds), None)
                         .map_err(|e| e.to_string())?;
                 }
                 _ => {
@@ -52,13 +56,13 @@ fn empty_layer_metadata(layer: &mut Lrent) -> Result<()> {
         }
         match &mut body.data {
             crate::props::ClassData::DynamicLayer(layer) if !context => {
-                header(&mut layer.context, strings, true)
+                header(&mut layer.context, strings, true, bounds)
             }
             crate::props::ClassData::DynamicContext(_) if context => Ok(()),
             _ => Err("unexpected empty layer/context class".into()),
         }
     }
-    header(&mut layer.root, &mut layer.archive.strings, false)
+    header(&mut layer.root, &mut layer.archive.strings, false, bounds)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -171,7 +175,7 @@ impl Index {
         let mut layer = Lrent::read(&self.documents[&layer_path].baseline)
             .map_err(|e| e.to_string())?
             .empty_like()?;
-        empty_layer_metadata(&mut layer)?;
+        layer_metadata(&mut layer, crate::lrent::EMPTY_BOX)?;
         let context = layer.context_mut().unwrap();
         if let Some(enabled) = &mut context.enabled {
             *enabled = 1;
@@ -200,6 +204,74 @@ impl Index {
                 .set_sector(&stem, selected)
                 .map_err(|e| e.to_string())?;
             changes.insert(local_dest, local.write());
+        }
+        self.edit(changes)
+    }
+
+    /// Create an empty world plus a fresh SysDyn sector and World_MCP with only a
+    /// reviewed gCSectorPersistence_PS copied from `persistence_donor` (a layer).
+    /// Initial Main/SysDyn states are explicitly true; SysDyn is selected even when
+    /// local_selection is false for Main. No donor gameplay/weather/scripts are copied.
+    /// This is an offline profile, not a claim of playable startup or save migration.
+    pub fn create_world_with_persistence(
+        &self,
+        name: &str,
+        donors: WorldDonors<'_>,
+        local_selection: Option<bool>,
+        persistence_donor: &str,
+    ) -> Result<EditPlan> {
+        let base_plan = self.create_world(name, donors, local_selection)?;
+        let donor = self.unique(FileKind::Layer, persistence_donor)?;
+        let stem = format!(
+            "SysDyn_{}",
+            crate::props::format_guid(&crate::lrent::new_guid(), true)
+        );
+        for kind in [FileKind::Sector, FileKind::Layer] {
+            if self.resolve(kind, &format!("{stem}{}", kind.extension())) != Resolution::Missing {
+                return Err("new system sector basename already exists".into());
+            }
+        }
+        let base = project_path(&format!("{PROJECTS}/{name}"))?;
+        let main_stem = format!("{name}_Main");
+        let sector_path = project_path(&format!("{base}/{stem}.sec"))?;
+        let layer_path = project_path(&format!("{base}/{stem}.lrent"))?;
+        let mut layer = persistence::new_layer(
+            &self.documents[&donor].baseline,
+            &[(&main_stem, true), (&stem, true)],
+        )?;
+        let bounds = layer.context().unwrap().entities[0].geo_box;
+        layer_metadata(&mut layer, bounds)?;
+        let mut refs = crate::references::Builder::new();
+        refs.add_layer(&layer_path, &layer)?;
+        let refs = refs.finish();
+        if !refs.references().is_empty()
+            || !refs.name_references().is_empty()
+            || !refs.gaps().is_empty()
+        {
+            return Err("new persistence layer has unreviewed dependencies".into());
+        }
+        let mut changes = base_plan.changes().clone();
+        let main_sector_path = project_path(&format!("{base}/{main_stem}.sec"))?;
+        let mut sector = ProjectFile::read(&changes[&main_sector_path])
+            .map_err(|e| e.to_string())?
+            .sector_like(&[])?;
+        // sector_like's public normal-name profile deliberately excludes system names.
+        // This internal path uses only the freshly generated native SysDyn_{GUID} name.
+        let reference = sector.archive.intern(&stem);
+        let crate::props::ClassData::Sector(data) = &mut sector.root.body.as_mut().unwrap().data
+        else {
+            unreachable!()
+        };
+        data.layers.push(reference);
+        changes.insert(sector_path, sector.write());
+        changes.insert(layer_path, layer.write());
+        for suffix in [".wrldatasc", "_local.wrldatasc"] {
+            let path = project_path(&format!("{base}/{name}{suffix}"))?;
+            if let Some(bytes) = changes.get_mut(&path) {
+                let mut list = WorldData::read(bytes).map_err(|e| e.to_string())?;
+                list.set_sector(&stem, true).map_err(|e| e.to_string())?;
+                *bytes = list.write();
+            }
         }
         self.edit(changes)
     }

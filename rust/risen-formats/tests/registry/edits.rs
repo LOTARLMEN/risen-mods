@@ -15,6 +15,10 @@ mod retained_missing;
 mod creation;
 #[path = "persistence.rs"]
 mod persistence;
+#[path = "files.rs"]
+mod files;
+#[path = "compatibility.rs"]
+mod compatibility;
 use risen_formats::lrent::{Creator, DynamicEntity, EntityPropertySet, EntityProxy, PropertyId};
 use risen_formats::{
     document, project as transactions, references, world::ProjectFile, wrldatasc::WorldData,

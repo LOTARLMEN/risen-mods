@@ -2,6 +2,12 @@
 
 Время местное: Europe/Kaliningrad (UTC+02:00). Записи ведутся с 15 октября 2026 года.
 
+## 2026-10-21
+
+- 09:11 — Добавлен create_world_with_persistence: новые SysDyn/World_MCP, fresh IDs и перенос persisted state одной транзакцией; поддержаны stock null Context.ID и два bounds-профиля. 317 tests, 776 побайтных round trips, 5 доноров/15 планов, full-snapshot create+transfer dry-save и 3 isolated install/restore прошли. Release CLI 08:55:39, Clippy 23 прежних; игра не менялась. Evidence persistence-create-development; далее runtime/script/savegame policy.
+
+- 09:28 — Добавлены compatibility report и save_with_policy: OfflineAuthoring / PreserveExistingProject, сравнение итоговых effective bytes, GUID/name/registrations и guard после merge. 325 tests, 3456 побайтных round trips, два реальных strict-отказа и strict create-world dry-save прошли; native подтвердил filename lookup сохранённых слоёв. Release CLI 09:26:19, Clippy 23 прежних; игра не менялась. Evidence compatibility-development; script refs и миграция сейвов остаются открытыми.
+
 ## 2026-10-20
 
 - 07:41 — Восстановлена запись незавершённой работы 19 октября после 15:27: native PS-каталог, донорные операции пяти visual-классов и document save. Сохранённые логи подтверждают 176 Rust tests и 3089 LRENT/TPLE побайтно; время завершения той сессии не приписано. Исходный corpus.json сохранён, историческая сводка включена в build/tests/property-sets-development/result.json.
@@ -33,6 +39,8 @@
 - 16:00 — Начаты file-name зависимости `gCSectorPersistence_PS` (5 stock World_MCP в SysDyn, native UpdateSectors/CollectSectors разобран): registry читает записи, rename/unregister/transfer их обновляют, `set_sector_persistence` и общий save guard. 305 tests / 0 failed. Corpus check не дозапущен (неверное ожидание в примере), docs не обновлены; игра не менялась, не закоммичено.
 
 - 19:00 — Завершены SectorPersistence file refs: corpus 776 registry / 0 gaps, 349 записей и 349 побайтных re-encodes; dry-save rename/set/transfer прошли, удаление World_MCP отвергнуто guard, unregister story-сектора — прежним GUID guard (9 incoming). 305 tests, Clippy lib 23 прежних, CLI release 18:58:16. Notes обновлены; игра не менялась, не закоммичено.
+
+- 19:38 — Добавлено физическое удаление файлов проекта: `delete_file` (loose-only) и `revert_override` (снимает override, открывает PAK-копию) через `EditPlan.removals` и общий guard; retained registrations не меняют resolution. 311 tests, clippy 23 прежних; полный снимок без записи: 16/21 revert/delete dry-saves, 4 RisenMods delete и revert Game_Start_NPC_01 отказывают обоснованно. Release CLI 19:37:26.
 
 ## 2026-10-19
 

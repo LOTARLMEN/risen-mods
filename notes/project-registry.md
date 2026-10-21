@@ -407,7 +407,53 @@ unregister/transfer stock слоёв с входящими refs по-прежн�
 Evidence: `build/tests/sector-persistence-development/` (`corpus.json`, `test.log`),
 fixtures `tests/registry/persistence.rs`, пример `sector_persistence_check`.
 
+## Физическое удаление файлов проекта (2026-10-20)
+
+PAK не изменяются, поэтому удалить можно только loose override. Если под ним есть packed
+копия, удаление её открывает. Это две разные операции (`registry/files.rs`):
+- `delete_file(vfs, "<name>.<ext>")` — loose-only документ без packed копии исчезает из мира.
+  Расширение обязательно (тип файла). При packed копии отказ с подсказкой `revert_override`.
+- `revert_override(vfs, ...)` — loose override снимается, игра читает копию из PAK. Открытая
+  копия проверяется как правка содержимого: registry edges, GUID/name assessment, persistence.
+  Уже отсутствующая ссылка на том же owner/field допускается (как при checked delete/rename),
+  новая неразрешённая — отказ.
+
+`EditPlan.removals` хранит путь → открываемая копия (None = файла нет). Итоговый registry
+строится без удалённых документов. После удаления файла ни одна registration нетронутых
+документов не должна изменить resolution: исчезающая цель и бывшая неоднозначность,
+ставшая уникальной, дают отказ. Поэтому зарегистрированный файл сначала снимают с регистрации
+(`then`), и только потом удаляют. Слой с содержимым проходит общую deletion-проверку
+входящих GUID/name. `merge`/`then` отказывают при записи и удалении одного документа.
+`then` превращает запись поверх открытой копии в обычную замену override.
+
+Save: `document::Plan::remove_override` (backup восстанавливает файл). Registry guard
+перед apply снова проверяет loose-источник, mount и байты открываемой packed копии.
+Reference guard считает итоговые nodes по открытой копии или без документа.
+Runtime/script/savegame зависимости по именам файлов не проверяются.
+
+Полный mounted snapshot (dry-save, без записи): 776 документов, 21 loose override. Revert
+проходит у 16: 12 SEC Testlevel_Plane, `Testlevel_Plane.wrldatasc`, `World.wrldatasc`,
+`Game_Start_Dyn`, `Game_Start_Item`. `Game_Start_NPC_01` отказывает: в PAK-копии есть
+ссылка на отсутствующий `{1FC6626D-9DE6-4D0F-A4B7-D1F8C9290A7B}` (6 вхождений против 5 в override),
+то есть на месте, где override её не имел. Stock-missing `{FD366F9F-…}` есть в обеих копиях
+и проходит. Отличить stock-дефект от цели, удалённой другим override, можно только по
+графу из одних PAK; пока это отказ. Четыре RisenMods SEC/LRENT зарегистрированы,
+`delete_file` отказывает.
+Составное снятие тестового сектора проходит для обоих (unregister_sector → delete SEC →
+delete LRENT, 3 файла). Evidence: `build/tests/file-removal-development/`,
+пример `file_removal_check`, fixtures `tests/registry/files.rs`.
+
 ## Проверки и артефакты
+
+Явная область совместимости с 2026-10-21: `EditPlan::compatibility/save_with_policy`,
+OfflineAuthoring / PreserveExistingProject. Финальные effective bytes, GUID/name и registrations,
+общий guard перед backup; произвольные scripts и миграция savegames остаются открытыми.
+Контракт и native filename lookup при загрузке сейва — `notes/project-compatibility.md`.
+
+Создание нового мира с собственными SysDyn/World_MCP/persistence и составной перенос
+сектора: `create_world_with_persistence`, профиль и ограничения —
+`notes/world-creation.md`, evidence `build/tests/persistence-create-development/`.
+Это не миграция существующих savegames; runtime/script/savegame policy остаётся открытой.
 
 Fixtures: `tests/registry.rs`, graph/name cases в `tests/property_sets.rs`.
 Примеры из `rust/` не пишут в установленную игру:

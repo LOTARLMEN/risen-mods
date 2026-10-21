@@ -9,7 +9,7 @@ Project lives in `Risen\risen-mods` (inside the game folder). Approach: native C
 Приоритет: **полный функционал ядра редактора → полный CLI → GUI → завершение физики**.
 Этот порядок важнее исторической нумерации этапов ниже. Физика отложена, её нужно довести до конца позже.
 
-**Точка продолжения 2026-10-20:** property sets первого профиля, GUID/name/registry графы,
+**Точка продолжения 2026-10-21:** property sets первого профиля, GUID/name/registry графы,
 register/unregister, составные registry планы, rename/reparent регистраций и entity reparent/transfer готовы.
 Вложенные поддеревья сохраняют GUID/имена/world pose; оба слоя записываются одной транзакцией.
 Сохранение проверяет итоговые registry/reference графы, world membership и полные mounted baseline.
@@ -25,15 +25,19 @@ Reference coverage полного mounted снимка расширено: 635�
 как собственные IDs, семь raw профилей проверены по native; 620 portal refs добавлены в граф.
 SectorPersistence file-name refs готовы: rename/unregister/transfer обновляют записи
 `gCSectorPersistence_PS`, явный `set_sector_persistence`, общий save guard (`notes/project-registry.md`).
-**Начать следующую сессию с:** оставшиеся операции ядра 1.2 (физическое удаление файлов,
-runtime/script/savegame policy, donor/transfer profiles), затем 1.3–1.5.
-Использовать registry/GUID/name графы и точные baseline checks;
-не трактовать удаление loose override как удаление файла из мира (оно может открыть PAK-копию).
+Физическое удаление готово: `delete_file` (loose-only) и `revert_override` (открывает PAK-копию).
+Новый мир с persistence: `create_world_with_persistence`, собственные SysDyn/World_MCP,
+составной transfer сохраняет persisted state; профиль — `notes/world-creation.md`.
+Явный compatibility report и `save_with_policy` готовы: OfflineAuthoring либо строгий
+PreserveExistingProject (существующие project/TPLE effective bytes прежние); `notes/project-compatibility.md`.
+**Начать следующую сессию с:** оставшиеся операции ядра 1.2 (индексация script-зависимостей,
+семантическая совместимость/миграция savegames и runtime startup,
+donor/transfer profiles), затем 1.3–1.5. Использовать registry/GUID/name графы и точные baseline checks.
 Отдельно остаются расширение donor/transfer profiles и runtime/script/savegame policy. Прежние missing navigation/creator targets не исправлялись:
 rename/delete сохраняют их только при доказанной неизменности owner/field/namespace/GUID/extra.
 Новые неразрешённые зависимости и настоящие incoming/ambiguous конфликты по-прежнему отказывают.
 Сначала сверить git status и `notes/project-registry.md`; свежие результаты —
-`build/tests/sector-persistence-development/result.json`, предыдущие evidence сохранены.
+`build/tests/compatibility-development/result.json`, предыдущие evidence сохранены.
 15 неподтверждённых enum остаются открытыми; проверки в игре для текущего этапа не требуются.
 
 - [ ] 1. Ядро редактора (`risen-formats`, Stage 5.21): закрыть оставшиеся операции по
@@ -47,6 +51,13 @@ rename/delete сохраняют их только при доказанной �
         безопасное удаление entities/файлов,
         дальнейшая политика entity names и проверка GUID/name/script/savegame связей. Расширить покрытие
         не-entity GUID и navigation refs; регистрация/снятие регистрации и удаление override различаются.
+        - [x] Явный compatibility report итогового EditPlan (2026-10-21) и сохранение с политикой
+              PreserveExistingProject: запрет изменений существующих project/TPLE документов,
+              отчёт GUID/name/registration последствий; общий guard после merge и до backup.
+              OfflineAuthoring не обещает работу произвольных скриптов или старых savegames.
+              `notes/project-compatibility.md`, evidence `compatibility-development`.
+              325 tests, 3456 побайтных round trips, 2 реальных strict-отказа и один
+              full-snapshot strict create-world dry-save; native filename lookup подтверждён.
         Checked entity deletion готов: вложенные поддеревья, final incoming GUID/name/gaps,
         составные планы и isolated backup/restore. Общая блокировка full stock snapshot снята:
         635→0 gaps, checked dry-save rename/delete успешны; реальные входящие refs остаются guards.
@@ -62,15 +73,28 @@ rename/delete сохраняют их только при доказанной �
         по имени; rename переписывает, unregister удаляет, transfer переносит значение, guard против
         неявной смены/захвата/висящих записей. 305 tests, 349 побайтных re-encodes, dry-saves на полном снимке.
         Открытые находки SectorPersistence:
-        - [ ] Savegames: set SaveGameRelevance=2, ReadSaveGame → UpdateSectors по старым именам. После rename
-              сектора существующие сейвы не найдут его запись (только лог, состояние берётся иначе) —
-              учесть в runtime/savegame policy; offline guard этого не покрывает.
-        - [ ] `create_world` не создаёт SysDyn/`World_MCP` с persistence set: transfer сектора с сохранённым
-              состоянием в новый мир отказывает. Решить, нужен ли checked создатель set (по донору stock SysDyn).
+        - [ ] Savegames: set SaveGameRelevance=2, ReadSaveGame → UpdateSectors по старым именам.
+              Layer saved blocks также ищутся по имени файла (native 0x8cfb10). Строгий
+              PreserveExistingProject отвергает rename; OfflineAuthoring не мигрирует старые
+              записи. Семантические исключения, чтение/миграция savegames остаются открытыми.
+        - [x] Новый мир с persistence (2026-10-21): `create_world_with_persistence` создаёт
+              SysDyn/`World_MCP` по узкому донорному профилю; общий план переносит сектор с его
+              persisted state. Другие sets/скрипты донора не копируются; runtime startup/savegame
+              совместимость остаются открытыми. `notes/world-creation.md`, `persistence-create-development`.
+              317 tests, 776 побайтных round trips, 5 доноров / 15 планов; полный create+transfer
+              dry-save и 3 isolated install/readback/restore. Валидный нулевой Context.ID поддержан.
         - [ ] Семантика без записи: у 13 stock секторов persisted state ≠ SEC enabled (12 Testlevel_Plane,
               1 World); в World 2 наших тестовых сектора (`RisenMods_NewLayer_Test`, `RisenMods_Assets_Test`)
               без записи. Native порядок OnEnable vs SEC flag при активации не доказан — проверить RE,
               прежде чем register_sector начнёт добавлять записи автоматически.
+        - [x] Физическое удаление файлов (2026-10-20): `delete_file` (loose-only документ) и
+              `revert_override` (снимает override, открывает PAK-копию) через `EditPlan.removals`;
+              retained registrations не меняют resolution, GUID/name/persistence guards общие.
+              311 tests; полный снимок: 21 loose override, 16 revert dry-saves проходят, 4 RisenMods
+              delete отказывают (зарегистрированы), составное снятие тестовых секторов проходит.
+              `file-removal-development`. Открыто: revert `Game_Start_NPC_01` отказывает — PAK-копия
+              вводит ссылку на отсутствующий GUID там, где override её не имел; решить, нужен ли
+              PAK-only reference граф, чтобы допускать stock-дефекты при revert.
   - [ ] 1.3. Свойства: расширить первый visual-профиль property sets на игровые, физические и
         navigation классы; закрыть непроверенные layouts/схемы и 15 enum, ограничения изменения bounds.
   - [ ] 1.4. Трансформации, шаблоны и тексты: общие rotate/scale с native limits, редактирование
@@ -78,11 +102,21 @@ rename/delete сохраняют их только при доказанной �
   - [ ] 1.5. Ресурсы: сначала lossless static XMSH/XCOM/cache writer/import/cooking pipeline;
         затем материалы/текстуры, skinning/анимация, ландшафт со швами/LOD/navigation.
         Процедурная тестовая модель не закрывает общий редактор ресурсов; детали — в инвентаризации.
+  - [ ] 1.6. Ревизия тестов (запрос пользователя 2026-10-21): есть подозрение, что тестов слишком
+        много и многие дублируют друг друга. Сейчас ~325 Rust tests в 35 файлах (~12k строк),
+        31 example-проверка в `risen-formats/examples`, 17 `tools/test-*.ps1`. Найти дубли и
+        перекрывающиеся сценарии, объединить в табличные/параметризованные тесты, убрать устаревшие
+        example-скрипты одного этапа; сохранить покрытие guards, round trips и native evidence.
+        Сначала составить карту «тест → что доказывает», потом согласовать сокращение с пользователем.
 - [ ] 2. CLI (`risen-cli`): дать доступ ко всем операциям ядра из командной строки. Закрыть оставшиеся
       пункты «CLI for agents» в 5.21: JSON-результаты изменений, поворот/масштаб, типизированные свойства,
       история копий и откаты. Недостающие команды уточнять по инвентаризации ядра; не повторять готовое.
       Из ядра 2026-10-20 ещё нет CLI: register/unregister/rename/transfer слоёв и секторов, checked
-      entity delete/rename/reparent/transfer, create_world, `sector_persistence()` и `set_sector_persistence`.
+      entity delete/rename/reparent/transfer, create_world/create_world_with_persistence,
+      `sector_persistence()` и `set_sector_persistence`,
+      `delete_file`/`revert_override`;
+      compatibility report и явный выбор `save_with_policy` также ещё без CLI.
+      старый CLI `delete` перевести на checked API.
       Отдельно: `cargo clippy --tests` падает на прежней ошибке FRAC_PI_4 в `tests/curved_ground.rs`.
 - [ ] 3. GUI поверх общего ядра: после завершения ядра и CLI сделать визуальный редактор — просмотр сцены,
       камера, выбор объектов, свойства, размещение/трансформации и сохранение через те же операции библиотеки.

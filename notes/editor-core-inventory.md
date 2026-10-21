@@ -9,8 +9,8 @@
 | Область | Что уже есть в библиотеке | Доступ из CLI | Чего не хватает |
 |---|---|---|---|
 | Архивы / VFS | `pak.rs`, `vfs.rs`: чтение G3V0, mounted priorities, loose overrides, aliases, отказ неоднозначного имени | `pak-list`, `pak-extract`, `vfs` | Общего редакторского доступа к документам и их изменениям; запись PAK не нужна для существующего loose workflow |
-| Слои | `lrent.rs`: read/write, `empty_like`, bounds; `registry`: register/unregister/rename/reparent существующего слоя, составной document::Plan с проверкой итоговых ссылок | `layers`, `entities`, `find`, `layer-create`; registry CLI впереди | Физическое удаление, runtime/script/savegame name dependencies, расширение допустимых root profiles |
-| Мир / секторы | `world.rs`: read/write SEC/WRL, `world_like/sector_like`; `registry`: register/unregister/rename/transfer и checked create_world с собственным WRL/main/local/SEC/empty LRENT | `projects`, `world-sectors`, `layer-create`, `sector-set`; registry/create-world CLI впереди | Runtime startup/playable new world, расширение donor profiles; физическое удаление с полным покрытием зависимостей |
+| Слои | `lrent.rs`: read/write, `empty_like`, bounds; `registry`: register/unregister/rename/reparent существующего слоя, составной document::Plan с проверкой итоговых ссылок | `layers`, `entities`, `find`, `layer-create`; `delete_file`/`revert_override` удаляют loose override; registry CLI впереди | Runtime/script/savegame name dependencies, расширение допустимых root profiles |
+| Мир / секторы | `world.rs`: read/write SEC/WRL, `world_like/sector_like`; `registry`: register/unregister/rename/transfer, checked create_world; create_world_with_persistence добавляет собственные SysDyn/World_MCP и поддерживает перенос persisted state | `projects`, `world-sectors`, `layer-create`, `sector-set`; registry/create-world CLI впереди | Runtime startup/playable new world, расширение donor profiles; runtime/script/savegame зависимости имён файлов |
 | Объекты | `DynamicContext::duplicate/remove`, `Lrent::import/spawn_template`; `reparent/transfer_subtree/remove_subtree/set_entity_name` и project-aware registry plans, checked rename с rewrite известных LRENT/TPLE name sites | `copy` (в том числе `--into`), `spawn`, старый `delete`; checked delete/rename/reparent/transfer CLI впереди | Runtime/script/savegame dependencies; import копии вложенного узла пока только через прямых детей DRE; расширение transfer layouts |
 | Трансформации | `Lrent::translate/set_yaw/set_world_matrix`: потомки, local/world, bounds, embedded rigid/navigation poses, проверки отказа | `move` даёт перенос; yaw доступен у `spawn`; `ground` умеет наклон | Публичные операции вращения/масштаба с явной семантикой и native collider limits; ввод поворота/масштаба в `move` |
 | Свойства | `value.rs`: typed values/arrays, navigation/water/interpolator/accessors, 66 enum-схем; `property_sets.rs`: donor add/remove/replace пяти visual-классов, native IDs, bounds/resources, project GUID/name guards и общий save plan | `--props`, `physics`, `climbable`; общие setters/sets CLI впереди | 15 enum-определений, непроверенные class data/GUID/script зависимости и политики gameplay/physics/navigation наборов |
@@ -20,6 +20,7 @@
 | Коллизии / размещение | XCOM reader, примитивы, contact/ground/sweep и native scale checks | `contact`, `ground`, `snap` | Общий resource pipeline для записи/cooking; runtime-физика отложена по решению пользователя |
 | Пользовательские ресурсы | Проверенный процедурный probe в `tools/probe-mesh-assets.py`; cache checks в examples, `asset_bundle.rs` и installer API в библиотеке | `asset-install`, `asset-restore` | Перенос поддерживаемого writer/cache/cooking workflow в ядро; общий importer. Probe не является редактором произвольной модели |
 | Установка / откат | `risen-formats::project` + `document`: plan/apply, scopes, process/path guards, rollback, baseline и before/after; `asset_bundle`: parse validation | Обычные edits, `document-restore`, `layer-create`, `sector-set`, `world-restore`, `asset-install`, `asset-restore` | История/зависимости копий, семантические GUID/property summaries и общий CLI JSON |
+| Совместимость проекта | `EditPlan::compatibility/save_with_policy`: финальные document/GUID/name/registration последствия; OfflineAuthoring / PreserveExistingProject, общий guard при apply | Пока API ядра | Индексация ссылок из scripts, семантическая совместимость правок и миграция savegames; сохранение прежних project bytes само по себе не сертификат любого runtime поведения |
 
 ## Архитектурные границы, которые нужно исправить
 
@@ -108,8 +109,9 @@
   требуют точного owner/field/namespace/GUID/extra pairing; ambiguous names сохраняют candidate
   identities/order/locations. Новые unresolved зависимости и изменения targets отказывают.
   SectorPersistence file-name refs готовы (rename/unregister/transfer, `set_sector_persistence`,
-  save guard; `notes/project-registry.md`). Физическое удаление файлов и runtime/script/savegame
-  остаются открытыми. `notes/reference-coverage.md`, `build/tests/reference-coverage-development/`.
+  save guard; `notes/project-registry.md`). Физическое удаление: `delete_file` (loose-only)
+  и `revert_override` (открывает PAK-копию) через `EditPlan.removals` и общий guard
+  (`file-removal-development`). Runtime/script/savegame политика остаётся открытой. `notes/reference-coverage.md`, `build/tests/reference-coverage-development/`.
   Самостоятельный пустой мир: `Index::create_world`, новый DRE GUID, согласованные ContextBox
   и root bounds, явный optional local selection, create-only destinations и document restore.
   Новые файлы не захватывают прежние missing registrations; физические назначения проверяются

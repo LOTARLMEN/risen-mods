@@ -17,7 +17,7 @@ fn flag(file: &mut ProjectFile, name: &str, value: u8) {
         value: vec![value],
     });
 }
-fn staged(local: bool) -> Temp {
+pub(super) fn staged(local: bool) -> Temp {
     let t = fixture(local);
     let mut w = ProjectFile::read(&read(&t, "w.wrl")).unwrap();
     flag(&mut w, "IsPersistable", 0);
@@ -31,6 +31,322 @@ fn staged(local: bool) -> Temp {
     l.context_mut().unwrap().entities[0].enabled = 0;
     t.write(&format!("{BASE}/one.lrent"), &l.write());
     t
+}
+
+fn system_donor() -> Lrent {
+    let mut layer = super::persistence::persistence([7; 16], &[("A", 0), ("Old", 1)]);
+    let owner = &mut layer.context_mut().unwrap().entities[1];
+    owner.id.extra = 0;
+    owner.local_box = [-1e18, -1e18, -1e18, 1e18, 1e18, 1e18];
+    owner.world_box = owner.local_box;
+    owner.geo_box = owner.local_box;
+    owner.geo_sphere = [1.7320508e18, 0., 0., 0.];
+    owner.world_sphere = owner.geo_sphere;
+    owner.property_sets[0]
+        .object
+        .body
+        .as_mut()
+        .unwrap()
+        .class_version = 1;
+    let name = layer.archive.intern("ContextBox");
+    let ty = layer.archive.intern("bCBox");
+    let ClassData::DynamicLayer(header) = &mut layer.root.body.as_mut().unwrap().data else {
+        unreachable!()
+    };
+    header
+        .context
+        .body
+        .as_mut()
+        .unwrap()
+        .props
+        .list
+        .push(Property {
+            name,
+            ty,
+            version: 30,
+            value: [42f32; 6].iter().flat_map(|v| v.to_le_bytes()).collect(),
+        });
+    layer
+}
+
+#[test]
+fn persistence_world_keeps_system_selected_fresh_ids_and_exact_restore() {
+    for selection in [None, Some(false), Some(true)] {
+        let t = staged(false);
+        let donor = system_donor().write();
+        t.write(&format!("{BASE}/sys.lrent"), &donor);
+        let (vfs, graph, refs) = open(&t);
+        let plan = graph
+            .create_world_with_persistence("Fresh", DONORS, selection, "sys")
+            .unwrap();
+        assert_eq!(plan.changes().len(), 6 + usize::from(selection.is_some()));
+        let preview = plan.preview().unwrap();
+        let view = preview.world_view("Fresh").unwrap();
+        assert_eq!(view.sectors.len(), 2);
+        assert_eq!(view.sectors[0].local_value, selection);
+        let system = &view.sectors[1];
+        assert!(system.name.starts_with("SysDyn_{"));
+        assert!(system.selected_by_world);
+        let entries = preview.sector_persistence();
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|e| e.layer.contains("/fresh/"))
+                .count(),
+            2
+        );
+        let sys_path = system.layers[0].resolution.require().unwrap();
+        let layer = Lrent::read(&plan.changes()[sys_path]).unwrap();
+        assert_eq!(layer.entities().len(), 2);
+        for (i, entity) in layer.entities().iter().enumerate() {
+            assert_ne!(entity.id, system_donor().entities()[i].id);
+        }
+        assert_eq!(layer.entities()[1].property_sets.len(), 1);
+        assert!(!layer.strings().iter().any(|s| s == "A" || s == "Old"));
+        assert_eq!(
+            layer.context().unwrap().context_box,
+            Some(layer.entities()[0].geo_box)
+        );
+        let ClassData::DynamicLayer(header) = &layer.root.body.as_ref().unwrap().data else {
+            unreachable!()
+        };
+        let bounds = header
+            .context
+            .body
+            .as_ref()
+            .unwrap()
+            .props
+            .get(layer.strings(), "ContextBox")
+            .unwrap()
+            .typed(layer.strings())
+            .unwrap();
+        assert!(
+            matches!(bounds, risen_formats::value::Value::Box(b) if b == layer.entities()[0].geo_box)
+        );
+        let report = plan.save(&vfs, &refs).unwrap().apply().unwrap();
+        let (_, after, after_refs) = open(&t);
+        assert!(after_refs.duplicates().next().is_none());
+        assert_eq!(after.world_view("Fresh").unwrap().sectors.len(), 2);
+        assert_eq!(read(&t, "sys.lrent"), donor);
+        transactions::restore_documents(report.backup.as_ref().unwrap(), false).unwrap();
+        assert!(!t.0.join(NEW).exists());
+        assert_eq!(read(&t, "sys.lrent"), donor);
+    }
+}
+
+#[test]
+fn persistence_creation_compacts_full_donor_string_table_before_adding_new_entries() {
+    let t = staged(false);
+    let mut donor = system_donor();
+    donor.archive.strings.resize(65536, "Unused".into());
+    t.write(&format!("{BASE}/sys.lrent"), &donor.write());
+    let (vfs, graph, refs) = open(&t);
+    let edit = graph
+        .create_world_with_persistence("Fresh", DONORS, None, "sys")
+        .unwrap();
+    let after = edit.preview().unwrap();
+    let entry = after
+        .sector_persistence()
+        .iter()
+        .find(|e| e.layer.contains("/fresh/"))
+        .unwrap();
+    let layer = Lrent::read(&edit.changes()[&entry.layer]).unwrap();
+    assert!(layer.strings().len() < 32);
+    edit.save(&vfs, &refs).unwrap();
+}
+
+#[test]
+fn stock_null_context_ids_and_physics_bounds_are_supported_but_other_valid_ids_refuse() {
+    for nonzero in [false, true] {
+        let t = staged(false);
+        let mut donor = system_donor();
+        let name = donor.archive.intern("ID");
+        let ty = donor.archive.intern("bCGuid");
+        let ClassData::DynamicLayer(header) = &mut donor.root.body.as_mut().unwrap().data else {
+            unreachable!()
+        };
+        let mut value = vec![0u8; 20];
+        value[0] = u8::from(nonzero);
+        value[16] = 1;
+        header
+            .context
+            .body
+            .as_mut()
+            .unwrap()
+            .props
+            .list
+            .push(Property {
+                name,
+                ty,
+                version: 30,
+                value,
+            });
+        let owner = &mut donor.context_mut().unwrap().entities[1];
+        owner.local_box = [-1e10, -1e10, -1e10, 1e10, 1e10, 1e10];
+        owner.world_box = owner.local_box;
+        owner.geo_box = owner.local_box;
+        owner.geo_sphere = [17320507000., 0., 0., 0.];
+        owner.world_sphere = owner.geo_sphere;
+        t.write(&format!("{BASE}/sys.lrent"), &donor.write());
+        let (vfs, graph, refs) = open(&t);
+        let plan = graph.create_world_with_persistence("Fresh", DONORS, None, "sys");
+        if nonzero {
+            assert!(plan
+                .err()
+                .unwrap()
+                .contains("unreviewed empty-layer donor metadata: ID"));
+        } else {
+            plan.unwrap().save(&vfs, &refs).unwrap().apply().unwrap();
+        }
+    }
+}
+
+#[test]
+fn persistence_creation_rechecks_donor_and_fresh_system_paths_before_any_write() {
+    for mutate_donor in [false, true] {
+        let t = staged(false);
+        t.write(&format!("{BASE}/sys.lrent"), &system_donor().write());
+        let (vfs, graph, refs) = open(&t);
+        let edit = graph
+            .create_world_with_persistence("Fresh", DONORS, None, "sys")
+            .unwrap();
+        let system_path = edit
+            .changes()
+            .keys()
+            .find(|p| p.contains("sysdyn_") && p.ends_with(".lrent"))
+            .unwrap()
+            .clone();
+        let save = edit.save(&vfs, &refs).unwrap();
+        if mutate_donor {
+            let mut changed = system_donor();
+            changed.context_mut().unwrap().entities[1].data_changed += 1;
+            t.write(&format!("{BASE}/sys.lrent"), &changed.write());
+        } else {
+            t.write(&system_path, &system_donor().write());
+        }
+        assert!(save.apply().is_err());
+        assert!(!t.0.join(format!("{NEW}/fresh.wrl")).exists());
+        assert!(!t.0.join("risen-mods/backup").exists());
+    }
+}
+
+#[test]
+fn new_persistence_world_accepts_composed_transfer_with_disabled_state_and_restores() {
+    let t = staged(false);
+    let mut donor = system_donor();
+    // This fixture's old unmatched entry is harmless and must remain in the source.
+    t.write(&format!("{BASE}/sys.lrent"), &donor.write());
+    t.write(&format!("{BASE}/sys.sec"), &sector(&["sys"], 1, Some(1)));
+    t.write(
+        &format!("{BASE}/w.wrldatasc"),
+        b"[Sector.List]\na=true\nsys=true\n",
+    );
+    let (vfs, graph, refs) = open(&t);
+    let originals = [
+        read(&t, "w.wrldatasc"),
+        read(&t, "sys.lrent"),
+        read(&t, "one.lrent"),
+    ];
+    let mut plan = graph
+        .create_world_with_persistence("Fresh", DONORS, Some(false), "sys")
+        .unwrap();
+    let transfer = plan
+        .preview()
+        .unwrap()
+        .transfer_sector("a", "w", "Fresh", true, Some(true))
+        .unwrap();
+    plan.then(transfer).unwrap();
+    let preview = plan.preview().unwrap();
+    assert!(preview
+        .sector_persistence()
+        .iter()
+        .any(|e| e.layer.contains("/fresh/") && e.spelling == "a" && !e.enabled));
+    assert!(!preview
+        .sector_persistence()
+        .iter()
+        .any(|e| e.layer == format!("{BASE}/sys.lrent") && e.spelling == "A"));
+    let report = plan.save(&vfs, &refs).unwrap().apply().unwrap();
+    let (_, after, _) = open(&t);
+    assert_eq!(after.world_view("Fresh").unwrap().sectors.len(), 3);
+    assert_eq!(read(&t, "one.lrent"), originals[2]);
+    transactions::restore_documents(report.backup.as_ref().unwrap(), false).unwrap();
+    assert!(!t.0.join(NEW).exists());
+    assert_eq!(
+        [
+            read(&t, "w.wrldatasc"),
+            read(&t, "sys.lrent"),
+            read(&t, "one.lrent")
+        ],
+        originals
+    );
+    // A malformed payload cannot be replaced with a clean one through this API.
+    donor.context_mut().unwrap().entities[1].property_sets[0]
+        .object
+        .body
+        .as_mut()
+        .unwrap()
+        .data = ClassData::Raw(vec![1, 0]);
+    t.write(&format!("{BASE}/sys.lrent"), &donor.write());
+    let (_, graph, _) = open(&t);
+    assert!(graph
+        .create_world_with_persistence("Fresh", DONORS, None, "sys")
+        .is_err());
+}
+
+#[test]
+fn persistence_donor_refuses_unreviewed_owner_headers_properties_and_hierarchy() {
+    for mode in 0..8 {
+        let t = staged(false);
+        let mut donor = system_donor();
+        let name = donor.archive.intern("UnreviewedOwner");
+        let owner = &mut donor.context_mut().unwrap().entities[1];
+        match mode {
+            0 => owner.local_matrix[12] = 5.,
+            1 => owner.name = name,
+            2 => {
+                owner.creator = Creator::Proxy(EntityProxy {
+                    version: 1,
+                    id: Some(PropertyId {
+                        guid: [9; 16],
+                        extra: 0,
+                    }),
+                })
+            }
+            3 => owner.property_sets.push(owner.property_sets[0].clone()),
+            4 => {
+                owner.property_sets[0]
+                    .object
+                    .body
+                    .as_mut()
+                    .unwrap()
+                    .class_version = 2
+            }
+            5 => owner.property_sets[0]
+                .object
+                .body
+                .as_mut()
+                .unwrap()
+                .props
+                .list
+                .push(Property {
+                    name: StrRef(0),
+                    ty: StrRef(0),
+                    version: 30,
+                    value: vec![],
+                }),
+            6 => owner.save_game_relevant = Some(0),
+            _ => donor.context_mut().unwrap().hierarchy = vec![(-1, -1)],
+        }
+        t.write(&format!("{BASE}/sys.lrent"), &donor.write());
+        let (_, graph, _) = open(&t);
+        assert!(
+            graph
+                .create_world_with_persistence("Fresh", DONORS, None, "sys")
+                .is_err(),
+            "mode {mode}"
+        );
+        assert!(!t.0.join(NEW).exists());
+    }
 }
 
 #[test]
@@ -130,18 +446,16 @@ fn unsafe_names_missing_donors_legacy_or_unreviewed_metadata_refuse_without_writ
     ] {
         assert!(graph.create_world(name, DONORS, None).is_err(), "{name}");
     }
-    assert!(
-        graph
-            .create_world(
-                "Fresh",
-                WorldDonors {
-                    world: "missing",
-                    ..DONORS
-                },
-                None
-            )
-            .is_err()
-    );
+    assert!(graph
+        .create_world(
+            "Fresh",
+            WorldDonors {
+                world: "missing",
+                ..DONORS
+            },
+            None
+        )
+        .is_err());
     for mode in 0..7 {
         let t = staged(false);
         let mut world = ProjectFile::read(&read(&t, "w.wrl")).unwrap();

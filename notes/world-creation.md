@@ -3,6 +3,7 @@
 `registry::Index::create_world(name, WorldDonors { world, sector, layer }, local_selection)`
 возвращает общий `EditPlan`: changes/preview/then/merge → save → document::Plan → apply.
 Это отдельный пустой мир с собственными регистрациями, а не копия содержания исходного мира.
+Опциональный `create_world_with_persistence` добавляет проверенный SysDyn/World_MCP (см. ниже).
 Герой, стартовая точка, поверхность, scripts и игровой сценарий не создаются; runtime загрузка
 и playable new game этим шагом не подтверждены. CLI-команда остаётся этапом полного CLI.
 
@@ -38,7 +39,8 @@ EntityLayers/GeometryLayers. Непустые встроенные arrays, не�
 
 LRENT использует `empty_like` с plain DRE, identity matrices, без creator/property sets;
 набор world entities не переносится. Из метаданных layer header поддержаны EntityType=0,
-пустой OriginImportName, IsPersistable:bool; context — invalid ID:bCGuid и ContextBox:bCBox.
+пустой OriginImportName, IsPersistable:bool; context — invalid ID:bCGuid (также stock null
+valid ID с 2026-10-21) и ContextBox:bCBox.
 Отсутствующие optional поля не добавляются. Invalid ID payload/extra остаётся точным, его
 namespace не угадывается. IsPersistable/enabled выставляются в true, ContextBox property
 сбрасывается в EMPTY_BOX вместе с context/root bounds. GUID DRE создаётся заново; прежние
@@ -97,3 +99,51 @@ LRENT. По пяти настоящим WRL — 15 create plans; 5 save plans п
 3092 reference baselines прежние; 635 старых gaps остаются диагностикой, а не удаляются.
 Debug/release собраны, release CLI 14:34:52; Clippy lib/registry/world/VFS/example завершён
 с 23 прежними library warnings, новых в изменённых модулях нет. SHA256 CLI — в result.json.
+
+## Новый мир с SectorPersistence — 2026-10-21
+
+`Index::create_world_with_persistence(name, donors, local_selection, persistence_donor)`
+расширяет обычный `create_world`: последний аргумент — уникальный LRENT-донор с DRE и
+прямым дочерним World_MCP. Создаётся 6/7 документов, включая новые
+`SysDyn_{fresh GUID}.sec/.lrent`. Main и SysDyn регистрируются в новом main list;
+optional local list выбирает SysDyn=true независимо от заданного выбора Main.
+Прежний `create_world` по-прежнему создаёт минимальный комплект без persistence.
+
+У World_MCP новые GUID и единственный `gCSectorPersistence_PS`, с явными начальными
+Main=true и SysDyn=true. Прежние sector entries и прочие sets донора не копируются.
+Это отдельный узкий профиль создания, а не разрешение общего transfer для всех
+raw layouts. Входной persistence payload проверяется до замены; дубли, неизвестная
+версия/свойства set, creator, иной owner name/pose/hierarchy дают отказ.
+Поддержаны stock версии entity/geometry 214, entity flags layout 217, node 210,
+identity matrices и два наблюдаемых варианта world bounds: ±1e18 и ±1e10 (Physics).
+Нулевой valid Context.ID сохраняется как штатный placeholder собственного ID; ненулевой
+valid ID не переносится. Схема namespace подтверждена в `notes/reference-coverage.md`.
+Bounds/сферы owner сохраняются, root/context/ContextBox согласуются. Строки собираются
+заново, поэтому заполненная исходная таблица из 65536 строк не мешает новым записям.
+
+Native Game.dll Rev.2045: `CreateSystemSector` 0x999940 формирует имя `%s_%s` из
+system marker и нового GUID; `GetSystemSector` 0x998c80 ищет сектор по marker в имени.
+`CreateWorldMCP` 0x997fe0 ищет entity по `World_MCP`, при отсутствии создаёт в system
+layer, затем добавляет отсутствующие clock/weather/script/persistence sets.
+Новый профиль использует штатные имена, но сам не синтезирует эти остальные sets.
+Disassembly и SHA256 модуля сохранены в `build/tests/persistence-create-development/`.
+Startup, погода, игровой сценарий и загрузка существующих savegames этим не проверены.
+
+Через `preview → transfer_sector → then` сектор с persisted enabled/disabled теперь
+переносится в такой новый мир одной Documents-транзакцией. Значение переезжает в новый
+set, из прежнего set удаляется только его запись; payload сектора и entity GUID не меняются.
+Общие registration/GUID/name/persistence/mounted-baseline guards остаются обязательными.
+Изменение донора или появление нового SysDyn-файла до apply блокирует запись до backup.
+
+Проверки: `tests/registry/creation.rs`, example `persistence_donor_check GAME NEW_STAGE`:
+полный mounted корпус читается без записи, проверяются доноры и dry-save plans, затем
+установка/перенос/readback/точный restore выполняются только внутри NEW_STAGE.
+Итоги текущего прогона — `build/tests/persistence-create-development/result.json`.
+
+Результат 2026-10-21: 317 workspace tests (один служебный ignored), 109 registry fixtures;
+776 mounted round trips побайтны. Все 5 SysDyn доноров дали 15 планов по local вариантам;
+один create dry-save и один составной create+transfer dry-save проверены на полном снимке.
+В отдельном дереве реальный Testlevel_Kurt_01 прошёл 3 install/readback/restore (8/9/9 файлов)
+с сохранённым enabled=true; disabled=false дополнительно проверен fixture. Снимки 776 registry
+и 3092 reference документов остались точными. Native check подтвердил 19 exports и два SHA256.
+Release CLI 08:55:39; Clippy — 23 прежних library warnings. Runtime тест не запускался.

@@ -47,6 +47,8 @@ pub struct GameVfs {
     paks: Vec<Pak>,
     index: HashMap<String, usize>,
     mounts: Vec<Mount>,
+    /// Packed copies hidden by a loose override, by lowercase virtual path.
+    shadowed: HashMap<String, VfsEntry>,
 }
 
 #[derive(Debug)]
@@ -171,7 +173,7 @@ impl GameVfs {
             let virtual_path = if section == "bin" { format!("bin/{key}") } else { key };
             expand_mount(&virtual_path, &physical, section == "packed", &mut mounts)?;
         }
-        let mut vfs = Self { root, mountlist, no_physical, no_packed, entries: Vec::new(), paks: Vec::new(), index: HashMap::new(), mounts: Vec::new() };
+        let mut vfs = Self { root, mountlist, no_physical, no_packed, entries: Vec::new(), paks: Vec::new(), index: HashMap::new(), mounts: Vec::new(), shadowed: HashMap::new() };
         let mut files = BTreeMap::new();
         // Mount section order in Engine.dll: Bin, Physical, Packed. Within Packed the native
         // implementation registers directories before archives; loose sources have precedence.
@@ -195,12 +197,16 @@ impl GameVfs {
                 }
             }
         }
+        let packed = files.clone();
         for mount in &mounts {
             if mount.packed && no_physical { continue; }
             if mount.physical.is_dir() {
                 collect_loose(&mount.physical, &mount.physical, &mount.virtual_path, &mut files)?;
             }
         }
+        vfs.shadowed = packed.into_iter()
+            .filter(|(key, _)| matches!(files[key].source, Source::Loose(_)))
+            .collect();
         vfs.entries = files.into_values().collect();
         vfs.index = vfs.entries.iter().enumerate().map(|(i, e)| (e.path.to_ascii_lowercase(), i)).collect();
         vfs.mounts = mounts;
@@ -226,6 +232,14 @@ impl GameVfs {
     }
 
     pub fn archive_count(&self) -> usize { self.paks.len() }
+
+    /// The packed copy that removing this entry's loose override would reveal.
+    pub fn revealed(&self, e: &VfsEntry) -> Option<&VfsEntry> {
+        match e.source {
+            Source::Loose(_) => self.shadowed.get(&e.path.to_ascii_lowercase()),
+            Source::Packed { .. } => None,
+        }
+    }
 
     pub fn files<'a>(&'a self, scope: &str, extension: &str) -> impl Iterator<Item = &'a VfsEntry> {
         let scope = scope.replace('\\', "/").trim_end_matches('/').to_ascii_lowercase();
