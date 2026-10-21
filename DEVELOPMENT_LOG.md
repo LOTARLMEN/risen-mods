@@ -8,6 +8,8 @@
 
 - 09:28 — Добавлены compatibility report и save_with_policy: OfflineAuthoring / PreserveExistingProject, сравнение итоговых effective bytes, GUID/name/registrations и guard после merge. 325 tests, 3456 побайтных round trips, два реальных strict-отказа и strict create-world dry-save прошли; native подтвердил filename lookup сохранённых слоёв. Release CLI 09:26:19, Clippy 23 прежних; игра не менялась. Evidence compatibility-development; script refs и миграция сейвов остаются открытыми.
 
+- 12:50 — Коммит ba4bc95 (удаление файлов, мир с persistence, compatibility policy); в TODO добавлен 1.6 «ревизия тестов» по просьбе пользователя. Добавлен индекс литеральных script-имён (`script_refs`): 2 script DLL + 15 compiled libraries, 873 имени проекта упомянуты; отчёт `script_names` считает носителей по мирам, strict отвергает. Удаление World-Brogar → World.wrl 1→0. 328 tests, Clippy 23 прежних, release CLI пересобран; игра не менялась. Evidence script-names-development.
+
 ## 2026-10-20
 
 - 07:41 — Восстановлена запись незавершённой работы 19 октября после 15:27: native PS-каталог, донорные операции пяти visual-классов и document save. Сохранённые логи подтверждают 176 Rust tests и 3089 LRENT/TPLE побайтно; время завершения той сессии не приписано. Исходный corpus.json сохранён, историческая сводка включена в build/tests/property-sets-development/result.json.

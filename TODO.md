@@ -30,7 +30,8 @@ SectorPersistence file-name refs готовы: rename/unregister/transfer обн
 составной transfer сохраняет persisted state; профиль — `notes/world-creation.md`.
 Явный compatibility report и `save_with_policy` готовы: OfflineAuthoring либо строгий
 PreserveExistingProject (существующие project/TPLE effective bytes прежние); `notes/project-compatibility.md`.
-**Начать следующую сессию с:** оставшиеся операции ядра 1.2 (индексация script-зависимостей,
+Литеральные script-зависимости по именам в отчёте (`script_names`, `notes/project-compatibility.md`).
+**Начать следующую сессию с:** оставшиеся операции ядра 1.2 (семантика SectorPersistence без записи,
 семантическая совместимость/миграция savegames и runtime startup,
 donor/transfer profiles), затем 1.3–1.5. Использовать registry/GUID/name графы и точные baseline checks.
 Отдельно остаются расширение donor/transfer profiles и runtime/script/savegame policy. Прежние missing navigation/creator targets не исправлялись:
@@ -58,6 +59,12 @@ rename/delete сохраняют их только при доказанной �
               `notes/project-compatibility.md`, evidence `compatibility-development`.
               325 tests, 3456 побайтных round trips, 2 реальных strict-отказа и один
               full-snapshot strict create-world dry-save; native filename lookup подтверждён.
+        - [x] Индекс script-зависимостей по именам (2026-10-21): `script_refs::ScriptNames` —
+              литералы `bin/scripts/*.dll` и string tables `compiled_*.bin` (infos/quests/...);
+              GUID там не встречаются. Отчёт `script_names` по мирам (scope `.wrl`/шаблоны):
+              исчезновение/неоднозначность/захват; strict отвергает, offline сообщает.
+              873 имени проекта упомянуты, удаление World-Brogar ловится как 1→0. 328 tests.
+              Открыто: имена, собранные во время работы, raw infos/quests, CLI-вывод отчёта.
         Checked entity deletion готов: вложенные поддеревья, final incoming GUID/name/gaps,
         составные планы и isolated backup/restore. Общая блокировка full stock snapshot снята:
         635→0 gaps, checked dry-save rename/delete успешны; реальные входящие refs остаются guards.

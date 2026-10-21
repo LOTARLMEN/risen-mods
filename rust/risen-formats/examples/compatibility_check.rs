@@ -2,6 +2,7 @@
 use risen_formats::{
     lrent::Lrent,
     references,
+    script_refs::ScriptNames,
     registry::{
         CompatibilityPolicy::{OfflineAuthoring, PreserveExistingProject},
         FileKind, Index, NameReferencePolicy, WorldDonors,
@@ -58,6 +59,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         renamed_entity.identities[0].after[0].document
     );
     let name_refusal = renamed_entity.require(PreserveExistingProject).unwrap_err();
+    eprintln!("index literal names of mounted scripts and compiled libraries");
+    let scripts = ScriptNames::mounted(&vfs)?;
+    let mut mentioned = BTreeMap::<String, usize>::new();
+    let mut carriers = std::collections::BTreeSet::new();
+    for node in refs.nodes() {
+        let sources = scripts.mentions(&node.name);
+        if !sources.is_empty() && carriers.insert(node.name.to_lowercase()) {
+            for s in sources {
+                *mentioned.entry(s.path.clone()).or_default() += 1;
+            }
+        }
+    }
+    let story = refs
+        .nodes()
+        .find(|n| n.name == "Brogar" && n.document.starts_with("data/common/projects/world/"))
+        .ok_or("no Brogar entity in World")?;
+    let deleted_npc = graph
+        .delete_entity(&story.document, story.entity)?
+        .compatibility_with_scripts(&refs, &scripts)?;
+    assert!(
+        deleted_npc
+            .script_names
+            .iter()
+            .any(|n| n.name == "Brogar" && n.after == 0 && n.scope.ends_with("/world.wrl")),
+        "{:?} {:#?}",
+        story.document,
+        deleted_npc.script_names
+    );
+    let unaffected = edit_names_unmentioned(&graph, &refs, &scripts)?;
     eprintln!("review a new world with the full mounted save guards (never apply)");
     let edit = graph.create_world(
         "EditorCompatibilityProbe",
@@ -83,9 +113,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "renamed_layer":renamed_layer, "layer_preservation_refusal":filename_refusal,
             "renamed_entity":renamed_entity, "entity_preservation_refusal":name_refusal,
             "new_world":reviewed.report, "strict_new_world_full_snapshot_dry_save":true,
+            "script_sources":scripts.sources(), "mentioned_entity_names_by_source":mentioned,
+            "mentioned_entity_names":carriers.len(), "deleted_story_npc":deleted_npc.script_names,
+            "unmentioned_rename_has_no_script_impact":unaffected,
             "source_baselines_unchanged":true, "game_files_written":false,
             "runtime_tested":false, "savegames_migrated":false,
         }))?
     );
     Ok(())
+}
+
+/// A rename to a fresh name of an entity no script mentions changes no script resolution.
+fn edit_names_unmentioned(
+    graph: &Index,
+    refs: &references::Index,
+    scripts: &ScriptNames,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let node = refs
+        .nodes()
+        .find(|n| n.document == LAYER && n.entity > 0 && scripts.mentions(&n.name).is_empty())
+        .ok_or("no unmentioned entity in the probe layer")?;
+    let report = graph
+        .rename_entity(LAYER, node.entity, "EditorScriptProbe", NameReferencePolicy::RewriteLayers)?
+        .compatibility_with_scripts(refs, scripts)?;
+    Ok(report.script_names.is_empty())
 }

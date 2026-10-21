@@ -37,8 +37,29 @@
   изображает переименование survivors. Дублированные GUID не выбираются по первой копии.
 - `removed_registrations` / `added_registrations`: конкретные изменения saved связей,
   включая resolution и listed value. Отчёт не подменяет selection/processing этими значениями.
+- `script_names` (2026-10-21): имена-литералы скриптов/библиотек, у которых меняется число
+  носителей **в пределах мира** (`scope` = `.wrl`; шаблоны — `<templates>`): исчезло (`after=0`),
+  стало неоднозначным (`after>1`) или захвачено новым носителем (`before=0`). Переходы между
+  уже неоднозначными состояниями (>1 → >1) не сообщаются. `script_literal_sources` — просканированные файлы.
 - `script_dependencies_checked=false`, `savegame_migration_performed=false` явно сохраняют
-  границу покрытия. Нулевые GUID/name gaps не доказывают отсутствие строк в коде скриптов.
+  границу покрытия: имена, собранные скриптом во время работы («%s_%d», конкатенация), не видны.
+
+## Индекс литеральных имён (`script_refs::ScriptNames`)
+
+Rev.2045 скрипты и compiled infos/quests ссылаются на сущности **по имени**: ни один GUID
+проекта в этих файлах не встречается (проверено поиском всех 50818 GUID). Источники:
+`bin/scripts/*.dll` — NUL-terminated ASCII строки неисполняемых PE-секций;
+`data/compiled/library/compiled_*.bin` — их GENOMFLE string table. Сравнение без учёта
+регистра (консервативно). Нечитаемый источник — ошибка до backup (fail closed).
+Счёт носителей ведётся по мирам: слой относится к каждому `.wrl`, из которого он достижим
+по регистрациям (неоднозначные включаются); незарегистрированные слои не загружаются и не
+считаются. Пример: `Brogar` есть в World и дважды в Testlevel_Plane — удаление из World
+даёт `World.wrl 1→0`, а глобальный счёт показал бы безобидное 3→2.
+`save_with_policy` индексирует смонтированные источники сам; `compatibility(&refs)` их не
+читает, `compatibility_with_scripts(&refs, &scripts)` — явный вариант.
+PreserveExistingProject отвергает любое `script_names`; OfflineAuthoring только сообщает.
+Не покрыто: raw `data/raw/infos|quests` (в mountlist есть, в Rev.2045 не смонтированы),
+`.xnav` и навигационные отчёты `_World_Critical*.txt` (диагностика сборки, не runtime).
 
 Сравнение выполняется с исходными baselines всего EditPlan после `merge`/`then`, включая
 bound templates. Правка новых файлов на промежуточном preview не делает их «существующими»
@@ -74,7 +95,13 @@ Fixtures: `tests/registry/compatibility.rs`; read-only example `compatibility_ch
 full-snapshot strict save plan создания мира, без apply в установленную игру.
 Результат текущего этапа: `build/tests/compatibility-development/result.json`.
 
-Итог: 325 workspace tests (один служебный ignored), 117 registry fixtures, из них восемь
+Индекс имён (2026-10-21, `build/tests/script-names-development/result.json`): 17 источников
+(2 script DLL, 15 compiled libraries); 873 различных имени сущностей проекта встречаются как
+литералы: Script_Game.dll 555, infos 312, quests 336, achievements/music/windows по одному.
+Удаление World-Brogar даёт `World.wrl 1→0` с тремя источниками; rename не упомянутой
+сущности — без влияния; strict create-world dry-save прошёл без script_names. 328 tests.
+
+Итог предыдущего этапа: 325 workspace tests (один служебный ignored), 117 registry fixtures, из них восемь
 compatibility сценариев. Побайтно совпали 3456 файлов: 412 LRENT, 2680 TPLE, 354 SEC,
 пять WRL и пять WRLDATASC. Настоящие layer/entity rename отвергнуты строгой политикой;
 новый мир прошёл один full-snapshot strict dry-save (4 новых документа). Исходные 776

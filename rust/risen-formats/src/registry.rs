@@ -10,7 +10,7 @@ mod files;
 mod compatibility;
 pub use compatibility::{
     CompatibilityPolicy, CompatibilityReport, DocumentImpact, IdentityImpact, IdentityLocation,
-    ReviewedSave,
+    ReviewedSave, ScriptNameImpact,
 };
 pub use edit::EditPlan;
 pub use entities::NameReferencePolicy;

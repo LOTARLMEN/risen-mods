@@ -20,6 +20,7 @@ pub mod property_sets;
 pub mod references;
 pub mod registry;
 pub mod resource;
+pub mod script_refs;
 pub mod spawn;
 pub mod strs;
 pub mod sweep;
