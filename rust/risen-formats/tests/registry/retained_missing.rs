@@ -67,7 +67,7 @@ fn registrations_transfers_and_mixed_plans_still_require_resolved_dependencies()
     assert_eq!(read(&t, "one.lrent"), l.write());
 }
 
-fn navigation_dep(l: &mut Lrent, owner: usize, class: &str, property: &str, guid: [u8; 16]) {
+pub(super) fn navigation_dep(l: &mut Lrent, owner: usize, class: &str, property: &str, guid: [u8; 16]) {
     let class = l.archive.intern(class);
     let name = l.archive.intern(property);
     let ty = l.archive.intern("eCEntityProxy");

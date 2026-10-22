@@ -228,6 +228,16 @@
         and all other fields (incl. gCNavPath_PS) still refuse. Test
         `transfers_carry_already_missing_runtime_navigation_targets_but_not_other_fields`, 363 tests; notes
         `notes/project-references.md`; `build/tests/navigation-refs-development/survey.txt`.
-- [ ] 3.2 Decide on a PAK-only reference graph: `revert_override` of `Game_Start_NPC_01` is refused
+- [x] 3.2 Decide on a PAK-only reference graph: `revert_override` of `Game_Start_NPC_01` is refused
       because the PAK copy brings a ref to a missing GUID that the override did not have.
+      Done 2026-10-22: no PAK-only graph. `examples/override_diff.rs`: the override is our test residue of
+      2026-10-14 (TODO 5.21d/f) - stock NPC `Beach_Seaman_Dead` {C8E7624E-...} removed (= the save `MissingSelf`
+      of 1.3), `Nav_Path_Low` added; the extra missing GUID is the 3.1b `working_point` sentinel. Rule in
+      `EditPlan` save check: a reference from a revealed packed copy in a `runtime_tolerates_missing` field may
+      stay missing when its target was missing before and after the plan; other fields/new losses refuse.
+      Dry-save of the full snapshot: revert passes for 17/21 overrides incl. Game_Start_NPC_01 (4 registered
+      RisenMods files refuse as before), game files unchanged. Extended test
+      `reverting_checks_the_revealed_copy_and_the_save_guard`, 363 tests.
+      `build/tests/pak-only-refs-development/`, notes `project-registry.md`, `savegame-impacts.md`.
+      Applying the revert in the game (restores vanilla Game_Start) is left to the user's decision.
 - [ ] 3.3 Widen donor/transfer profiles (layouts now refused) where native evidence exists.

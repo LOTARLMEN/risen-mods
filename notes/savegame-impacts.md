@@ -325,7 +325,8 @@ SaveGameRelevant=false, и ни у одного из них нет блока; �
 с template creator и project parent. В четырёх сейвах native record
 `Game_Start_NPC_01.lrent` #7 `{C8E7624E-7A7E-499F-BEB2-146DDA870AEC}` даёт `MissingSelf`:
 GUID нет ни в mounted project, ни в templates, игра пропустила бы его payload
-(связано с OpenSpec 3.2). Для `BD_Waterfall_NPC.lrent`: layer rename — 2 records
+(связано с OpenSpec 3.2: это NPC `Beach_Seaman_Dead`, удалённый нашим тестовым loose-override
+2026-10-14; в PAK-копии он есть, после `revert_override` запись снова найдётся). Для `BD_Waterfall_NPC.lrent`: layer rename — 2 records
 перестают читаться, delete — 1 `MissingSelf`, sector rename и noop — 0 изменений.
 SHA256 сейвов и mounted baseline прежние. Evidence
 `build/tests/savegame-load-order-development/{impacts.json,result.json,native.json,test.log,

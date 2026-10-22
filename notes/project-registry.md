@@ -445,6 +445,17 @@ Runtime/script/savegame зависимости по именам файлов н
 и проходит. Отличить stock-дефект от цели, удалённой другим override, можно только по
 графу из одних PAK; пока это отказ. Четыре RisenMods SEC/LRENT зарегистрированы,
 `delete_file` отказывает.
+
+Решение OpenSpec 3.2 (2026-10-22): граф «только из PAK» не строится. Причина отказа оказалась
+конкретной: override — остаток наших тестов 2026-10-14 (TODO 5.21d/f): из слоя удалён NPC
+`Beach_Seaman_Dead` `{C8E7624E-…}` и добавлен `Nav_Path_Low`; `{1FC6626D-…0A7B}` — заглушка
+`Routines/working_point`, `{FD366F9F-…}` — заглушка LastUseable (см. project-references.md, 3.1b).
+Правило: если документ плана — открываемая packed копия, её ссылка в одном из 7 runtime-полей
+(`references::Index::runtime_tolerates_missing`) может указывать в никуда, когда цель отсутствовала
+и до плана, и после (план её не удалял). Прочие поля и новые пропажи — отказ. Dry-save полного
+снимка: revert проходит у 17 из 21, включая `Game_Start_NPC_01`; 4 RisenMods — прежний отказ.
+Evidence `build/tests/pak-only-refs-development/file-removal.json`, пример `override_diff`,
+тест `reverting_checks_the_revealed_copy_and_the_save_guard`.
 Составное снятие тестового сектора проходит для обоих (unregister_sector → delete SEC →
 delete LRENT, 3 файла). Evidence: `build/tests/file-removal-development/`,
 пример `file_removal_check`, fixtures `tests/registry/files.rs`.

@@ -831,6 +831,16 @@ impl EditPlan {
             {
                 continue;
             }
+            // A revealed packed copy may bring owners the override lacked (OpenSpec 3.2). Their
+            // runtime-tolerated navigation targets are accepted when the target was already
+            // missing before this plan, so the plan itself never removes one.
+            if matches!(self.removals.get(&reference.source.document), Some(Some(_)))
+                && references::Index::runtime_tolerates_missing(reference)
+                && matches!(refs.resolve(reference.target), references::Resolution::Missing)
+                && matches!(final_refs.resolve(reference.target), references::Resolution::Missing)
+            {
+                continue;
+            }
             final_refs.require(reference.target)?;
         }
         for reference in final_refs

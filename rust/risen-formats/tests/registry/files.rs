@@ -164,6 +164,23 @@ fn reverting_checks_the_revealed_copy_and_the_save_guard() {
         assert_eq!(result.is_ok(), retained);
     }
 
+    // A revealed owner the override lacked may bring an already-missing target only in a
+    // runtime-tolerated navigation field (OpenSpec 3.2: stock NPC with sentinel routines).
+    for (property, allowed) in [("LastUseableNavigationZoneProxy", true), ("Dependency", false)] {
+        let t = fixture(false);
+        let mut packed = populated([1; 16], "Target");
+        super::retained_missing::navigation_dep(&mut packed, 0, "gCNavigation_PS", property, [99; 16]);
+        t.write(&format!("{BASE}/one.lrent"), &populated([5; 16], "Replacement").write());
+        t.write("data/common/projects.pak", &pak("one.lrent", &packed.write()));
+        let (vfs, graph, refs) = open(&t);
+        assert!(refs.gaps().is_empty());
+        let result = graph
+            .revert_override(&vfs, "one.lrent")
+            .unwrap()
+            .save(&vfs, &refs);
+        assert_eq!(result.is_ok(), allowed, "{property}");
+    }
+
     // A changed packed copy or override between planning and apply refuses before backup.
     for mode in 0..2 {
         let t = fixture(false);
