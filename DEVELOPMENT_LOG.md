@@ -9,6 +9,7 @@
 - 08:51 — Добавлены checked saved payload envelope, 19 native set profiles, inline objects и чтение SectorPersistence. 344 tests; 7 сейвов, 179679 sets / 40836 objects / 383493 properties / 2020 sector entries независимо восстановлены побайтно, SHA256 прежние. Release audit собран; игра не менялась. Evidence savegame-payload-development; далее saved sets/persistence vs EditPlan и оставшиеся class data/values.
 
 - 08:55 — По просьбе пользователя сессия завершена, подготовлена локальная фиксация накопленных изменений ядра: sector activation, read-only savegame reader, EditPlan diagnostics и saved payload profiles. Последние проверки: 344 tests и независимая сверка 7 сейвов; точка продолжения сохранена в TODO 1.2. Далее saved SectorPersistence/наборы vs EditPlan и оставшиеся class data/values; публикация не запрошена.
+- 09:13 — Начат перенос плана в OpenSpec (сессия 1 из 3): `openspec init --tools claude,codex`, скиллы только в `.agents/skills`, `/opsx:*` через junction `Risen/.claude/commands`, `openspec/config.yaml`. Пункты 1–4 плана → 8 changes, все проходят `validate --strict`; AGENTS.md и risen-devlog переведены на OpenSpec, раздел плана в TODO.md заменён указателем (прежний текст — c9f49c5). Далее сессия 2: базовые specs готовых возможностей.
 
 ## 2026-10-21
 

@@ -4,296 +4,36 @@ Target: Steam Risen, 64-bit THQ Nordic re-release (`D:\SteamLibrary\steamapps\co
 Project lives in `Risen\risen-mods` (inside the game folder). Approach: native C++ DLL loaded into `Risen.exe`, calling functions exported by the game DLLs
 (`Engine.dll`, `Game.dll`, `bin/scripts/Script_Game.dll` export thousands of named C++ symbols).
 
-## Текущий порядок работ — решение пользователя 2026-10-19
+## План работ — перенесён в OpenSpec (2026-10-22)
 
-Приоритет: **полный функционал ядра редактора → полный CLI → GUI → завершение физики**.
-Этот порядок важнее исторической нумерации этапов ниже. Физика отложена, её нужно довести до конца позже.
+Порядок пользователя 2026-10-19: **ядро редактора → полный CLI → GUI → завершение физики**.
+Активный план — OpenSpec changes в `openspec/changes/` (`openspec list` из `risen-mods/`, `OPENSPEC_TELEMETRY=0`):
 
-**Точка продолжения 2026-10-22:** property sets первого профиля, GUID/name/registry графы,
-register/unregister, составные registry планы, rename/reparent регистраций и entity reparent/transfer готовы.
-Вложенные поддеревья сохраняют GUID/имена/world pose; оба слоя записываются одной транзакцией.
-Сохранение проверяет итоговые registry/reference графы, world membership и полные mounted baseline.
-Checked удаление entities/поддеревьев реализовано через общий transaction API с итоговым
-incoming GUID/name/gaps assessment. Старый CLI delete ещё не подключён к checked API.
-Checked rename entity и save policy для LRENT готовы: явный отказ/обновление name refs,
-прежний target GUID сохраняется при rename/transfer/delete и изменении индексов owners.
-Самостоятельный пустой мир готов через checked donor + registry: новые WRL/WRLDATASC/SEC/LRENT,
-optional local selection, свой DRE GUID и согласованные cached bounds, общий backup/restore.
-TPLE incoming-name rewrite и donor name guards реализованы: общие LRENT/TPLE планы,
-явное сохранение имени вместе с target GUID/namespace и проверка итоговой транзакции.
-Reference coverage полного mounted снимка расширено: 635→0 gaps, 232 Context.ID распознаны
-как собственные IDs, семь raw профилей проверены по native; 620 portal refs добавлены в граф.
-SectorPersistence file-name refs готовы: rename/unregister/transfer обновляют записи
-`gCSectorPersistence_PS`, явный `set_sector_persistence`, общий save guard (`notes/project-registry.md`).
-Физическое удаление готово: `delete_file` (loose-only) и `revert_override` (открывает PAK-копию).
-Новый мир с persistence: `create_world_with_persistence`, собственные SysDyn/World_MCP,
-составной transfer сохраняет persisted state; профиль — `notes/world-creation.md`.
-Явный compatibility report и `save_with_policy` готовы: OfflineAuthoring либо строгий
-PreserveExistingProject (существующие project/TPLE effective bytes прежние); `notes/project-compatibility.md`.
-Литеральные script-зависимости по именам в отчёте (`script_names`, `notes/project-compatibility.md`).
-Семантика SectorPersistence без записи подтверждена native: fresh startup и savegame restore
-разделены; checked `register_sector_with_persistence` задаёт entry/absence явно.
-Read-only `savegame::SaveGame` читает RISNSG01/zlib, metadata, removed IDs и layer-block index;
-entity headers/IDs и payload envelope читаются явно; 19 set profiles, inline objects и
-saved SectorPersistence готовы, остальные class data/values и modules opaque; миграции нет.
-Профиль — `notes/savegame-payloads.md`, API `EntityRecord::decode_payload`.
-`EditPlan::savegame_impact` сопоставляет реальные saved blocks с before/after слоями,
-показывает изменённые inputs/регистрации и uncertainty (`notes/savegame-impacts.md`).
-`entity_records` проверяет 65-byte headers; `savegame_impact_with_identities` сравнивает
-self/parent/creator/removed GUIDs с project candidates мира и отдельными templates до/после;
-общий saved-ID индекс сохраняет record/removed matches, null и дубли, различая native/spawned записи.
-**Начать следующую сессию с:** оставшиеся операции ядра 1.2 (семантика saved property-set
-payloads: связать saved SectorPersistence/наборы с EditPlan before/after, раскрыть оставшиеся
-class data/values и их refs; фактическое runtime разрешение parent/creator и saved-only/removed targets; runtime startup,
-donor/transfer profiles), затем 1.3–1.5. Использовать registry/GUID/name графы и точные baseline checks.
-Отдельно остаются расширение donor/transfer profiles и runtime/script/savegame policy. Прежние missing navigation/creator targets не исправлялись:
-rename/delete сохраняют их только при доказанной неизменности owner/field/namespace/GUID/extra.
-Новые неразрешённые зависимости и настоящие incoming/ambiguous конфликты по-прежнему отказывают.
-Сначала сверить git status и `notes/project-registry.md`; свежие результаты —
-`build/tests/savegame-payload-development/result.json`, предыдущие evidence сохранены.
-15 неподтверждённых enum остаются открытыми; проверки в игре для текущего этапа не требуются.
+| Пункт старого плана | Change |
+|---|---|
+| 1.2 Мир и зависимости (точка продолжения — в proposal) | `editor-core-world-dependencies` |
+| 1.3 Свойства, 15 enum, property sets | `editor-core-property-coverage` |
+| 1.4 Трансформации, шаблоны, тексты | `editor-core-transforms-templates` |
+| 1.5 Ресурсы | `editor-core-resource-pipeline` |
+| 1.6 Ревизия тестов | `editor-test-audit` |
+| 2. CLI (вкл. «CLI for agents» из 5.21) | `editor-cli-full-coverage` |
+| 3. GUI | `editor-gui` |
+| 4. Физика (вкл. отложенные проверки 7.1) | `physics-completion` |
 
-- [ ] 1. Ядро редактора (`risen-formats`, Stage 5.21): закрыть оставшиеся операции по
-      `notes/editor-core-inventory.md`; чтение/запись формата и готовая безопасная операция учитываются
-      отдельно. Сохранять неизвестные данные, проверки форматов и общий transaction/backup/restore API.
-  - [x] 1.1. Объекты (2026-10-20): entity reparent/transfer вложенных поддеревьев через EditPlan →
-        document::Plan, GUID/name/world pose сохранены, local root и ancestor bounds согласованы.
-        233 workspace tests, 412 LRENT побайтно, 364 transfers (38 nested), 315 reparents, 3 save/restore;
-        unknown string layouts и разный/пустой world membership отвергаются. `notes/project-registry.md`.
-  - [ ] 1.2. Мир и зависимости: пустой самостоятельный проект готов; runtime startup/content,
-        безопасное удаление entities/файлов,
-        дальнейшая политика entity names и проверка GUID/name/script/savegame связей. Расширить покрытие
-        не-entity GUID и navigation refs; регистрация/снятие регистрации и удаление override различаются.
-        - [x] Явный compatibility report итогового EditPlan (2026-10-21) и сохранение с политикой
-              PreserveExistingProject: запрет изменений существующих project/TPLE документов,
-              отчёт GUID/name/registration последствий; общий guard после merge и до backup.
-              OfflineAuthoring не обещает работу произвольных скриптов или старых savegames.
-              `notes/project-compatibility.md`, evidence `compatibility-development`.
-              325 tests, 3456 побайтных round trips, 2 реальных strict-отказа и один
-              full-snapshot strict create-world dry-save; native filename lookup подтверждён.
-        - [x] Индекс script-зависимостей по именам (2026-10-21): `script_refs::ScriptNames` —
-              литералы `bin/scripts/*.dll` и string tables `compiled_*.bin` (infos/quests/...);
-              GUID там не встречаются. Отчёт `script_names` по мирам (scope `.wrl`/шаблоны):
-              исчезновение/неоднозначность/захват; strict отвергает, offline сообщает.
-              873 имени проекта упомянуты, удаление World-Brogar ловится как 1→0. 328 tests.
-              Открыто: имена, собранные во время работы, raw infos/quests, CLI-вывод отчёта.
-        Checked entity deletion готов: вложенные поддеревья, final incoming GUID/name/gaps,
-        составные планы и isolated backup/restore. Общая блокировка full stock snapshot снята:
-        635→0 gaps, checked dry-save rename/delete успешны; реальные входящие refs остаются guards.
-        Native proof и retained-dependency policy — `notes/reference-coverage.md`.
-        Checked entity rename готов для schema-backed LRENT refs: RejectIncoming/RewriteLayers,
-        owner/target GUID pairing, final ambiguity/missing/gap guards и общий transaction save.
-        TPLE incoming-name rewrite готов через rename_entity_with_templates + оба preview;
-        явные donor name APIs сохраняют target identity и guard итоговой транзакции.
-        Create_world готов для проверенных headers: новые main/local/SEC/empty LRENT, ContextBox
-        согласован; create-only пути и физические mounts проверяются до записи. Профили и
-        проверка legacy empty_like callers по cached ContextBox — `notes/world-creation.md`.
-        SectorPersistence (2026-10-20): 349 stock записей в 5 SysDyn `World_MCP`, native UpdateSectors
-        по имени; rename переписывает, unregister удаляет, transfer переносит значение, guard против
-        неявной смены/захвата/висящих записей. 305 tests, 349 побайтных re-encodes, dry-saves на полном снимке.
-        Открытые находки SectorPersistence:
-        - [ ] Savegames: set SaveGameRelevance=2, ReadSaveGame → UpdateSectors по старым именам.
-              Layer saved blocks также ищутся по имени файла (native 0x8cfb10). Строгий
-              PreserveExistingProject отвергает rename; OfflineAuthoring не мигрирует старые
-              записи. Семантические исключения, чтение/миграция savegames остаются открытыми.
-              - [x] Read-only .save reader (2026-10-21): RISNSG01/zlib, metadata, removed IDs,
-                    exact-filename layer-block index с checked ranges/limits и opaque payloads.
-                    334 tests; 7 сейвов / 865 blocks / 765 IDs / 42 MB сверены независимо,
-                    исходные SHA256 прежние. `notes/savegames.md`, `savegame-reader-development`.
-              - [x] Диагностика EditPlan vs сейв (2026-10-21): before/after bindings,
-                    effective layer inputs, world registration context, case/coverage uncertainty.
-                    337 tests; 28 диагнозов на 7 сейвах / 3460 block comparisons, исходные SHA256 прежние.
-                    `notes/savegame-impacts.md`, `savegame-impact-development/result.json`; миграции нет.
-              - [x] Saved entity headers/IDs (2026-10-21): native 65-byte layout и GUID-only
-                    equality; checked `entity_records`, project self/removed GUID candidates
-                    через `savegame_impact_with_identities`, native/spawned ветки и явные errors.
-                    341 tests; 34,728 records в 7 сейвах независимо сверены; 28 диагнозов /
-                    138,912 record comparisons, исходные SHA256/baseline прежние.
-                    `savegame-entity-development/result.json`; sets/parent/creator/runtime открыты.
-              - [x] Saved parent/creator candidates (2026-10-22): project entities и templates
-                    до/после, общий saved-ID индекс с record/removed matches, явные null/дубли.
-                    Полный mounted reference baseline проверяется; 342 tests, 7 сейвов /
-                    277824 parent/creator comparisons, независимый Python совпал, SHA256 прежние.
-                    `savegame-target-development/result.json`; payloads/load order/runtime открыты.
-              - [x] Saved payload envelope/первый class-data профиль (2026-10-22): checked
-                    entity/sets, 19 native encoding profiles, inline objects и SectorPersistence.
-                    344 tests; 179679 sets / 40836 objects / 383493 properties / 2020 sector entries
-                    в 7 сейвах побайтно восстановлены независимым Python; SHA256 прежние.
-                    `notes/savegame-payloads.md`, `savegame-payload-development/result.json`.
-                    Далее связь saved sets/persistence с EditPlan и семантика остальных class data/values.
-        - [x] Новый мир с persistence (2026-10-21): `create_world_with_persistence` создаёт
-              SysDyn/`World_MCP` по узкому донорному профилю; общий план переносит сектор с его
-              persisted state. Другие sets/скрипты донора не копируются; runtime startup/savegame
-              совместимость остаются открытыми. `notes/world-creation.md`, `persistence-create-development`.
-              317 tests, 776 побайтных round trips, 5 доноров / 15 планов; полный create+transfer
-              dry-save и 3 isolated install/readback/restore. Валидный нулевой Context.ID поддержан.
-        - [x] Семантика без записи (2026-10-21): fresh Activate применяет EnabledOnStartup;
-              UpdateSectors gated чтением savegame, отсутствующий entry не меняет прежнее состояние.
-              `register_sector_with_persistence` явно выбирает entry/absence одним планом;
-              обычная регистрация не добавляет запись. `notes/sector-activation.md`.
-              331 tests; 18 isolated install/restore, 349 no-op re-encodes и 3 full-snapshot
-              dry-saves прошли. Evidence `sector-activation-development/result.json`.
-        - [x] Физическое удаление файлов (2026-10-20): `delete_file` (loose-only документ) и
-              `revert_override` (снимает override, открывает PAK-копию) через `EditPlan.removals`;
-              retained registrations не меняют resolution, GUID/name/persistence guards общие.
-              311 tests; полный снимок: 21 loose override, 16 revert dry-saves проходят, 4 RisenMods
-              delete отказывают (зарегистрированы), составное снятие тестовых секторов проходит.
-              `file-removal-development`. Открыто: revert `Game_Start_NPC_01` отказывает — PAK-копия
-              вводит ссылку на отсутствующий GUID там, где override её не имел; решить, нужен ли
-              PAK-only reference граф, чтобы допускать stock-дефекты при revert.
-  - [ ] 1.3. Свойства: расширить первый visual-профиль property sets на игровые, физические и
-        navigation классы; закрыть непроверенные layouts/схемы и 15 enum, ограничения изменения bounds.
-  - [ ] 1.4. Трансформации, шаблоны и тексты: общие rotate/scale с native limits, редактирование
-        шаблонов и создание по донору, multi-template, установка с локализацией и checked TAB edits.
-  - [ ] 1.5. Ресурсы: сначала lossless static XMSH/XCOM/cache writer/import/cooking pipeline;
-        затем материалы/текстуры, skinning/анимация, ландшафт со швами/LOD/navigation.
-        Процедурная тестовая модель не закрывает общий редактор ресурсов; детали — в инвентаризации.
-  - [ ] 1.6. Ревизия тестов (запрос пользователя 2026-10-21): есть подозрение, что тестов слишком
-        много и многие дублируют друг друга. Сейчас ~325 Rust tests в 35 файлах (~12k строк),
-        31 example-проверка в `risen-formats/examples`, 17 `tools/test-*.ps1`. Найти дубли и
-        перекрывающиеся сценарии, объединить в табличные/параметризованные тесты, убрать устаревшие
-        example-скрипты одного этапа; сохранить покрытие guards, round trips и native evidence.
-        Сначала составить карту «тест → что доказывает», потом согласовать сокращение с пользователем.
-- [ ] 2. CLI (`risen-cli`): дать доступ ко всем операциям ядра из командной строки. Закрыть оставшиеся
-      пункты «CLI for agents» в 5.21: JSON-результаты изменений, поворот/масштаб, типизированные свойства,
-      история копий и откаты. Недостающие команды уточнять по инвентаризации ядра; не повторять готовое.
-      Из ядра 2026-10-20 ещё нет CLI: register/unregister/rename/transfer слоёв и секторов, checked
-      entity delete/rename/reparent/transfer, create_world/create_world_with_persistence,
-      `sector_persistence()` и `set_sector_persistence`,
-      `register_sector_with_persistence` (явная запись либо отсутствие, без изменения startup),
-      `delete_file`/`revert_override`;
-      compatibility report и явный выбор `save_with_policy` также ещё без CLI.
-      Диагностика `savegame_impact` пока только API ядра и example runner.
-      старый CLI `delete` перевести на checked API.
-      Отдельно: `cargo clippy --tests` падает на прежней ошибке FRAC_PI_4 в `tests/curved_ground.rs`.
-- [ ] 3. GUI поверх общего ядра: после завершения ядра и CLI сделать визуальный редактор — просмотр сцены,
-      камера, выбор объектов, свойства, размещение/трансформации и сохранение через те же операции библиотеки.
-      Конкретный UI toolkit выбрать на этом этапе; GUI не должен требовать второго набора логики форматов.
-- [ ] 4. Вернуться к физике и довести её до конца в согласованном объёме: типы объектов/коллайдеров,
-      штатные взаимодействия, движение героя на падающих/движущихся опорах, сохранение/загрузка и регрессии.
-      Проверки ящиков/плит и ходьбы по продолговатому падающему предмету сохранены в 7.1. До этого этапа
-      не переключаться на дальнейшее расширение физики; подтверждённые ограничения остаются в плане.
+Прежний текст раздела (готовые пункты 1.1, 1.2, typed properties, registry, с evidence) —
+`git show c9f49c5:TODO.md`, строки 7–296; нужен для базовых specs в сессии 2.
 
-- [x] Инвентаризация ядра и CLI 2026-10-19: сверены публичные API, команды и пути записи;
-      карта готового/пробелов и порядок реализации — `notes/editor-core-inventory.md`.
-- [x] Checked удаление entities 2026-10-20: `Index::delete_entity` → EditPlan → document::Plan,
-      nested subtree, final incoming GUID/name/gaps, retained bytes/strings и PAK masking/restore.
-      244 workspace tests, 398 real probes (38 nested), 412 LRENT побайтно, 3 isolated save/restore;
-      `build/tests/entity-deletion-development/`. Stock snapshot с 635 retained gaps пока блокируется.
-- [x] Checked rename entities 2026-10-20: RejectIncoming/RewriteLayers и общий document save,
-      schema-backed LRENT name sites, сохранение target GUID при rename/transfer/delete, guards.
-      258 workspace tests, 398 renames (38 nested), 412 LRENT побайтно, 3 isolated save/restore;
-      `entity-names-development`. TPLE incoming/name donor policy и 635 stock gaps остаются открытыми.
-- [x] TPLE incoming-name rewrite и donor name guards 2026-10-20: общий LRENT/TPLE EditPlan,
-      name→GUID/namespace guards итоговой транзакции, явные donor APIs для слоя/шаблона.
-      285 workspace tests, 3092 mounted round trips, 12 реальных name rewrites (11 TPLE),
-      3 isolated save/restore; 513 donor no-op / 54 cross-document цикла прежние.
-      `build/tests/template-names-development/result.json`; 635 stock gaps всё ещё блокируют save.
-- [x] Снята общая блокировка полного reference snapshot 2026-10-20: 635→0 gaps,
-      Context.ID + семь raw профилей подтверждены 19 native exports / 2 SHA256; 620 portal refs добавлены.
-      297 tests, 3092 mounted round trips, 12/12 full-snapshot rename/delete dry saves,
-      3 isolated save/restore; `reference-coverage-development/result.json`. Реальные incoming/ambiguity guards сохранены.
-- [x] Самостоятельный пустой мир 2026-10-20: create_world → EditPlan/document::Plan,
-      новые WRL/main/optional local/SEC/LRENT, DRE GUID и cached ContextBox без наследования registrations.
-      274 workspace tests, 776 registry round trips, 15 real-world plans / 5 reviewed save plans,
-      3 isolated create/restore; `world-create-development`. Runtime startup/content не проверялись.
-- [x] Общее ядро установки 2026-10-19: `project.rs` и проверка `asset_bundle.rs` перенесены в
-      `risen-formats`; CLI использует библиотеку, сообщения остались в CLI. 108 tests, release build;
-      world/asset копии созданы старым CLI и восстановлены новым и наоборот, 80 игровых файлов SHA256 прежние.
-- [x] Единый путь сохранения 2026-10-19: `document::Target/Plan`, отдельные Documents/File scopes,
-      общий backup/restore для слоёв, шаблонов, TAB и placement, staged --out, baseline и удаление override.
-      116 tests, debug/release, 3485 архивных round trips; 32 CLI + 8 legacy проверок, SHA256 80 файлов прежние.
-      API/results и ограничения — `notes/world-editing.md`; следующий шаг — типизированные свойства.
-- [ ] Типизированные свойства: чтение/запись известных типов с проверкой диапазона, размера и строковых
-      ссылок; неизменность объекта при отказе, сохранность неизвестных значений и class data.
-  - [x] Базовые значения 2026-10-19: `value.rs`, API Property/Properties/PropertyObject,
-        scalar/string/vector/matrix/motion, GUID/proxy, enum с явной схемой и точные before/after bytes.
-        124 tests; 3446 файлов побайтно, 2295041 typed / 197611 opaque, 212 пробных изменений в памяти.
-        Неизвестные/сложные типы только читаются как raw; детали — `notes/typed-properties.md`.
-  - [x] Базовый каталог enum 2026-10-19: 62 схемы / 486 именованных записей, default domains,
-        явная маска флагов и 5 Count markers; точные labels, неизвестные значения/биты сохраняются.
-        130 Rust + 5 generator tests, 3446 файлов побайтно, 280 изменений в памяти; `notes/enum-catalog.md`.
-  - [ ] Подтвердить определения 15 enum-типов без reference-схем (719 значений корпуса): список в
-        `notes/enum-catalog.md`; до подтверждения нет default domain/автоматических aliases. 17 неизвестных
-        чисел eEPhysicRangeType также не превращаются в допустимые новые варианты.
-  - [x] Диапазоны/цвета/Euler и массивы известных значений/прокси/enum 2026-10-19: атомарные строки,
-        donor metadata при reorder/resize; каталог расширен gEDirection до 63 схем / 491 labels.
-        137 Rust + 5 generator tests, 3446 файлов побайтно, 309 value / 12 structural probes;
-        2464995 typed / 27657 opaque; `build/tests/complex-values-development/`, CLI 14:48:36.
-  - [x] Вложенные object-base значения/массивы 2026-10-19: ObjectValue, checked поля и доноры,
-        сохранность заголовков/class data/opaque; gESkill/gESkillModifier расширили каталог до 65 схем.
-        147 Rust + 6 generator tests, 3446 файлов побайтно, 3424 объекта / 9055 полей;
-        318 value / 19 structural / 18 nested probes; `build/tests/nested-values-development/`, CLI 15:05:32.
-  - [x] Navigation/water/interpolator, reference arrays и bool-container 2026-10-19: checked codec,
-        доноры/заголовки/class data, атомарные строки; native water layout, enum-каталог 66 схем.
-        160 Rust + 6 generator tests, 3446 файлов побайтно, 2499706 значений без opaque/refused;
-        815 embedded объектов, 928 интерполяторов / 1207 ключей; `build/tests/structured-values-development/`.
-        Непустые history и 3 ref-типа — только fixtures; границы покрытия в `notes/typed-properties.md`.
-  - [ ] Расширить безопасные операции с property sets за пределы первого visual-профиля;
-        первый профиль готов: native ID/class-каталог, донорные add/remove/replace пяти visual-классов
-        для LRENT/TPLE, атомарные строки и документы, проверки bounds/ресурсов/зависимостей.
-        Открыто: непокрытые GUID/name/script/savegame зависимости, gameplay/physics/navigation peers,
-        схемы не-entity GUID,
-        удаление последнего источника bounds и точное сужение авторских aggregate extents.
-    - [x] Ревью 2026-10-19 (Claude) — разобрано 2026-10-20:
-      - [x] Состояние незавершённой работы сверено; `result.json` восстановлен из исходной выборки
-            и свежих проверок. Ретроспектива после 15:27 записана текущей датой без выдуманного времени.
-      - [x] Реальные cross-document add/remove циклы: mesh 4, decal 14, strip 12,
-            billboard 14, illuminated 10. Проверены bounds/readback и сохранность peers/позы/остальных сущностей;
-            удаление единственного источника bounds явно остаётся запрещённым.
-      - [x] Неизменённые ресурсные поля Replace сохранены без повторного resolve и перечислены
-            в `retained_resources`; новые ссылки проверяются. Ванильный Titan no-op проходит;
-            реальный Offset edit всё ещё правильно отклонён из-за соседнего eCMover_PS, fallback не заявлен.
-      - [x] Авторский geo_box сохраняется консервативно: `conservative_aggregate_bounds` в отчёте
-            явно предупреждает, что старый extent может не сузиться. Fixtures покрывают владельца и предка.
-      - [x] `unknown_b3` использует один `spawn::geometry_flag` в spawn и property-set планах;
-            существующий более широкий список сохранён, политика разрешённых peers не расширена.
-      - [x] Валидные bCGuid/template proxies теперь дают отказ `reference schema not reviewed`,
-            включая массивы: их нельзя автоматически считать entity refs. eCEntityProxy сохраняет self-remap
-            и проверку внешних refs. Схемы template/quest GUID нужны перед расширением классов.
-- [ ] Структура мира и объектов: операции регистрации/удаления/переименования слоёв/секторов,
-      переподчинение и перенос поддеревьев, проверка ссылок; затем общий API шаблонов и ресурсов.
-  - [x] GUID resolver и входящие ссылки LRENT/TPLE 2026-10-20: mounted snapshot, typed/raw
-        ссылки и явные missing/ambiguous/gaps; generic eCEntityProxy допускает и template records
-        (native GetTemplateEntity подтверждён), template proxy требует TPLE. Property-set планы
-        используют внешние world refs; save guards переживают merge и проверяют зависимости/итоговые GUID до записи.
-        188 Rust tests, 3092 mounted документа побайтно, 73078 ссылок; strings remap 3089/0 ошибок.
-        647 gaps (232 bCGuid, 12 name refs, 403 raw class layouts), 10058 missing targets в выбранном
-        snapshot (включая navigation/routines и 91 прежний missing creator); неоднозначных GUID нет.
-        Это диагностика сохранённых данных, не доказательство поломки ванильного мира или полноты графа.
-        Evidence: `build/tests/references-development/`, детали в `notes/project-references.md`.
-  - [ ] Реестр WRL/SEC/WRLDATASC, ссылки по имени/скриптам и операции удаления/переноса.
-    - [x] Registry/name граф 2026-10-20: world → world-data/local → sector → layer,
-          входящие регистрации сохраняют disabled записи, явные missing/ambiguous/invalid/gaps.
-          Entity имена точные и case-sensitive; typed/raw name refs учитываются при оценке удаления,
-          неоднозначные совпадения не подменяются первым native instance. Строковый remap сохранён.
-          198 Rust tests; 776 registry документов / 772 связи, 1552 differential VFS lookups;
-          3092 LRENT/TPLE побайтно, 12 PC_Hero name refs Ambiguous в общем scope, 635 оставшихся gaps.
-          Единственный registry missing — disabled Testlevel_Plane_Sascha_01; исходные данные не менялись.
-          Native подтвердил отдельные main/local/SEC flags; подробности в `notes/project-registry.md`.
-    - [x] Register/unregister существующих слоёв/секторов 2026-10-20: EditPlan → document::Plan,
-          атомарные main/local списки, сохранность SEC flags/строк и файлов, GUID/name assessment,
-          полные baseline guards через merge. 211 workspace tests + 22 итоговых registry fixtures;
-          4 изолированные операции/restore на реальных WRL/SEC и empty_like LRENT, 776/3092 исходных
-          документов неизменны. Debug/release и 362 архивных round trips; evidence registry-transactions-development.
-          Составные registry планы завершены следующим пунктом; произвольные project/reference edits
-          после save assessment остаются запрещены. Registry CLI ещё впереди.
-    - [x] Составные registry планы и rename/reparent регистраций 2026-10-20: merge/preview/then,
-          общая итоговая оценка, rename_layer/rename_sector/reparent_layer/transfer_sector.
-          Layer rename сохраняет GUID/bytes в destination, старый путь закрывает empty_like override;
-          SEC rename сохраняет прежний файл и переписывает main/local/orphan keys без потери comments/flags.
-          224 workspace tests, итоговые 33 registry + 7 WRLDATASC; 5 операций/restore на непустом
-          Testlevel_Kurt_01, 776/3092 source baseline прежние. Evidence registry-structural-development.
-          SysDyn/case-only rename и нестандартный root отказывают; runtime/script/savegame refs не доказаны.
-    - [x] Entity reparent/cross-layer transfer 2026-10-20: вложенные узлы, identities/world pose,
-          remap строк, ancestor bounds и одна транзакция обоих слоёв. 412 LRENT побайтно,
-          364 transfers (38 nested), 315 reparents, 3 real-donor save/restore;
-          evidence entity-hierarchy-development, ограничения в notes/project-registry.md.
-    - [ ] Checked entity deletion, name-edit/save policy и script refs.
+### Миграция TODO → OpenSpec (запрос пользователя 2026-10-22)
 
-**Следующее действие:** безопасное удаление entities/поддеревьев через общий transaction API (D)
-с итоговым incoming GUID/name assessment; затем name-edit/save policy и расширение C на зависимости;
-неподтверждённые enum-определения остаются отдельным открытым пунктом.
+- [x] Сессия 1 (2026-10-22): `openspec init --tools claude,codex`; скиллы только в `.agents/skills`,
+      `/opsx:*` через junction `Risen\.claude\commands`; `openspec/config.yaml`; 8 changes по пунктам 1–4,
+      все проходят `validate --strict`; AGENTS.md (оба) и скилл `risen-devlog` переведены на OpenSpec.
+- [ ] Сессия 2: базовые specs готовых возможностей — `mod-*` (autoloot/quickloot, quick-lockpick, no-limits,
+      speedhack, borderless, startup, hub, лог/краш-репорты, installer, world-debug, live bridge) и `editor-*`
+      (VFS/PAK, документы/транзакции, typed values, registry/GUID/name графы, entity операции, create_world,
+      savegame reader). Источник — этот файл и `git show c9f49c5:TODO.md`, notes/*.md.
+- [ ] Сессия 3: открытые этапы 5.x → changes, «Maybe later» и Stage 7 → `ROADMAP.md`; TODO.md → короткий
+      указатель; обновить упоминания TODO в скиллах (crash-triage, world-edit, release).
 
 ## Исходные цели модов
 

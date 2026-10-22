@@ -1,0 +1,31 @@
+schema: spec-driven
+
+# Project context for OpenSpec artifacts. Repo-wide working rules stay in AGENTS.md
+# (../AGENTS.md and ./AGENTS.md); this block holds only what shapes specs and plans.
+context: |
+  Project: native C++ mods and a Rust world/resource editor for Steam Risen 64-bit, Rev. 2045.
+  Two spec groups, named by prefix:
+  - mod-*: in-game DLL mods, loader, shared hub/log, installer (loader/, mods/, shared/, installer/).
+  - editor-*: risen-formats library, risen CLI and the planned GUI (rust/).
+  Work order decided by the user 2026-10-19: editor core -> full CLI -> GUI -> finish physics.
+  Do not start a later stage's change before the earlier one is done unless the user says so.
+  Write all artifacts in English (cheaper in tokens); talk to the user in Russian.
+  Format facts must be proven against native code (RE of Rev. 2045 exports) or the game corpus,
+  never copied from the old Risen Editor. Unknown data is preserved byte-for-byte.
+  Automated checks and prepared scenes are not user confirmation: record in-game results
+  only as the user reported them.
+
+rules:
+  proposal:
+    - State what stays out of scope and which notes/*.md hold the details.
+  specs:
+    - Requirements describe observable behaviour (operation result, refusal, preserved bytes), not code layout.
+  tasks:
+    - One task is at most about half a session of work and names its check (tests, corpus round trip, in-game).
+    - When a task is done, mark it [x] and add one short line "how/evidence" (test count, build/tests/<dir>, notes file).
+    - New findings that are not part of the change go to a new task or a new change, not to TODO.md.
+
+operations:
+  archive:
+    guidance:
+      - Before archiving, add a dated entry to DEVELOPMENT_LOG.md and make sure the related notes/*.md are current.

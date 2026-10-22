@@ -13,7 +13,9 @@
   (Europe/Kaliningrad, UTC+02:00), что сделано и результат проверки, если она была.
 - Добавляй записи после завершённых действий; не выдумывай время прошлых сессий.
   Отдельно отмечай подготовленный тест и подтверждённый пользователем результат.
-- План, находки и состояние задач по-прежнему веди в `TODO.md`.
+- План, находки и состояние задач веди в OpenSpec: `openspec/changes/<change>/tasks.md`, правила
+  артефактов в `openspec/config.yaml` (английский язык), процедура в скиле `risen-devlog`.
+  Ещё не перенесённые этапы (5.x, бэклог, Stage 7) пока остаются в `TODO.md` — см. чеклист миграции в его начале.
 - Warn the user before starting an in-game test, describing what to watch so they can focus on the game
   (user instruction 2026-10-17). Coordinate brief events such as a falling object before triggering them.
 - Перед правками проверяй `git status --short`; сохраняй чужие и незавершённые изменения.
@@ -113,5 +115,5 @@
 - В `.agents/skills/<name>/SKILL.md` — пошаговые процедуры; открывай нужный перед задачей:
   `risen-deploy-test` (сборка → bin → запуск и лог), `risen-crash-triage` (вылеты, улики, дампы),
   `risen-world-edit` (правки мира/ассетов через CLI, установка/откат), `risen-re-patch` (RE и безопасные хуки),
-  `risen-release` (релиз), `risen-devlog` (формат TODO и дневника),
+  `risen-release` (релиз), `risen-devlog` (задачи OpenSpec/TODO и дневник),
   `risen-live-bridge` (состояние и правки запущенной игры через `risen live`, обновление команд без перезапуска).
