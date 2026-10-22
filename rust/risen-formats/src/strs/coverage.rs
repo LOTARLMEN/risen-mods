@@ -1,5 +1,6 @@
 //! Additional Rev.2045 read layouts for reference assessment only.
-//! Knowing the references does not authorize moving/rebinding baked geometry.
+//! Knowing the references does not authorize copying/rebinding baked geometry; identity-preserving
+//! transfers of a reviewed subset use these layouts through `StrWalk::for_transfer`.
 use super::*;
 type Result<T> = std::result::Result<T, String>;
 

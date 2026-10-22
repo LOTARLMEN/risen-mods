@@ -382,3 +382,124 @@ fn unrelated_authored_geometry_and_descendant_local_poses_remain_exact() {
     );
     assert_eq!(to.entities()[3].geo_box, nested().entities()[3].geo_box);
 }
+
+fn level_set(l: &mut Lrent, entity: usize, class: &str, data: Vec<u8>) {
+    let class = l.archive.intern(class);
+    l.context_mut().unwrap().entities[entity]
+        .property_sets
+        .push(EntityPropertySet {
+            unknown: 12,
+            magic: 0xDEADC0DE,
+            object: object(class.0, ClassData::Raw(data), vec![]),
+        });
+}
+
+/// eCVegetation_PS v3: two type names, one eCVegetation_Mesh accessor, an empty v1 grid.
+fn vegetation(l: &mut Lrent, tail: &[u8]) -> Vec<u8> {
+    let mut w = Writer::default();
+    w.u16(3);
+    w.u8(1);
+    w.u32(2);
+    for name in ["Tree_A", "Bush_é"] {
+        w.u16(1);
+        w.u16(l.archive.intern(name).0);
+    }
+    w.u32(16);
+    w.u32(1);
+    w.u16(1);
+    w.u8(1);
+    w.bytes(&[1, 0, 1]);
+    w.u16(l.archive.intern("eCVegetation_Mesh").0);
+    w.bytes(&[0; 7]);
+    let mesh = l.archive.intern("Tree_A._xmsh").0;
+    w.u32(22);
+    w.u16(201);
+    w.u32(0);
+    w.u16(3);
+    w.bytes(&[0; 12]);
+    w.u16(mesh);
+    w.u16(1);
+    w.bytes(&[0; 20]);
+    w.u32(0);
+    w.bytes(tail);
+    w.buf
+}
+
+/// eCPortalRoom_PS v4 without BSP; one v3 portal to `guid`.
+fn portal_room(guid: [u8; 16]) -> Vec<u8> {
+    let mut w = Writer::default();
+    w.u32(4);
+    w.bytes(&[0; 24]);
+    w.u8(0);
+    w.u32(4);
+    w.u8(1);
+    w.u32(1);
+    w.u16(3);
+    w.bytes(&[0; 60]);
+    w.bytes(&guid_ref(guid));
+    w.bytes(&[0; 28]);
+    w.buf
+}
+
+fn raw(l: &Lrent, entity: usize) -> Vec<u8> {
+    match &l.entities()[entity].property_sets.last().unwrap().object.body.as_ref().unwrap().data {
+        ClassData::Raw(d) => d.clone(),
+        _ => panic!("not raw class data"),
+    }
+}
+
+#[test]
+fn transfers_carry_reviewed_level_classes_but_copies_still_refuse() {
+    use risen_formats::strs::{resolved_entity, resolved_transfer_entity};
+    let t = staged();
+    let mut one = nested();
+    let data = vegetation(&mut one, &[]);
+    level_set(&mut one, 2, "eCVegetation_PS", data);
+    level_set(&mut one, 3, "eCPortalRoom_PS", portal_room([14; 16]));
+    t.write(&format!("{BASE}/one.lrent"), &one.write());
+    for i in [2, 3] {
+        assert!(!resolved_entity(one.strings(), &one.entities()[i]).2.is_empty());
+    }
+    assert!(target().import(&one, &[1]).is_err());
+    let before = [read(&t, "one.lrent"), read(&t, "two.lrent")];
+    let (vfs, graph, refs) = open(&t);
+    assert!(refs.gaps().is_empty());
+    let edit = graph.transfer_entity("one", 2, "two", 1).unwrap();
+    let result = edit.save(&vfs, &refs).unwrap().apply().unwrap();
+    let to = Lrent::read(&read(&t, "two.lrent")).unwrap();
+    assert_worlds(&one, &to, &[[12; 16], [13; 16]]);
+    for (k, old) in [2, 3].into_iter().enumerate() {
+        let mut expected = one.entities()[old].clone();
+        if k == 0 {
+            expected.local_matrix = to.entities()[2].local_matrix;
+        }
+        let resolved = resolved_transfer_entity(one.strings(), &expected);
+        assert!(resolved.2.is_empty());
+        assert!(resolved.1.contains(&"Bush_é".to_string()) || k == 1);
+        assert_eq!(resolved, resolved_transfer_entity(to.strings(), &to.entities()[2 + k]));
+    }
+    // The destination table differs, so the vegetation indices really were rewritten.
+    assert_ne!(raw(&one, 2), raw(&to, 2));
+    assert_eq!(raw(&one, 3), raw(&to, 3));
+    let (_, _, after) = open(&t);
+    assert!(after.references().iter().any(|r| {
+        r.source.document == format!("{BASE}/two.lrent") && r.target.guid == [14; 16]
+    }));
+    transactions::restore_documents(result.backup.as_ref().unwrap(), false).unwrap();
+    assert_eq!([read(&t, "one.lrent"), read(&t, "two.lrent")], before);
+
+    // An unconsumed tail or a level class outside the reviewed list still refuses.
+    for case in 0..2 {
+        let mut a = nested();
+        if case == 0 {
+            let data = vegetation(&mut a, &[0]);
+            level_set(&mut a, 2, "eCVegetation_PS", data);
+        } else {
+            level_set(&mut a, 2, "eCLightStreaks_PS", vec![1, 0, 0, 0, 0, 0]);
+        }
+        let mut b = target();
+        let unchanged = (a.write(), b.write());
+        assert!(a.transfer_subtree(2, &mut b, 1).is_err(), "case {case}");
+        assert_eq!((a.write(), b.write()), unchanged);
+    }
+}

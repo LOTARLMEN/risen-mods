@@ -245,7 +245,7 @@ impl Lrent {
         let mut remap = Remap::new(destination.strings(), self.strings());
         for e in &mut group {
             let mut f = |s: &mut StrRef| remap.remap(s);
-            let mut walker = StrWalk::new(self.strings(), &mut f);
+            let mut walker = StrWalk::for_transfer(self.strings(), &mut f);
             walker.entity(e);
             if !walker.unknown.is_empty() {
                 return Err(format!(

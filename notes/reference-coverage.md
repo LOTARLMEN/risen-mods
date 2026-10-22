@@ -17,8 +17,16 @@ Mounted scope: все `data/common/projects/*.lrent` и `data/common/templates/*
 | legacy `eCParticle_PS` | 1 | Scale curves и точно распознанный native-discarded хвост, описанный ниже |
 
 `strs::class_reference_layout` добавлен отдельно от `class_layout`/`StrWalk`.
-Понимание ссылок не разрешает перенос baked portal/occluder/vegetation geometry:
-прежние отказы transfer/remap сохраняются. Схема потребляет payload целиком, проверяет
+Понимание ссылок само по себе не разрешает копирование baked portal/occluder/vegetation geometry.
+С 2026-10-22 (OpenSpec 3.3) **перенос** с сохранением GUID и мировой позы (`transfer_subtree`,
+`Index::transfer_entity`) проходит через `StrWalk::for_transfer`: portal room, occluder и vegetation
+обходятся по этим layouts. Native: room/occluder регистрируются в глобальном `eCPortalAdmin` в ctor/dtor
+PS (`0x67a5b0`/`0x678440`, AddPortalRoom `0x671d20`, AddOccluder `0x671b60`), не по слою, и на
+OnUpdatedWorldMatrix (`0x679930`/`0x677e20`) пересобирают геометрию из mesh; portal cell хранит только
+eCEntityProxy GUID. Vegetation Create `0x707480` строит только собственную grid. Копии с новыми GUID
+(`import`/`check_movable`, spawn) по-прежнему отказывают: дубль комнаты/occluder был бы второй portal cell.
+SectorPersistence (своя политика), SpeedTree BB (единственный носитель — системный World_MCP мира World)
+и обрезанная particle остаются в отказе. Схема потребляет payload целиком, проверяет
 версии/flags/counts/tails и ограничивает вложенность BSP/accessors. Неизвестные версии,
 новые классы, GUID без поля-схемы и malformed validity по-прежнему дают gaps.
 `lrent/names.rs` использует reference layouts для известных raw name sites.

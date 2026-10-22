@@ -44,7 +44,19 @@ pub struct StrWalk<'a> {
     strings: &'a [String],
     f: &'a mut dyn FnMut(&mut StrRef),
     pub unknown: Vec<Unknown>,
+    /// Also walk [`TRANSFER_LEVEL_CLASSES`]; only for identity-preserving transfers.
+    level_layouts: bool,
 }
+
+/// Level classes an identity-preserving transfer (same GUIDs, same world pose) may carry, walked
+/// through their reference layouts. Native Engine Rev.2045: portal rooms/occluders register with the
+/// global eCPortalAdmin in their constructor/destructor (`0x67a5b0`/`0x678440`), not per layer, and
+/// rebuild their geometry from the mesh on OnUpdatedWorldMatrix (`0x679930`/`0x677e20`); portal cells
+/// hold eCEntityProxy GUIDs only. Vegetation Create (`0x707480`) touches only its own grid.
+/// Copies with new GUIDs (import/spawn) still refuse these classes: a duplicated room or occluder
+/// would be a second portal cell. Sector persistence keeps its own policy; SpeedTree BB stays refused:
+/// its only stock carrier is World's system entity World_MCP, whose relocation is not reviewed.
+const TRANSFER_LEVEL_CLASSES: &[&str] = &["eCPortalRoom_PS", "eCOccluder_PS", "eCVegetation_PS"];
 
 /// Property value types with no string indices whose size we don't check (only top level).
 fn plain_any_size(ty: &str) -> bool {
@@ -417,7 +429,7 @@ fn particle_scale(r: &mut Reader, elem: usize) -> Sites {
 /// Class data of an object of class `class` with properties `props`; must be consumed exactly.
 /// Layouts from the Risen Editor (LRENT_Base.cs), sizes confirmed on every file of the game.
 /// Level-only classes (portal rooms, occluders, vegetation, sector persistence, ...) are left
-/// unknown on purpose: they are never moved between layers.
+/// unknown on purpose: they are never copied; transfers walk some via [`StrWalk::for_transfer`].
 fn class_sites(strings: &[String], class: &str, props: &Properties, d: &[u8], out: &mut Vec<LayoutSite>) -> Sites {
     if d.is_empty() {
         return Ok(());
@@ -616,7 +628,19 @@ fn class_sites(strings: &[String], class: &str, props: &Properties, d: &[u8], ou
 
 impl<'a> StrWalk<'a> {
     pub fn new(strings: &'a [String], f: &'a mut dyn FnMut(&mut StrRef)) -> Self {
-        StrWalk { strings, f, unknown: Vec::new() }
+        StrWalk { strings, f, unknown: Vec::new(), level_layouts: false }
+    }
+
+    /// A walker for moving entities with their GUIDs and world poses unchanged; it also walks the
+    /// reviewed level classes ([`TRANSFER_LEVEL_CLASSES`]). Never use it for copies.
+    pub fn for_transfer(strings: &'a [String], f: &'a mut dyn FnMut(&mut StrRef)) -> Self {
+        StrWalk { level_layouts: true, ..Self::new(strings, f) }
+    }
+
+    fn sites(&mut self, buf: &mut [u8], sites: Vec<LayoutSite>) {
+        for site in sites.into_iter().filter(|s| matches!(s.kind, SiteKind::String | SiteKind::EntityName)) {
+            self.str_at(buf, site.offset);
+        }
     }
 
     fn name(&self, s: StrRef) -> &'a str {
@@ -662,13 +686,16 @@ impl<'a> StrWalk<'a> {
             ClassData::Raw(d) => {
                 let mut sites = Vec::new();
                 match class_sites(self.strings, class, &b.props, d, &mut sites) {
-                    Ok(()) => {
-                        for site in sites.into_iter().filter(|s| matches!(s.kind, SiteKind::String | SiteKind::EntityName)) {
-                            self.str_at(d, site.offset);
-                        }
-                    }
+                    Ok(()) => self.sites(d, sites),
                     Err(why) if why == format!("unknown class {class}") => {
-                        self.unknown.push(Unknown::ClassData(class.to_string()))
+                        if !(self.level_layouts && TRANSFER_LEVEL_CLASSES.contains(&class)) {
+                            self.unknown.push(Unknown::ClassData(class.to_string()));
+                        } else {
+                            match class_reference_layout(self.strings, class, &b.props, d) {
+                                Ok(sites) => self.sites(d, sites),
+                                Err(why) => self.unknown.push(Unknown::ClassDataParse(class.to_string(), why)),
+                            }
+                        }
                     }
                     Err(why) => self.unknown.push(Unknown::ClassDataParse(class.to_string(), why)),
                 }
@@ -843,13 +870,22 @@ impl Lrent {
 /// Entity bytes with every string index zeroed, plus the strings at those sites in walk order:
 /// equal for two entities = the same entity, whatever their string tables.
 pub fn resolved_entity(strings: &[String], e: &DynamicEntity) -> (Vec<u8>, Vec<String>, Vec<Unknown>) {
+    resolved(strings, e, false)
+}
+
+/// [`resolved_entity`] with the transfer walker ([`StrWalk::for_transfer`]).
+pub fn resolved_transfer_entity(strings: &[String], e: &DynamicEntity) -> (Vec<u8>, Vec<String>, Vec<Unknown>) {
+    resolved(strings, e, true)
+}
+
+fn resolved(strings: &[String], e: &DynamicEntity, transfer: bool) -> (Vec<u8>, Vec<String>, Vec<Unknown>) {
     let mut e = e.clone();
     let mut seq = Vec::new();
     let mut f = |s: &mut StrRef| {
         seq.push(strings.get(s.0 as usize).cloned().unwrap_or_else(|| format!("<str {}>", s.0)));
         s.0 = 0;
     };
-    let mut w = StrWalk::new(strings, &mut f);
+    let mut w = if transfer { StrWalk::for_transfer(strings, &mut f) } else { StrWalk::new(strings, &mut f) };
     w.entity(&mut e);
     let unknown = w.unknown;
     let mut out = crate::bin_io::Writer::default();

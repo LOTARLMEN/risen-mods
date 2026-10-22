@@ -240,4 +240,15 @@
       `reverting_checks_the_revealed_copy_and_the_save_guard`, 363 tests.
       `build/tests/pak-only-refs-development/`, notes `project-registry.md`, `savegame-impacts.md`.
       Applying the revert in the game (restores vanilla Game_Start) is left to the user's decision.
-- [ ] 3.3 Widen donor/transfer profiles (layouts now refused) where native evidence exists.
+- [x] 3.3 Widen donor/transfer profiles (layouts now refused) where native evidence exists.
+      Done 2026-10-22: survey `examples/transfer_profile_survey.rs` - the copy walker refused 401 of 50406
+      mounted entities (portal room 341, occluder 39, vegetation 15, sector persistence 5, SpeedTree BB 1,
+      truncated particle 1). Native: rooms/occluders register with the global eCPortalAdmin in their PS
+      ctor/dtor (not per layer) and rebuild geometry from the mesh on OnUpdatedWorldMatrix; portal cells hold
+      GUID proxies only; vegetation Create builds its own grid. New `StrWalk::for_transfer` (used only by
+      `transfer_subtree`) walks portal room/occluder/vegetation through their reference layouts; copies
+      (import/spawn/check_movable) still refuse them. Persistence, SpeedTree BB (only on World's World_MCP)
+      and the truncated particle stay refused: 6 entities. 395 in-memory corpus transfers keep resolved bytes,
+      destinations round-trip. Test `transfers_carry_reviewed_level_classes_but_copies_still_refuse`,
+      364 tests. Empty-layer donor metadata (`OriginImportName`, 2 world-create refusals) left as is: no
+      native evidence collected for it. `build/tests/transfer-profiles-development/`.

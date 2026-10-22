@@ -199,7 +199,10 @@ unregistered transfer отвергаются. Whole-layer rename имеет пр
 Evidence 2026-10-20: `build/tests/entity-hierarchy-development/`. На mounted LRENT 412 byte-identical
 round trips, 364 in-memory transfers (38 nested) и 315 reparents с сохранением identity/world pose/payload.
 34 transfer-пробы отклонены из-за непроверенных string layouts (portal/vegetation/occluder/persistence/
-particle); это ограничения покрытия, не потеря неизвестных данных. Реальный трёхобъектный донор
+particle); это ограничения покрытия, не потеря неизвестных данных. С 2026-10-22 portal room/occluder/
+vegetation переносятся (`StrWalk::for_transfer`, `notes/reference-coverage.md`): по корпусу transfer-walker
+отказывает 6 из 50406 entities (persistence 5, обрезанная particle 1) вместо 401; 395 новых переносов в памяти
+сохранили разрешённые bytes (`build/tests/transfer-profiles-development/survey.txt`). Реальный трёхобъектный донор
 `Harbour_Town_Dyn_Deco2` прошёл reparent, nested transfer и transfer-back через save/apply в изолированном
 дереве из 2685 документов; три reverse restores вернули все bytes. Исходные 776 registry и 3092 reference
 baseline сверены заново; игровая установка не изменялась.
