@@ -99,10 +99,13 @@ Donor-self имя тоже сохраняет прежнюю цель, а не �
 от существующего typed GUID self-remap. Обычные API по-прежнему отклоняют непустые name refs.
 Raw GUID dependencies во вложенных objects отклоняются: immutable class data нельзя безопасно
 перепривязать через typed writer. Явная name policy не разрешает такой обход GUID-проверок.
-Валидные `bCGuid` и `eCTemplateEntityProxy` отклоняются с `reference schema not reviewed`:
-один typed codec не доказывает, что это entity reference. Вложенные поля/массивы сохраняют тип
-при проверке. Перед расширением классов нужны схемы template/quest/прочих GUID;
-автоматического self-remap таких ссылок нет.
+Валидные `bCGuid` отклоняются с `reference schema not reviewed`: один typed codec не доказывает,
+что это entity reference. В смонтированных данных таких значений нет (0 coverage gaps, 2026-10-22).
+`eCTemplateEntityProxy` (2026-10-22, OpenSpec 3.1a) имеет схему: native `GetEntity` ищет только
+template records, поэтому с project resolver цель обязана быть уникальным шаблоном проекта, попадает в
+`Report.validated_template_references` и перепроверяется save guard. Self-remap нет; ссылка донора на себя
+и отсутствие resolver (`plan_layer`/`plan_template` без project) дают отказ. Вложенные поля/массивы
+сохраняют тип при проверке. Пока эти поля есть только в gameplay-классах без edit profile.
 Входящие ссылки из других документов и скриптов, material switch/submesh semantics,
 обновление физики/navigation и зависимости gameplay-наборов этим API ещё не проверяются.
 Это остаётся открытой работой перед полным редакторским доступом.

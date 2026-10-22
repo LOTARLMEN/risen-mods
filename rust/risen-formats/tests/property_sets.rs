@@ -732,10 +732,16 @@ fn unclassified_guids_and_template_proxies_never_become_entity_self_references()
             .list
             .push(p);
         let before = source.write();
+        // Template proxies have a reviewed schema but need the project's template resolver.
+        let reason = if ty == "bCGuid" {
+            "reference schema not reviewed"
+        } else {
+            "template references need a project resolver"
+        };
         refusal(
             &layer(&[]),
             &[Edit::Add(donor(&source, "eCIlluminated_PS"))],
-            "reference schema not reviewed",
+            reason,
             &mut Assets::default(),
         );
         assert_eq!(source.write(), before);
@@ -1926,6 +1932,52 @@ fn project_resolved_property_sets_save_and_restore_with_guarded_external_refs() 
     assert_eq!(std::fs::read(&path).unwrap(), plan.after_bytes());
     risen_formats::project::restore_documents(&report.backup.unwrap(), false).unwrap();
     assert_eq!(std::fs::read(path).unwrap(), a.write());
+}
+
+#[test]
+fn template_proxies_resolve_against_project_templates_and_guard_the_save() {
+    let game = ReferenceGame::new();
+    let a = layer(&[]);
+    let path = game.write("a", &a);
+    let t = template(&layer(&[]));
+    let tdir = game.0.join("data/common/templates");
+    std::fs::create_dir_all(&tdir).unwrap();
+    std::fs::write(tdir.join("t.tple"), t.write()).unwrap();
+    let graph = game.graph();
+    let plan_with = |ty: &str, id: PropertyId| {
+        let mut source = layer(&["eCIlluminated_PS"]);
+        let id = if id.guid == [0; 16] { source.entities()[1].id } else { id };
+        let bytes = proxy_bytes(id);
+        let bytes = if ty.starts_with("bTObjArray") { [vec![1, 1, 0, 0, 0], bytes].concat() } else { bytes };
+        add_reference(&mut source, "Template", ty, bytes);
+        ps::plan_layer_in_project(
+            &a,
+            1,
+            &[Edit::Add(donor(&source, "eCIlluminated_PS"))],
+            &mut Assets::default(),
+            &graph,
+            "data/common/projects/World/a.lrent",
+        )
+    };
+    let id = t.entities[1].id;
+    for ty in ["eCTemplateEntityProxy", "bTObjArray<class eCTemplateEntityProxy>"] {
+        let plan = plan_with(ty, id).unwrap();
+        assert!(plan.report().validated_template_references.contains(&id.guid));
+        assert_eq!(plan.report().rebound_references, 0);
+    }
+    let missing = PropertyId { guid: new_guid(), extra: 0 };
+    let error = plan_with("eCTemplateEntityProxy", missing).unwrap_err();
+    assert!(error.contains("unresolved template reference"), "{error}");
+    let zero = PropertyId { guid: [0; 16], extra: 0 };
+    let error = plan_with("eCTemplateEntityProxy", zero).unwrap_err();
+    assert!(error.contains("donor-self template reference"), "{error}");
+    // The template disappears after planning: the reference guard blocks the write.
+    let plan = plan_with("eCTemplateEntityProxy", id).unwrap();
+    let vfs = GameVfs::open(&game.0).unwrap();
+    let save = plan.save_plan(&Target::file(&vfs, &path, &a.write()), None).unwrap();
+    std::fs::remove_file(tdir.join("t.tple")).unwrap();
+    assert!(save.apply().is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), a.write());
 }
 
 #[test]

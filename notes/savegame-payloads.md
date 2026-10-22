@@ -81,9 +81,10 @@ object class version 1, пустые properties, class data = u16 1 + byte 1 + u
 не найденное имя только логируется. Reader не выбирает победителя среди дублей,
 не переименовывает записи и не запускает `UpdateSectors`.
 
-Сопоставление этих сохранённых имён с before/after `EditPlan` ещё требуется. Текущий
-`savegame_impact_with_identities` не вызывает этот новый opt-in reader и не меняет
-`saved_entity_contents_checked=false`/runtime flags. Семантика других classes,
+Сопоставление наборов и сохранённых имён с before/after `EditPlan` доступно отдельно
+через `savegame_impact_with_payloads` (`notes/savegame-impacts.md`). Прежний
+`savegame_impact_with_identities` не вызывает opt-in payload reader. Оба API сохраняют
+`saved_entity_contents_checked=false`/runtime flags: семантика других classes,
 вложенные saved GUID/name refs, module state и native load order остаются открытыми.
 
 ## Воспроизведение
@@ -117,3 +118,107 @@ duplicate sets/properties/sectors, limits, Latin-1, offsets, все truncated pr
 record/container/activation evidence и три module SHA256. `build-complete.log` —
 финальный release audit; `payloads-final.json`, `test-final.log`, `result.json` —
 финальные корпус/тесты/сводка. Исходные PAK/loose/DLL не менялись, игра не запускалась.
+
+## Saved reference profiles (OpenSpec 1.2, 2026-10-22)
+
+`SavedSet::references()` / `references_with_limits(SavedReferenceLimits)` returns
+ordered `SavedReferenceScan { references, opaque_ranges }`; individual inline
+`SavedProperty::references()` uses the same value profiles. No raw-byte search,
+archive string-table conversion, object pointer or save writer is involved.
+
+Each reference retains field path, absolute logical range, kind, optional value,
+proxy version and PropertyID extra. The range includes the whole wire value, so
+it can be independently re-encoded. An absent proxy has value=None; a present null
+GUID or present empty string retains its original spelling/presence and metadata.
+Duplicate records, properties, stack/slot entries and names stay ordered.
+
+| Saved profile | Reviewed reference-bearing wire fields | Native writer |
+|---|---|---|
+| Navigation / type 5 | v40; v1 routine array with inline name and three entity proxies; four more proxies; visited/trail numeric state stays opaque | Game+0x92c170 |
+| NPC / 30 | v201 enum wrappers, three entity proxies, inline text, counted entries with text/three script proxies/entity proxy | Game+0x949db0 |
+| ScriptRoutine / 36 | script proxy, inline texts, v201 enum wrappers, entity proxy | Game+0x965a00 |
+| Interaction / 40 | exact FUC2 magic, two enum wrappers, count/size-framed native slot objects with typed properties | Game+0x8b9370 |
+| Inventory / 31 | object class data v212; stack array v2 and slot array v3, each native object with typed properties | Game+0x8c14d0 |
+| Item / 39 | typed properties, especially eCTemplateEntityProxy and script proxy; non-reference class data stays opaque | Game+0x8c5800 |
+| Party / 64 | class data v3, party name, bool, entity proxy; party name is a separate namespace | Game+0x9503a0 |
+| StateGraph / 80 | state name, separate from entity names | Game+0x981ae0 |
+| SectorPersistence / 88 | ordered sector names from the existing semantic decoder | Game+0x99a710 |
+
+Native `eCEntityProxy::Write` Engine+0x6b1240 writes v1 + bool + optional PropertyID;
+`eCTemplateEntityProxy::Write` +0x6b4070 writes v2 with the same ID envelope.
+`eCScriptProxy::Write` +0x6b5340 and `eCEntityStringProxy::Write` +0x6b1c70 write
+`v1 + bool + optional inline string`. Ordinary bCString has only its u16 byte length
+and Latin-1 bytes. Ref-pointer arrays use a u32 count without a presence byte.
+
+Top inline objects use the previous accessor/type descriptor reader. Nested
+Inventory/Interaction objects use **another** native format: `bCObjectBase::Write`
+(SharedBase+0x7ccb0) writes v201 + u32 body size; `WriteData` +0x7b940 writes
+properties v201/count/frames and the OnWrite tail. There is no accessor presence,
+class name or type descriptor in these nested objects. Vtable writer+0x30 and
+OnWrite+0x50 are checked for gCInventoryStack, gCInventorySlot, gCInteractionSlot.
+Their tails are version-only (1 for inventory, 201 for interaction), checked to
+the exact body end. Enum wrapper dispatch uses vtable+0x10 → Game+0x49d820,
+which writes v201 plus four non-reference bytes; 13 concrete slots are checked.
+
+Entity, Template and EntityName preserve the declared proxy category; Entity is
+the generic native proxy, not proof of a project-only target. ScriptName, PartyName,
+StateName and SectorName do not become entity references. Ordinary strings are
+Text with no inferred target namespace. Direct bCGuid / bCPropertyID values are
+UnreviewedGuid, preserving extra when present; namespace selection and rewriting
+remain refused/unreviewed under OpenSpec 3.1.
+
+Scalar properties, non-reference state and all unreviewed values/classes remain
+opaque with their field/range/reason. Other Native types (collision, clock, lock,
+effect, animation, skills, game script) are not interpreted by this API. This is
+reference extraction for the reviewed profiles, not a completeness claim about
+arbitrary extensions or full saved entity semantics. Unknown types are never
+reinterpreted as an accessor or searched for GUID-shaped data.
+
+`items` bounds the shared variable-element budget across top/nested properties,
+arrays and SectorPersistence entries; `depth` bounds nested objects/ref arrays.
+Counts are also checked against actual remaining bytes before traversal. Wrong
+versions, flags, magic, size/count boundaries, truncation or unexplained tails in
+a reviewed native profile fail with absolute logical offsets. Failure leaves the
+original immutable SavedSet payload available; a caller must expose it as uncertain.
+
+Native verification: `python -I tools/check-savegame-references.py --game .. --out <json>`
+checks 23 exports, enum/nested dispatch and version byte sites against full hashes
+of Engine/Game/SharedBase. The previous container/profile verifier is retained.
+Preliminary disassembly remains in `build/tests/savegame-payload-impact-development/`;
+writer/reader/constructor inspections for this step are in
+`build/tests/savegame-reference-development/`.
+
+Corpus mode in the existing release example (SAVE/OUTPUT paths may be absolute):
+
+```powershell
+./rust/target/release/examples/compatibility_check.exe --savegame-references <SAVE_DIRECTORY> <NEW_OUTPUT_DIRECTORY>
+```
+
+Output directory must be new. JSON includes all set reference/opaque ranges and
+logical-byte copies remain diagnostic artifacts, not loadable rewritten saves.
+`savegame_impact_with_payloads` exposes the same per-set `reference_scan`; failures
+are explicit set uncertainties. Runtime target lookup/load order, module state,
+full saved-value semantics and migration flags remain unverified (task 1.3 onward).
+
+Verification 2026-10-22: 349 workspace tests passed, one helper ignored; 141 final
+savegame/registry checks include the new reference scan in EditPlan. Three new
+table-driven tests cover all reviewed layouts, absent/null/empty values, duplicate
+stacks/slots, Latin-1 names, PropertyID extra, unknown GUID namespace, exact offsets,
+every truncated prefix, versions/flags/array bounds, shared item/depth limits and
+refusal to scan opaque native/accessor-shaped bytes. SectorPersistence uses the
+same shared item budget. Clippy has no new warnings in the decoder/integration;
+25 existing library warnings and one existing savegame-test warning remain.
+
+All 7 source saves / 865 blocks / 34728 records / 179679 sets were scanned. An
+independent Python struct/zlib reader matched 363139 GUID/name fields (including
+108386 absent proxies): 138445 Entity, 65726 Template, 50306 ScriptName, 92190 Text,
+10980 PartyName, 3472 StateName and 2020 SectorName. Every extracted value was
+independently re-encoded into its exact wire range; the full logical files remain
+byte-identical. 856606 opaque ranges remain visible. All seven source SHA256 match
+before/after; no save writer, migration or runtime claim was added.
+
+Evidence: `build/tests/savegame-reference-development/{references-final.json,
+oracle-result.json,result.json,native-final.json,native-base-final.json,
+sha256-before.json,sha256-after.json,test-final.log,targeted-final.log,build-final.log}`.
+The independent verifier is local `build/verify-savegame-references.py`; final logical
+copies are under `final-logical/`. Installed game files were not changed or launched.

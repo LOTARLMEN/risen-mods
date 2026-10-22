@@ -27,6 +27,31 @@
 Отдельного разрешающего режима «только новая игра» нет: новая игра сама по себе не чинит
 строковые зависимости в compiled scripts.
 
+## Что обещает ядро — решение 2026-10-22 (OpenSpec 2.3)
+
+Решение пользователя: **миграции сейвов нет**. Ядро только сообщает, что правка делает с
+существующими сохранениями, и не переписывает их; решение о применении принимает пользователь.
+
+| Область | `OfflineAuthoring` | `PreserveExistingProject` |
+|---|---|---|
+| Данные проекта (wrl/wrldatasc/sec/lrent, затронутые tple) | валидный граф: GUID/имена/регистрации/persistence/VFS guards | то же + каждый существующий документ побайтно прежний; новые — можно |
+| Имена для скриптов (`script_names`) | сообщаются | изменение числа носителей → отказ |
+| Имена, собранные скриптом во время работы вне `RULES` | не покрыты (`script_dependencies_checked=false`) | не покрыты |
+| Существующие сейвы | отчёт (`savegame_impact*`): stale/orphaned/uncertain; сейв не меняется | существующие данные не меняются → их сейвы не задеваются этой правкой |
+| Миграция сейвов | нет | нет |
+| Поведение в рантайме (AI, квесты, физика) | не сертифицируется | не сертифицируется |
+
+Подтверждено в игре (не только моделью):
+- модель загрузки сейва (1.4): 4370 + 5068 records совпали с трассой игры;
+- новый мир (2.1, 2.4): пустой стартует; с перенесённым героем/камерой/навигацией/землёй играбелен,
+  сохранение через меню и загрузка этого сейва работают (SysDyn-файлы в штатном регистре — 2.4.2a);
+- имена, которые ищет игра (2.2.3): обе трассы полностью объяснены индексом и `RULES`.
+
+Практическое правило для CLI/GUI: новый мир или новые файлы — `PreserveExistingProject` проходит,
+старые сейвы не задеты. Любая правка существующего мира — `OfflineAuthoring`, перед применением
+показать отчёт по совместимости и, если указан сейв, `savegame_impact` по нему; старые сейвы этого мира
+могут сломаться, и это нужно сказать прямо.
+
 ## Содержание отчёта и итоговый guard
 
 - `documents`: путь, существование до/после, изменение effective bytes и снятие override.
@@ -58,8 +83,67 @@ Rev.2045 скрипты и compiled infos/quests ссылаются на сущ�
 `save_with_policy` индексирует смонтированные источники сам; `compatibility(&refs)` их не
 читает, `compatibility_with_scripts(&refs, &scripts)` — явный вариант.
 PreserveExistingProject отвергает любое `script_names`; OfflineAuthoring только сообщает.
-Не покрыто: raw `data/raw/infos|quests` (в mountlist есть, в Rev.2045 не смонтированы),
-`.xnav` и навигационные отчёты `_World_Critical*.txt` (диагностика сборки, не runtime).
+Raw `data/raw/infos|quests` в runtime не читаются (2026-10-22, Game.dll Rev.2045), индексировать нечего:
+- `gCInfoSystem::Load` 0x8aede0 (вызов из 0x98e4c2) → `LoadInfos(false)` 0x8aea50: флаг `dl` выбирает
+  `eCDocArchive::ImportRaw` (`#G3:/data/raw/infos/*.xinf`) или `Load` (`compiled/library/compiled_infos.bin`);
+  в игре всегда `false`. `LoadInfos(true)` зовёт только экспорт `ReloadRawInfos` 0x8aeda0.
+- `gCQuestManager::ReadQuests` 0x961650 (вызовы 0x87b186, 0x961c59) безусловно `eCDocArchive::Load` для
+  `compiled_quests.bin`; ветки raw нет. `LoadRawQuest` 0x95fe00, `gCQuest::LoadRaw` 0x95cf10 и
+  `ImportOldQuestsFromInis` 0x95fd00 (`-importquests`) — тоже только экспорты.
+- У `ReloadRawInfos`/`LoadRawQuest`/`gCQuest::LoadRaw`/`ImportOldQuestsFromInis` нет вызовов, rip-relative
+  ссылок и указателей в Game.dll; имена не импортирует ни одна DLL в `bin/`, `bin/scripts/`, `bin/mods/`
+  (т. е. путь только для редакторских инструментов). Смонтированная VFS к тому же не содержит
+  ни одного файла под `data/raw/` (каталога и raw-PAK нет).
+Не покрыто: `.xnav` и навигационные отчёты `_World_Critical*.txt` (диагностика сборки, не runtime).
+
+Имена, собранные в runtime (2026-10-22, статический разбор Script_Game.dll Rev.2045; evidence
+`build/tests/script-name-sites-development/`: `sites.py` по dumpbin-дизассемблеру и импортам, `sites.json`,
+SHA256 бинарников). Вызовы поиска по имени и откуда берётся аргумент:
+- Литерал (уже в индексе): `Entity::GetEntity(bCString)` 608 мест, `Teleport(bCString)` 45,
+  `World::SetSectorStatus` 20, `GetEntitiesByName` 2 (`SP_EnterHarbour`, `SP_EnterBeach`),
+  `PSMap::*Entity` (`PC_Hero`, маркер карты). Не сущности: `SetCurrentCameraByName` 178 (`cam_*`, камеры
+  библиотеки), `IsInAreaWithProperty` 14 (`Antimagic`/`Permitted`/`Rtn_DestroySummoned` и `PSParty::PartyArea`
+  — свойства зон, не имена сущностей).
+- Собранные строки: единственное семейство — `bCString::Format("Obj_FinalBattle_Ring_%02i%02i")`
+  (`TitanShowPlates` 0x19e060, 4 места) и `"Obj_FinalBattle_Ring_0{1,2,3}%02i"` (`ZS_Titan_FinishingAttack_01`
+  0x1a9190, 3 места) → `GetEntity`. В данных 36 таких пластин `Obj_FinalBattle_Ring_0101..0312`
+  (+ литерал `..._In`). Шаблон: `Obj_FinalBattle_Ring_` + 4 цифры.
+- Имена из данных (не литералы скриптов): `PSCastInfo::CastInfo` шаблона предмета → `GetEntity`
+  (`InventoryUse_Player_Teleport` 0x127800): у рун `It_Ru_Teleport*` это имя цели `Hlp_Story_Teleporter_*`.
+  Это обычное `bCString`-свойство `.tple`; индекс ссылок видит только `eCEntityStringProxy`, `script_names`
+  шаблоны не читает → пробел. `InfComSetSectorStatus::GetSectorName` → `SetSectorStatus` (имя из
+  compiled_infos, уже в индексе).
+- Группа по равенству имён: `SelectRoutineDestination` 0x196c40 зовёт `GetRoamingPointsByName(anchor.GetName())`;
+  Script.dll 0x20d870 перебирает `gCNavigationAdmin::GetAnchorPSList` и берёт якоря с тем же именем
+  (`bCString::operator==`). Переименование одного якоря выводит его из группы roaming-точек.
+- Пользовательский ввод (вне политики): консоль `CON_give/teach/defeat/kill/spawn/goto/PS_modify/edit/
+  ShowSkeleton/sector/MapEdit/EndBoss` (0x149210..0x14f250).
+Регистр: GetEntity/GetEntitiesByName сопоставление регистра не проверялось, индекс остаётся без учёта регистра.
+
+Правила `script_names` (2026-10-22, `script_refs::RULES`, OpenSpec 2.2.4). Каждое правило активно, только пока
+его маркер (`evidence` + NUL) есть в неисполняемой секции `Script_Game.dll` (литерал или имя импорта); на другой
+версии игры правило молча не включается, `active_rules()` и `compatibility_check` это показывают.
+- `Pattern Obj_FinalBattle_Ring_` + ровно 4 цифры — маркер формат-строки `Obj_FinalBattle_Ring_%02i%02i`.
+- `TemplateProperty gCCastInfo_PS.CastInfo` — маркер импорта `PSCastInfo::PropertyCastInfo`; `mounted` читает все
+  `.tple` и заводит источник (kind `Template`) только для шаблона с непустым значением (14 рун `It_Ru_Teleport*`).
+  Значение берётся из смонтированных шаблонов, а не из финального состояния EditPlan: правка самого CastInfo
+  видна только как изменение документа.
+- `SameNameGroup gCAnchor_PS` — маркер импорта `GetRoamingPointsByName`. У носителей в `references::Node.classes`
+  есть классы property sets; если среди носителей имени (до или после) есть `gCAnchor_PS`, отчёт показывает любое
+  изменение числа носителей (6→5 тоже), а не только исчезновение/неоднозначность. Литерал имени не нужен.
+- Нативные модули `bin/Engine.dll`, `Game.dll`, `Script.dll` (kind `NativeModule`, читаются с диска рядом с
+  mountlist; отсутствующий пропускается, нечитаемый — ошибка). Литералы короче 6 символов не индексируются:
+  в Game/Script.dll это байты таблиц (`Po`, `DRE` давали ложное `DRE (0→1)` при strict create-world).
+  Короткое имя, которое нативный код ищет по-настоящему, этим порогом было бы пропущено (такое не найдено).
+`ScriptNameImpact.rules` перечисляет применённые правила, `sources` — модули/шаблоны. Не покрыто: прочие собранные
+в runtime имена вне этих правил (`script_dependencies_checked` остаётся false).
+Проверка 2026-10-22 (`build/tests/script-patterns-development/`): 34 источника (2 script DLL, 3 native, 15 libraries,
+14 шаблонов), 877 имён сущностей (36 по паттерну, 14 по CastInfo, только native — `PC_Camera`, `World_MCP`,
+`Monastery_Entrance`, `MiniLocation_Temple_Dungeon_08_02_L01`). Удаление в World: `Anchor_Roam_Selim 6→5`
+(SameNameGroup, раньше пропускалось), `Obj_FinalBattle_Ring_0101 1→0` (Literal+Pattern),
+`Hlp_Story_Teleporter_TempleDon 1→0` (Literal+TemplateProperty, источник It_Ru_TeleportDon.tple). Strict create-world
+dry-save без script_names. `name_trace_check` по обеим трассам 2.2.3: 64 имени = 54 literal + 2 native_literal +
+8 same_name_group, необъяснённых 0.
 
 Сравнение выполняется с исходными baselines всего EditPlan после `merge`/`then`, включая
 bound templates. Правка новых файлов на промежуточном preview не делает их «существующими»

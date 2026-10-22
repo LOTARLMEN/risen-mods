@@ -49,3 +49,17 @@ unhandled quotas. These tests do not establish in-game stability or fix the orig
 
 API references: [MiniDumpWriteDump](https://learn.microsoft.com/en-us/windows/win32/api/minidumpapiset/nf-minidumpapiset-minidumpwritedump),
 [callback types](https://learn.microsoft.com/en-us/windows/win32/api/minidumpapiset/ne-minidumpapiset-minidump_callback_type).
+
+## Exit-time crash SharedBase+0x7caa9 (original game)
+
+Checked 2026-10-22 against the Windows WER archive (`ReportArchive\AppCrash_Risen.exe_*\Report.wer`,
+fault module/offset and LoadedModule list): this is not only a first-chance exception, the
+process really terminates with APPCRASH (event 1000) on a normal exit. 122 such reports
+from 2026-10-11 12:36 to 2026-10-22; the first 3 (2026-10-11 12:36/12:53) have no
+`bin\version.dll` in the process, i.e. before our loader existed (ReShade `d3d9.dll` was
+already loaded). Stack (nearest exports, approximate): ExitProcess -> Game.dll CRT static
+destructors -> bCAccessorCreator dtor -> gCTutorialAdmin dtor -> eCDocArchive dtor ->
+gCTutorialHintCollection dtor -> eCGuiBitmapProxy2 dtor -> Engine -> SharedBase virtual call
+through a destroyed object (vtable read = code bytes, then read of 0xffffffffffffffff).
+Static destruction order bug of the original game; it happens after the game has left
+the main loop. Not caused by our mods; vanilla without ReShade not tested.

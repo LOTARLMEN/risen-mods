@@ -1,7 +1,10 @@
 //! Explicit scope for offline authoring and preservation of existing project inputs.
 //! A new game does not repair arbitrary script references. No mode migrates saves.
 use super::*;
-use crate::{references, script_refs::ScriptNames};
+use crate::{
+    references,
+    script_refs::{Rule, ScriptNames},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum CompatibilityPolicy {
@@ -38,8 +41,9 @@ pub struct IdentityImpact {
     pub after: Vec<IdentityLocation>,
 }
 
-/// A literal script/library name whose number of carriers changes: it disappears
-/// (`after == 0`), becomes ambiguous (`after > 1`) or is newly captured (`before == 0`).
+/// A name used by scripts/libraries/native modules whose number of carriers changes: it
+/// disappears (`after == 0`), becomes ambiguous (`after > 1`) or is newly captured
+/// (`before == 0`); for a same-name group (`Rule::SameNameGroup`) every count change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScriptNameImpact {
     /// The `.wrl` whose loaded entities are counted, or `TEMPLATE_SCOPE`.
@@ -49,6 +53,8 @@ pub struct ScriptNameImpact {
     pub before: usize,
     pub after: usize,
     pub sources: Vec<String>,
+    /// How the sources refer to the name (literal, pattern, template property, group).
+    pub rules: Vec<Rule>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -57,7 +63,7 @@ pub struct CompatibilityReport {
     pub identities: Vec<IdentityImpact>,
     pub removed_registrations: Vec<Registration>,
     pub added_registrations: Vec<Registration>,
-    /// Always false: names computed at runtime are outside the literal index.
+    /// Always false: runtime names beyond the reviewed patterns/rules are not covered.
     pub script_dependencies_checked: bool,
     /// Scanned script modules and compiled libraries; empty when none were given.
     pub script_literal_sources: Vec<String>,
@@ -167,13 +173,18 @@ fn layer_worlds(graph: &Index) -> BTreeMap<String, BTreeSet<String>> {
     out
 }
 
-/// (scope, lowercase name) -> (spelling, carriers). Layers no world reaches are not loaded.
-fn name_counts(
-    index: &references::Index,
-    graph: &Index,
-) -> BTreeMap<(String, String), (String, usize)> {
+/// Carriers of one name within one scope.
+struct Carriers {
+    spelling: String,
+    count: usize,
+    /// Union of the carriers' property set classes.
+    classes: BTreeSet<String>,
+}
+
+/// (scope, lowercase name) -> carriers. Layers no world reaches are not loaded.
+fn name_counts(index: &references::Index, graph: &Index) -> BTreeMap<(String, String), Carriers> {
     let worlds = layer_worlds(graph);
-    let mut out = BTreeMap::<_, (String, usize)>::new();
+    let mut out = BTreeMap::<_, Carriers>::new();
     for node in index.nodes() {
         let scopes: Vec<String> = if node.key.namespace == references::Namespace::Template {
             vec![TEMPLATE_SCOPE.into()]
@@ -186,9 +197,15 @@ fn name_counts(
                 .collect()
         };
         for scope in scopes {
-            out.entry((scope, node.name.to_lowercase()))
-                .or_insert_with(|| (node.name.clone(), 0))
-                .1 += 1;
+            let carriers = out
+                .entry((scope, node.name.to_lowercase()))
+                .or_insert_with(|| Carriers {
+                    spelling: node.name.clone(),
+                    count: 0,
+                    classes: BTreeSet::new(),
+                });
+            carriers.count += 1;
+            carriers.classes.extend(node.classes.iter().cloned());
         }
     }
     out
@@ -205,17 +222,29 @@ fn script_impacts(
     keys.into_iter()
         .filter_map(|key| {
             let (b, a) = (old.get(key), new.get(key));
-            let (before, after) = (b.map_or(0, |v| v.1), a.map_or(0, |v| v.1));
-            if before == after || (before > 1 && after > 1) {
-                return None; // Unchanged, or ambiguous already: no new script resolution.
+            let (before, after) = (b.map_or(0, |v| v.count), a.map_or(0, |v| v.count));
+            if before == after {
+                return None;
             }
-            let sources = scripts.mentions(&key.1);
-            (!sources.is_empty()).then(|| ScriptNameImpact {
+            let mut mentions = Vec::new();
+            for class in b.into_iter().chain(a).flat_map(|c| &c.classes) {
+                mentions.extend(scripts.same_name_group(class));
+            }
+            if mentions.is_empty() && before > 1 && after > 1 {
+                return None; // Ambiguous already: no new single-entity resolution.
+            }
+            mentions.extend(scripts.matches(&key.1));
+            mentions.sort();
+            mentions.dedup();
+            let sources: BTreeSet<String> = mentions.iter().map(|m| m.source.path.clone()).collect();
+            let rules: BTreeSet<Rule> = mentions.iter().map(|m| m.rule).collect();
+            (!mentions.is_empty()).then(|| ScriptNameImpact {
                 scope: key.0.clone(),
-                name: b.or(a).unwrap().0.clone(),
+                name: b.or(a).unwrap().spelling.clone(),
                 before,
                 after,
-                sources: sources.iter().map(|s| s.path.clone()).collect(),
+                sources: sources.into_iter().collect(),
+                rules: rules.into_iter().collect(),
             })
         })
         .collect()

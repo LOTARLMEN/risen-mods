@@ -134,3 +134,29 @@ TPLE name rewrite и донорные name guards добавлены 2026-10-20.
 Checked rename/delete могут сохранять уже missing target только при неизменности owner/field/
 namespace/GUID/extra и missing разрешения до/после; новые dependencies и registrations строги.
 Подробности, native RVA и границы — `notes/reference-coverage.md`.
+
+## Навигационные ссылки в никуда (OpenSpec 3.1b, 2026-10-22)
+
+Обзор `examples/nav_ref_survey.rs` (`build/tests/navigation-refs-development/survey.txt`): из 10058 отсутствующих
+целей 9893 — в семи навигационных полях, и почти все это одна GUID-заглушка на поле, общая для тысяч NPC/шаблонов:
+LastUseableNavigationZoneProxy `9f6f36fd…` ×2580, Routines sleeping/relaxing/working `aef515f1…`/`ef0ebc55…`/`6d62c61f…`
+×~2360 каждая, gCNegZone_PS.ZoneEntityProxy `4acd7a2b…` ×104, gCPrefPath_PS `8332eebb…` ×65; остальное — ~50 одиночных
+устаревших целей и 21 разный gCWaterZone_PS.Emitter. Разрешённые routine points указывают на FreePoint/свет/книги и т.п.,
+gCNavPath_PS ZoneA/B почти все разрешаются (gCNavZone_PS).
+
+Native Game.dll:
+- `gCNavigation_PS` +0xB0 = LastUseableNavigationZoneProxy, +0xC0 IsPath. Все чтения (ActivateNextFreeGoal 0x92cf50,
+  ExtendFreeGotoTrail 0x92e3d0, 0x92ee60, 0x933c20) проверяют GetEntity на null; 0x92fd50 берёт только ID для IsValid.
+  Пишут его в рантайме `SetLastUseableNavPosition` 0x934f80 из UpdateZoneIDs 0x935850 (gCNavigationMap::GetZone),
+  RunAdvancedNavigation, ProceedWithStandardTraveling, sStandardGotoFwd. Экспорт GetLastUseableNavZoneID нигде не импортируется.
+- OnPostRead 0x92c120: GameReset + при пустом Routines добавляет routine «Start»; OnRead читает старые версии (<0x26).
+- `gCWaterZone_PS::CreateEmitter` 0x945550: если Emitter не разрешается, спаунит новый из EmitterTemplate и
+  перезаписывает прокси — Emitter в данных лишь кэш от редактора.
+- `gCNegZone_PS`/`gCPrefPath_PS::CreatePSObject` копируют ID зоны в рантайм-объект (+0x4C) для сравнения; Set-методы в
+  Game.dll не вызываются (PrefPath — только Importer.dll), CompileNavigationScene — инструментальный путь.
+- Routine points статически не прослежены; ~2000 NPC ванильной игры несут заглушку, игра с ними работает.
+
+Решение: `references::Index::runtime_tolerates_missing` (7 полей, только namespace Entity). Уже отсутствующая цель
+в этих полях (тот же владелец по GUID, то же поле, тот же GUID/extra — `retains_missing_reference`) переносится как
+есть и в transfer/новые регистрации. Ставшая отсутствующей ранее разрешённая цель, новый GUID, другие поля
+(включая gCNavPath_PS) — по-прежнему отказ. Тест `transfers_carry_already_missing_runtime_navigation_targets_but_not_other_fields`.

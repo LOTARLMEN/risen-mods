@@ -9,9 +9,19 @@ diagnostics. What is left are the links the core cannot yet prove: saved payload
 plan, runtime target resolution, scripts, and whether a new world actually starts in the game.
 Until these are closed the core cannot say if an edit is safe for existing savegames.
 
-Resume point (2026-10-22): the saved payload envelope and the first class-data profile are done
-(`notes/savegame-payloads.md`, `build/tests/savegame-payload-development/result.json`).
-Start with task 1.1. Check `git status` and `notes/project-registry.md` first.
+Resume point (2026-10-22, 17:45): tasks 1.x and 2.x are done. Registry documents keep
+their native spelling (`SysDyn_{GUID}` is matched case-sensitively by GetSystemSector). A created
+world with the transferred Testlevel_Plane Intern_01 + Nav + Meshes_01 (ground layer) is playable,
+and a menu save of it loads back (user-confirmed, load dump clean, then restored). `script_names`
+covers script/native literals plus the reviewed `script_refs::RULES` (361 tests).
+2.3 is done: no savegame migration, impacts are reported (user decision).
+3.1a is done: eCTemplateEntityProxy has a reviewed rebind schema (unique project template,
+save-guarded); no valid bCGuid exists in the data. Next: 3.1b (vanilla navigation targets that
+are missing: runtime-created or stale? native RE), then 3.2, 3.3; 2.5 (look of a created world) optional. Known: every game exit logs APPCRASH SharedBase+0x7caa9
+(original game bug, `notes/crash-diagnostics.md`). A library scope change needs a rebuilt
+release CLI. Details: `notes/world-creation.md`, `notes/project-compatibility.md`,
+`notes/savegame-impacts.md`, `notes/savegames.md`.
+Check `git status` and `notes/project-registry.md` first.
 
 ## What Changes
 

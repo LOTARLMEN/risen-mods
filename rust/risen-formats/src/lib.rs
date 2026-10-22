@@ -15,6 +15,7 @@ pub mod pak;
 pub mod physics;
 pub mod placement;
 pub mod project;
+pub mod project_list;
 pub mod props;
 pub mod property_sets;
 pub mod references;

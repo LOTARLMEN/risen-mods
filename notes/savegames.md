@@ -101,6 +101,59 @@ ReadSaveGame +0x69bde0 при flag=1 ищет self ID в общей entity map �
 SharedBase bCPropertyID::operator== +0x210f0 сравнивает только GUID[16], extra не сравнивает.
 Само наличие заголовка не доказывает разрешимость creator/parent или совместимость sets.
 
+## Native порядок загрузки
+
+Проверено 2026-10-22 по Game/Engine Rev.2045 (`tools/check-savegame-compatibility.py`,
+раздел `load_order`). gCWorld::ReadSaveGame +0x995b80 выполняет шаги строго так:
+
+1. Removed array: для каждого ID `eCSceneAdmin::GetEntity`, dynamic cast и `eCEntity::Kill`
+   (0x995e70..0x995eae), затем `KillEntities` (0x995ec4) — **до** чтения любого слоя.
+2. Обход секторов мира `+0x58/+0x60` по индексу; сектор пропускается, если
+   `SaveGameRelevant` (+0x31, getter 0x4a5e90) = false (0x995f3d). Для каждого слоя сектора
+   (`+0x20/+0x28`) вызывается vtable +0x190 = gCDynamicLayer::ReadSaveGame.
+3. Порядок секторов задаёт gCWorld::OnRead: пары основного `[Sector.List]` в порядке
+   секции; если первая не содержит `SysDyn`, первая содержащая (`bCString::Contains`,
+   case-sensitive Find) переносится в начало (0x995755..0x9959ac). ImportSector вызывает
+   InsertSector — добавление в конец; уже существующий sector повторно не вставляется.
+   Слои сектора — в порядке SEC (OnRead 0x991450 → ImportDynamicLayer 0x991a10).
+4. Layer ReadSaveGame (0x8cfb10): пропуск, если basename содержит `SysDynTemp`
+   (IsSysTempLayer) или у слоя нет context (+0x30). Затем точный поиск `GetFileName` в
+   индексе сейва; нет ключа — слой молча пропускается, иначе seek и context ReadSaveGame.
+   Блоки, которые не прочитал ни один слой, игра не загружает вовсе.
+5. Context ReadSaveGame (Engine 0x69bde0) читает records по порядку блока, после каждого
+   seek на конец payload. flag=1: self в глобальной ID map → payload, иначе пропуск.
+   flag=0: parent и creator ищутся в той же map; нет parent — r15=0 (0x69c05e), entity
+   создаётся, но не прикрепляется (0x69c2a3); нет creator или CreateFromTemplate не удался —
+   новая entity убивается (0x69c0d1), payload пропускается. Успех: payload, SetID, сброс
+   native bit, AttachChild.
+
+Не доказано статически: наличие context у каждого посещённого слоя, какие entities
+находятся в ID map на момент чтения (в т.ч. невыбранных секторов), регистрирует ли SetID
+новый GUID для следующих records, и какое написание имени (VFS или SEC) возвращает
+`eCArchiveFile::GetFileBaseName`. Модель `savegame_impact_with_load_order` перечисляет
+эти условия и помечает зависящие от них слои как Uncertain.
+
+Проверять их в игре должен dev-мод `mods/save-trace` (`save_trace.dll`, `[Trace] Enabled=1`,
+лог `bin/mods/save_trace.log`). Хуки: слот layer +0x190, слот context +0x120 и Engine IAT
+`g_GetHashValue<bCPropertyID>`. Последний фильтруется по адресу возврата: +0x69bf79 — self
+при flag=1, +0x69c01c — parent при flag=0; аргумент указывает на 65-byte header в стеке
+native-функции. До native lookup мод сам вызывает `eCSceneAdmin::GetEntity`, для
+self/parent добавляет запрос vtable +0xF8, как native. Видимость spawned self проверяется
+на следующей record или в конце блока. Для каждой загрузки мод выводит ключи saved map
+(buckets +0x08, count +0x10; узел: key +0x00, offset +0x08, next +0x10). Сайты сверяет
+`tools/check-save-trace.bat`.
+
+Контексты слоёв Game создаёт со своей копией vtable `eCEntityDynamicContext` (Game+0xf2fcb8,
+RTTI тот же). Её слот +0x120 — thunk +0x782465 `jmp [IAT]` на Engine 0x69bde0. Хук только на
+Engine vtable в игре не срабатывал, поэтому мод хукает оба слота.
+
+В игре 2026-10-22 загружены Risen_Save_0004 и Risen_Save_0000, логи лежат в
+`build/tests/save-trace-ingame{,-2}/`. Результат по каждой загрузке: у всех 126 посещённых слоёв
+есть context, включая SysDynTemp и тестовые. Все 123 ключа сейва совпадают с `GetFileName`
+посимвольно. Две spawned записи 0004 находятся через GetEntity сразу после своей записи. Одна
+flag=1 запись (self {C8E7624E-...}) не находит self ни в одном сейве. Сверка с моделью по
+записям — задача 1.4.3.
+
 ## Native provenance
 
 | Функция | Module+RVA | Что подтверждает |

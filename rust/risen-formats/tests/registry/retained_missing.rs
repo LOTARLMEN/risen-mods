@@ -67,6 +67,56 @@ fn registrations_transfers_and_mixed_plans_still_require_resolved_dependencies()
     assert_eq!(read(&t, "one.lrent"), l.write());
 }
 
+fn navigation_dep(l: &mut Lrent, owner: usize, class: &str, property: &str, guid: [u8; 16]) {
+    let class = l.archive.intern(class);
+    let name = l.archive.intern(property);
+    let ty = l.archive.intern("eCEntityProxy");
+    l.context_mut().unwrap().entities[owner]
+        .property_sets
+        .push(EntityPropertySet {
+            unknown: 12,
+            magic: 0xDEADC0DE,
+            object: object(
+                class.0,
+                ClassData::Raw(201u16.to_le_bytes().to_vec()),
+                vec![Property {
+                    name,
+                    ty,
+                    version: 30,
+                    value: guid_ref(guid),
+                }],
+            ),
+        });
+}
+
+#[test]
+fn transfers_carry_already_missing_runtime_navigation_targets_but_not_other_fields() {
+    for (class, property, allowed) in [
+        ("gCNavigation_PS", "LastUseableNavigationZoneProxy", true),
+        ("gCWaterZone_PS", "Emitter", true),
+        ("gCNavigation_PS", "Dependency", false),
+    ] {
+        let t = staged();
+        let mut l = nested();
+        navigation_dep(&mut l, 5, class, property, [81; 16]);
+        t.write(&format!("{BASE}/one.lrent"), &l.write());
+        let (vfs, index, refs) = open(&t);
+        assert_eq!(refs.gaps().len(), 0, "{class}.{property}");
+        assert_eq!(refs.unresolved().count(), 1);
+        let saved = index.transfer_entity("one", 5, "two", 1).unwrap().save(&vfs, &refs);
+        assert_eq!(saved.is_ok(), allowed, "{class}.{property}");
+        let Ok(saved) = saved else { continue };
+        let report = saved.apply().unwrap();
+        let (_, _, after) = open(&t);
+        let moved: Vec<_> = after.unresolved().collect();
+        assert_eq!(moved.len(), 1);
+        assert_eq!(moved[0].target.guid, [81; 16]);
+        assert!(moved[0].source.document.ends_with("two.lrent"));
+        transactions::restore_documents(report.backup.as_ref().unwrap(), false).unwrap();
+        assert_eq!(read(&t, "one.lrent"), l.write());
+    }
+}
+
 #[test]
 #[cfg(windows)]
 fn packed_case_spelling_uses_the_real_loose_destination_and_restores_without_touching_pak() {

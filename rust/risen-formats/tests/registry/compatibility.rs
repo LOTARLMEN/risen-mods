@@ -3,12 +3,191 @@ use risen_formats::registry::{
     CompatibilityPolicy::{OfflineAuthoring, PreserveExistingProject},
     WorldDonors,
 };
-use risen_formats::script_refs::{ScriptNames, SourceKind};
+use risen_formats::script_refs::{Rule, ScriptNames, SourceKind};
 const DONORS: WorldDonors<'static> = WorldDonors {
     world: "w",
     sector: "a",
     layer: "one",
 };
+
+fn inline_saved_object(class: &str, properties: &[(&str, &str, &[u8])], data: &[u8]) -> Vec<u8> {
+    let mut w = Writer::default();
+    let text = |w: &mut Writer, s: &str| {
+        w.u16(s.chars().count() as u16);
+        for c in s.chars() { w.u8(c as u8); }
+    };
+    w.bytes(&[1, 0, 1, 1, 0, 1]);
+    text(&mut w, class);
+    w.u16(1); w.u8(0); w.u16(1); w.u16(201);
+    w.sized(|w| {
+        w.u16(201); w.u32(properties.len() as u32);
+        for (name, ty, value) in properties {
+            text(w, name); text(w, ty); w.u16(30); w.u32(value.len() as u32); w.bytes(value);
+        }
+        w.bytes(data);
+    });
+    w.buf
+}
+
+fn payload_record(id: u8, native: bool, sets: &[(u8, &[u8])]) -> Vec<u8> {
+    let mut w = Writer::default();
+    w.bytes(&[id; 16]); w.u32(77); w.bytes(&[0; 40]); w.u8(native as u8);
+    w.sized(|w| {
+        w.u16(214); w.u8(0); w.u8(sets.len() as u8);
+        for (ty, bytes) in sets { w.u16(1); w.u8(*ty); w.u32(bytes.len() as u32); w.bytes(bytes); }
+    });
+    w.buf
+}
+
+#[test]
+fn saved_sets_follow_owners_and_compare_reviewed_project_inputs_without_claiming_value_semantics() {
+    let t = super::entities::staged();
+    let mut l = super::entities::nested();
+    let class = l.archive.intern("gCItem_PS");
+    let flag = l.archive.intern("Flag");
+    let boolean = l.archive.intern("bool");
+    let target = l.archive.intern("Target");
+    let proxy = l.archive.intern("eCEntityStringProxy");
+    let name = l.entities()[2].name;
+    l.context_mut().unwrap().entities[3].property_sets.push(EntityPropertySet {
+        unknown: 1, magic: 0xdeadc0de,
+        object: object(class.0, ClassData::Raw(vec![]), vec![
+            Property { name: flag, ty: boolean, version: 30, value: vec![1] },
+            Property { name: target, ty: proxy, version: 30, value: [vec![1,0,1], name.0.to_le_bytes().to_vec()].concat() },
+        ]),
+    });
+    t.write(&format!("{BASE}/one.lrent"), &l.write());
+    let (vfs, graph, refs) = open(&t);
+    // Duplicate saved properties remain visible; wrong types never bind by name alone.
+    let saved_target = [1,0,1,7,0,b'M',b'o',b'v',b'e',b'd',b'_',0xe9];
+    let object = inline_saved_object("gCItem_PS", &[("Flag", "bool", &[1]), ("Flag", "bool", &[0]), ("Flag", "int", &[0;4]), ("Target", "eCEntityStringProxy", &saved_target)], &[99]);
+    let raw = payload_record(13, true, &[(39, &object), (255, &[1,0,1]), (5, &[])]);
+    let save = saved_state("w", &["one.lrent"], &[(1, &raw)], &[]);
+    let mut noop = graph.unregister_layer("a", "one").unwrap();
+    noop.then(noop.preview().unwrap().register_layer("a", "one").unwrap()).unwrap();
+    for (label, plan, orphaned, changed) in [
+        ("delete", graph.delete_entity("one", 2).unwrap(), true, None),
+        ("unregister", graph.unregister_layer("a", "one").unwrap(), true, None),
+        ("transfer", graph.transfer_entity("one", 2, "two", 1).unwrap(), false, Some(false)),
+        ("rename layer", graph.rename_layer("one", "Renamed").unwrap(), false, Some(false)),
+        ("rewrite", graph.rename_entity("one", 2, "NewName", registry::NameReferencePolicy::RewriteLayers).unwrap(), false, Some(true)),
+        ("noop", noop, false, Some(false)),
+    ] {
+        let report = plan.savegame_impact_with_payloads(&vfs, &refs, &save).unwrap();
+        assert!(!report.saved_entity_contents_checked && !report.runtime_compatibility_checked && !report.savegame_migration_performed);
+        let d = report.payload_diagnostics.unwrap();
+        assert!(d.header_issues.is_empty());
+        let r = &d.records[0];
+        assert_eq!(r.orphaned_by_plan, orphaned, "{label}");
+        assert_eq!(r.sets.len(), 3);
+        let s = &r.sets[0];
+        assert_eq!(s.orphaned_by_plan, orphaned);
+        assert_eq!(s.project_input_changed, changed, "{label}: {:?}", s.before);
+        assert_eq!(s.properties.len(), 4);
+        let saved_refs = &s.reference_scan.as_ref().unwrap().references;
+        assert_eq!(saved_refs.len(), 1);
+        assert_eq!(saved_refs[0].kind, risen_formats::savegame::SavedReferenceKind::EntityName);
+        assert_eq!(saved_refs[0].value.as_deref(), Some("Moved_é"));
+        assert_eq!(s.properties[0].before, [vec![0]]);
+        assert_eq!(s.properties[1].before, [vec![0]]);
+        assert_eq!(s.properties[2].before, [Vec::<usize>::new()]);
+        assert_eq!(s.properties[0].orphaned_by_plan, orphaned);
+        assert!(s.properties.iter().all(|p|!p.uncertainties.is_empty()));
+        assert_eq!(s.opaque_ranges.len(), 1);
+        assert!(r.sets[1].class_name.is_none());
+        assert_eq!(r.sets[1].opaque_ranges.len(), 1);
+        assert_eq!(r.sets[2].opaque_ranges.len(), 1);
+    }
+    // Missing/duplicate owners and malformed envelopes/objects stay explicit. Other
+    // records and blocks still appear, including spawned-only and placeholder records.
+    let malformed = payload_record(13, true, &[(39, &[1])]);
+    let duplicate = payload_record(13, true, &[(39, &object), (39, &object)]);
+    let spawn = payload_record(89, false, &[(39, &object)]);
+    let mut bad_envelope = payload_record(13, true, &[]);
+    bad_envelope[65] = 0;
+    let placeholder = &raw[..65];
+    let mut placeholder = placeholder.to_vec();
+    placeholder[61..65].copy_from_slice(&0u32.to_le_bytes());
+    let records = [malformed, duplicate, spawn, bad_envelope, placeholder].concat();
+    let save = saved_state("w", &["one.lrent", "broken.lrent"], &[(5, &records), (1, &[0])], &[]);
+    let plan = graph.rename_layer("one", "Renamed").unwrap();
+    let report = plan.savegame_impact_with_payloads(&vfs, &refs, &save).unwrap();
+    let d = report.payload_diagnostics.unwrap();
+    assert_eq!(d.records.len(), 5);
+    assert_eq!(d.header_issues.len(), 1);
+    assert!(!d.records[0].sets[0].uncertainties.is_empty());
+    assert!(d.records[1].sets.iter().all(|s|s.uncertainties.iter().any(|s|s.contains("duplicate saved"))));
+    assert!(!d.records[2].orphaned_by_plan && !d.records[2].uncertainties.is_empty());
+    assert!(d.records[3..].iter().all(|r|r.sets.is_empty() && !r.uncertainties.is_empty()));
+    t.write(&format!("{BASE}/one.lrent"), &super::entities::nested().write());
+    assert!(plan.savegame_impact_with_payloads(&vfs, &refs, &save).is_err());
+    for duplicate_owner in [true, false] {
+        let mut duplicate = l.clone();
+        if duplicate_owner {
+            duplicate.context_mut().unwrap().entities[4].id.guid = [13;16];
+        } else {
+            let set = duplicate.entities()[3].property_sets[0].clone();
+            duplicate.context_mut().unwrap().entities[3].property_sets.push(set);
+        }
+        t.write(&format!("{BASE}/one.lrent"), &duplicate.write());
+        let (vfs, graph, refs) = open(&t);
+        let report = graph.rename_sector("a", "Renamed").unwrap().savegame_impact_with_payloads(&vfs, &refs, &save).unwrap();
+        let r = &report.payload_diagnostics.as_ref().unwrap().records[1];
+        assert!(!r.orphaned_by_plan);
+        assert!(r.sets[0].uncertainties.iter().any(|s|s.contains("project owner/set")));
+        if !duplicate_owner { assert_eq!(r.sets[0].before.len(), 2); assert_eq!(r.sets[0].project_input_changed, None); }
+    }
+    assert!(!t.0.join("risen-mods/backup").exists());
+}
+
+#[test]
+fn saved_sector_states_bind_world_main_list_and_compare_authored_persistence_separately() {
+    let t = fixture(false);
+    t.write(&format!("{BASE}/one.lrent"), &super::persistence::persistence([7;16], &[("A",0)]).write());
+    let (vfs, graph, refs) = open(&t);
+    let mut entries = Writer::default();
+    entries.bytes(&[1,0,1]); entries.u32(4);
+    for (name, enabled) in [("A",true),("a",false),("B",true),("",true)] {
+        entries.u16(1); entries.u16(name.len() as u16); entries.bytes(name.as_bytes()); entries.u8(enabled as u8);
+    }
+    let object = inline_saved_object("gCSectorPersistence_PS", &[], &entries.buf);
+    let raw = payload_record(7, true, &[(88, &object)]);
+    let save = saved_state("w", &["one.lrent"], &[(1, &raw)], &[]);
+    for (label, plan) in [
+        ("rename", graph.rename_sector("a", "Renamed").unwrap()),
+        ("set", graph.set_sector_persistence("w", "a", Some(true)).unwrap()),
+        ("unregister", graph.unregister_sector("w", "a").unwrap()),
+        ("capture", graph.register_sector("w", "b", true, None).unwrap()),
+    ] {
+        let report = plan.savegame_impact_with_payloads(&vfs, &refs, &save).unwrap();
+        let d = report.payload_diagnostics.unwrap();
+        let s = &d.records[0].sets[0];
+        assert!(s.opaque_ranges.is_empty());
+        assert_eq!(s.sector_entries.len(), 4);
+        let e = &s.sector_entries[0];
+        assert_eq!(e.before.len(), 1);
+        assert!(e.enabled); // Saved flag is separate from authored A=false.
+        assert!(!e.project_entries_before[0].enabled);
+        assert!(e.uncertainties.iter().any(|s|s.contains("duplicate")));
+        assert!(s.sector_entries[2].before.is_empty()); // B.sec exists, not in world's list.
+        assert!(s.sector_entries[3].before.is_empty());
+        match label {
+            "rename" | "unregister" => {
+                assert!(e.orphaned_by_plan && e.binding_changed && e.project_entries_changed);
+                assert!(e.after.is_empty() && e.project_entries_after.is_empty());
+            }
+            "set" => { assert!(!e.binding_changed && e.project_entries_changed); assert!(e.project_entries_after[0].enabled); }
+            _ => { assert!(!e.project_entries_changed); assert_eq!(s.sector_entries[2].after.len(), 1); assert!(s.sector_entries[2].binding_changed); }
+        }
+    }
+    // A missing world does not turn unmatched saved values into plan-caused orphans.
+    let absent = saved_state("absent", &["one.lrent"], &[(1, &raw)], &[]);
+    let report = graph.rename_sector("a", "Renamed").unwrap().savegame_impact_with_payloads(&vfs,&refs,&absent).unwrap();
+    let r = &report.payload_diagnostics.as_ref().unwrap().records[0];
+    assert!(!r.orphaned_by_plan && !r.uncertainties.is_empty());
+    assert!(r.sets[0].sector_entries.iter().all(|e|!e.orphaned_by_plan && !e.uncertainties.is_empty()));
+    assert!(!t.0.join("risen-mods/backup").exists());
+}
 
 fn saved_blocks(world_name: &str, names: &[&str]) -> risen_formats::savegame::SaveGame {
     saved_state(world_name, names, &vec![(0, &[][..]); names.len()], &[])
@@ -309,6 +488,122 @@ fn saved_targets_separate_templates_entities_saved_records_and_removed_entries()
             .is_err()
     );
     // No writes/backups were made by diagnostics.
+    assert!(!t.0.join("risen-mods/backup").exists());
+}
+
+fn relevant(t: &Temp, name: &str, value: u8) {
+    let path = format!("{BASE}/{name}");
+    let mut file = ProjectFile::read(&std::fs::read(t.0.join(&path)).unwrap()).unwrap();
+    let (name, ty) = (file.archive.intern("SaveGameRelevant"), file.archive.intern("bool"));
+    let props = &mut file.root.body.as_mut().unwrap().props.list;
+    props.retain(|p| p.name != name);
+    props.push(Property { name, ty, version: 30, value: vec![value] });
+    t.write(&path, &file.write());
+}
+
+#[test]
+fn load_order_replays_native_branches_over_original_and_final_graphs() {
+    use registry::{SavegameLayerVisit as V, SavegameRecordOutcome as O, SavegameTargetSource as S};
+    let t = super::entities::staged();
+    t.write("bin/mountlist_packed.ini", b"[Root]\nRootPath=..\nNoPhysical=false\n[Packed]\ndata/common/projects\ndata/common/templates\n");
+    t.write("data/common/templates/creator.tple", &super::names::template(&populated([50; 16], "Creator")));
+    // SysDyn moves to the front; its temp layer is never read.
+    t.write(&format!("{BASE}/w.wrldatasc"), b"[Sector.List]\na=true\nSysDyn_s=true\nb=false\n");
+    t.write(&format!("{BASE}/SysDyn_s.sec"), &sector(&["SysDynTemp_x", "Three"], 1, Some(1)));
+    t.write(&format!("{BASE}/sysdyntemp_x.lrent"), &layer());
+    t.write(&format!("{BASE}/three.lrent"), &layer());
+    // Matching SEC and mounted spelling; "Three" keeps a case disagreement.
+    t.write(&format!("{BASE}/a.sec"), &sector(&["one"], 0, Some(0)));
+    relevant(&t, "a.sec", 1);
+    relevant(&t, "SysDyn_s.sec", 1);
+    relevant(&t, "b.sec", 0);
+    let (vfs, graph, refs) = open(&t);
+    let mut one = Writer::default();
+    for (id, parent, creator, native) in [
+        (12, 0, 0, true),    // Applied.
+        (88, 89, 50, false), // Parent is spawned by the next record: unattached.
+        (89, 12, 50, false), // Attached to a project entity.
+        (90, 88, 51, false), // Unknown creator: killed, payload skipped.
+        (91, 88, 50, false), // Earlier spawn is a valid parent.
+        (13, 0, 0, true),    // Removed before layers are read.
+        (92, 0, 12, false),  // Entity as creator is not classified.
+    ] {
+        for id in [id, parent, creator] {
+            one.bytes(&[id; 16]);
+            one.u32(0);
+        }
+        one.u8(native as u8);
+        one.u32(0);
+    }
+    let save = saved_state(
+        "w",
+        &["one.lrent", "two.lrent", "stray.lrent", "sysdyntemp_x.lrent"],
+        &[(7, &one.buf), (1, &one.buf[..65]), (0, &[]), (0, &[])],
+        &[13],
+    );
+    let plan = graph.rename_entity("one", 4, "Renamed", registry::NameReferencePolicy::RejectIncoming).unwrap();
+    let report = plan.savegame_impact_with_load_order(&vfs, &refs, &save).unwrap();
+    assert!(!report.runtime_compatibility_checked && !report.savegame_migration_performed);
+    let load = report.load_diagnostics.unwrap();
+    assert!(!load.assumptions.is_empty());
+    let order: Vec<_> = load.before.layers.iter().map(|l| (l.spelling.as_str(), &l.visit)).collect();
+    assert_eq!(order, [
+        ("SysDynTemp_x", &V::SysTempLayer),
+        ("Three", &load.before.layers[1].visit),
+        ("one", &V::Read { block: "one.lrent".into() }),
+        ("Two", &V::SectorNotSaveGameRelevant),
+    ]);
+    assert!(matches!(&load.before.layers[1].visit, V::Uncertain(why) if why.contains("Three.lrent")));
+    assert_eq!(load.before.removed_kills, [0]);
+    assert_eq!(load.before.unread_blocks, ["two.lrent", "stray.lrent", "sysdyntemp_x.lrent"]);
+    let got = |records: &[registry::SavegameRecordLoad], before: bool| -> Vec<_> {
+        records.iter().filter(|r| r.layer == "one.lrent").map(|r| {
+            let v = if before { &r.before } else { &r.after };
+            assert!(v.len() == 1 && v[0].step == 2 && !r.uncertain);
+            (v[0].outcome, v[0].parent, v[0].creator)
+        }).collect()
+    };
+    let expected = [
+        (O::Applied, S::Null, S::Null),
+        (O::Spawned { attached: false }, S::Missing, S::Template),
+        (O::Spawned { attached: true }, S::Project, S::Template),
+        (O::MissingCreator, S::SavedEarlier, S::Missing),
+        (O::Spawned { attached: true }, S::SavedEarlier, S::Template),
+        (O::MissingSelf, S::Null, S::Null),
+        (O::UncertainCreator, S::Null, S::Project),
+    ];
+    assert_eq!(got(&load.records, true), expected);
+    assert_eq!(got(&load.records, false), expected); // Rename keeps every GUID.
+    assert_eq!(load.changed_records, 0);
+    assert!(load.records.iter().find(|r| r.layer == "two.lrent").unwrap().before.is_empty());
+
+    // Deleting the parent subtree changes the self and parent branches.
+    let report = graph.delete_entity("one", 2).unwrap().savegame_impact_with_load_order(&vfs, &refs, &save).unwrap();
+    let load = report.load_diagnostics.unwrap();
+    let after = got(&load.records, false);
+    assert_eq!(after[0].0, O::MissingSelf);
+    assert_eq!(after[2], (O::Spawned { attached: false }, S::Missing, S::Template));
+    assert_eq!(after[6].0, O::MissingCreator);
+    assert_eq!(load.changed_records, 3);
+    // A layer that no longer exists or no longer matches the saved key drops every record.
+    for plan in [graph.unregister_layer("a", "one").unwrap(), graph.rename_layer("one", "Renamed").unwrap()] {
+        let load = plan.savegame_impact_with_load_order(&vfs, &refs, &save).unwrap().load_diagnostics.unwrap();
+        assert!(load.after.unread_blocks.contains(&"one.lrent".to_owned()));
+        assert!(load.records.iter().filter(|r| r.layer == "one.lrent").all(|r| r.after.is_empty()));
+        assert_eq!(load.changed_records, 7);
+    }
+    // Unknown relevance is never guessed.
+    let path = format!("{BASE}/a.sec");
+    let mut file = ProjectFile::read(&read(&t, "a.sec")).unwrap();
+    let name = file.archive.intern("SaveGameRelevant");
+    file.root.body.as_mut().unwrap().props.list.retain(|p| p.name != name);
+    t.write(&path, &file.write());
+    let (vfs, graph, refs) = open(&t);
+    let report = graph.rename_entity("one", 4, "Renamed", registry::NameReferencePolicy::RejectIncoming).unwrap()
+        .savegame_impact_with_load_order(&vfs, &refs, &save).unwrap();
+    let load = report.load_diagnostics.unwrap();
+    assert!(matches!(load.before.layers[2].visit, V::Uncertain(_)));
+    assert!(load.records.iter().filter(|r| r.layer == "one.lrent").all(|r| r.uncertain));
     assert!(!t.0.join("risen-mods/backup").exists());
 }
 
@@ -821,6 +1116,7 @@ fn script_names_are_reported_for_rename_and_delete_and_refused_by_strict_policy(
             before: 1,
             after: 0,
             sources: vec!["bin/scripts/Script_Test.dll".into()],
+            rules: vec![Rule::Literal],
         }]
     );
     report.documents.clear(); // The script guard alone, without the document guard.
@@ -857,4 +1153,122 @@ fn unreadable_script_source_fails_closed_before_backup() {
         .to_string();
     assert!(error.contains("Broken.dll"), "{error}");
     assert!(!t.0.join("risen-mods/backup").exists());
+}
+
+const PATTERN_EVIDENCE: &str = "Obj_FinalBattle_Ring_%02i%02i";
+const CAST_EVIDENCE: &str = "??BPropertyCastInfo@PSCastInfo@@QEBA?BVbCString@@XZ";
+const GROUP_EVIDENCE: &str = "?GetRoamingPointsByName@Entity@@SA?AV?$bTValArray@PEAVeCEntity@@@@VbCString@@@Z";
+
+fn push_set(l: &mut Lrent, entity: usize, class: &str, props: &[(&str, &str, Vec<u8>)], data: Vec<u8>) {
+    let class = l.archive.intern(class);
+    let list = props
+        .iter()
+        .map(|(name, ty, value)| Property {
+            name: l.archive.intern(name),
+            ty: l.archive.intern(ty),
+            version: 30,
+            value: value.clone(),
+        })
+        .collect();
+    l.context_mut().unwrap().entities[entity].property_sets.push(EntityPropertySet {
+        unknown: 1,
+        magic: 0xDEADC0DE,
+        object: object(class.0, ClassData::Raw(data), list),
+    });
+}
+
+#[test]
+fn reviewed_rules_need_their_evidence_in_the_named_module() {
+    let mut rune = populated([60; 16], "It_Rune");
+    let target = rune.archive.intern("Rune_Target").0.to_le_bytes().to_vec();
+    push_set(&mut rune, 0, "gCCastInfo_PS", &[("CastInfo", "bCString", target)], vec![]);
+    let rune = risen_formats::tple::Tple::read(&super::names::template(&rune)).unwrap();
+    let evidence = [PATTERN_EVIDENCE, CAST_EVIDENCE, GROUP_EVIDENCE];
+    for (module, active) in [("Script_Other.dll", false), ("bin/scripts/script_game.dll", true)] {
+        let mut names = ScriptNames::default();
+        names.add_template("data/common/templates/rune.tple", &rune);
+        names.add(module, SourceKind::ScriptModule, &script_module(&evidence, &[])).unwrap();
+        assert_eq!(names.active_rules().count(), if active { 3 } else { 0 });
+        let ring = names.matches("obj_finalbattle_ring_0312");
+        let cast = names.matches("RUNE_TARGET");
+        assert!(names.matches("Obj_FinalBattle_Ring_In").is_empty());
+        assert!(names.matches("Obj_FinalBattle_Ring_010").is_empty());
+        assert_eq!(names.same_name_group("gCAnchor_PS").is_some(), active);
+        if !active {
+            assert!(ring.is_empty() && cast.is_empty());
+            continue;
+        }
+        assert_eq!(ring.len(), 1);
+        assert_eq!(ring[0].source.path, module);
+        assert_eq!(ring[0].rule, Rule::Pattern { prefix: "Obj_FinalBattle_Ring_", digits: 4 });
+        assert_eq!(cast.len(), 1);
+        assert_eq!(cast[0].source.path, "data/common/templates/rune.tple");
+        assert_eq!(cast[0].source.kind, SourceKind::Template);
+        assert_eq!(cast[0].rule, Rule::TemplateProperty { class: "gCCastInfo_PS", property: "CastInfo" });
+        assert_eq!(names.mentions("Rune_Target").len(), 1);
+    }
+    // A template without a non-empty reviewed property adds no source.
+    let mut names = ScriptNames::default();
+    names.add_template("plain.tple", &risen_formats::tple::Tple::read(&super::names::template(&populated([61; 16], "Plain"))).unwrap());
+    assert!(names.is_empty());
+}
+
+#[test]
+fn native_modules_and_rune_templates_are_indexed_when_mounted() {
+    let t = scripted();
+    t.write("bin/Game.dll", &script_module(&["Other", "Unrelated"], &[]));
+    t.write("bin/scripts/Script_Game.dll", &script_module(&[CAST_EVIDENCE], &[]));
+    t.write("bin/mountlist_packed.ini", b"[Root]\nRootPath=..\nNoPhysical=false\n[Bin]\nscripts\n[Packed]\ndata/common/projects\ndata/compiled/library\ndata/common/templates\n");
+    let mut rune = populated([62; 16], "It_Rune");
+    let target = rune.archive.intern("Child").0.to_le_bytes().to_vec();
+    push_set(&mut rune, 0, "gCCastInfo_PS", &[("CastInfo", "bCString", target)], vec![]);
+    t.write("data/common/templates/rune.tple", &super::names::template(&rune));
+    let vfs = GameVfs::open(&t.0).unwrap();
+    let names = ScriptNames::mounted(&vfs).unwrap();
+    let kinds: Vec<_> = names.sources().iter().map(|s| (s.path.as_str(), s.kind)).collect();
+    assert!(kinds.contains(&("bin/Game.dll", SourceKind::NativeModule)), "{kinds:?}");
+    assert!(kinds.contains(&("data/common/templates/rune.tple", SourceKind::Template)), "{kinds:?}");
+    let kinds_of = |name| names.mentions(name).iter().map(|s| s.kind).collect::<Vec<_>>();
+    assert_eq!(kinds_of("unrelated"), [SourceKind::NativeModule, SourceKind::CompiledLibrary]);
+    assert_eq!(kinds_of("other"), [SourceKind::ScriptModule]); // Native literals need 6+ chars.
+    // "Child" is only a code literal of Script_Test.dll; the rune's CastInfo names it.
+    assert_eq!(names.matches("child")[0].rule, Rule::TemplateProperty { class: "gCCastInfo_PS", property: "CastInfo" });
+    t.write("bin/Engine.dll", b"MZ broken");
+    assert!(ScriptNames::mounted(&GameVfs::open(&t.0).unwrap()).is_err());
+}
+
+#[test]
+fn same_name_anchor_groups_report_every_carrier_change() {
+    for evidence in [false, true] {
+        let t = scripted();
+        if evidence {
+            t.write("bin/scripts/Script_Game.dll", &script_module(&[GROUP_EVIDENCE], &[]));
+        }
+        let mut l = super::entities::nested();
+        let name = l.archive.intern("Anchor_Roam_X");
+        for i in [3, 4, 5] {
+            l.context_mut().unwrap().entities[i].name = name;
+            push_set(&mut l, i, "gCAnchor_PS", &[], vec![2, 0]);
+        }
+        t.write(&format!("{BASE}/one.lrent"), &l.write());
+        let (vfs, graph, refs) = open(&t);
+        let scripts = ScriptNames::mounted(&vfs).unwrap();
+        let report = graph.delete_entity("one", 5).unwrap().compatibility_with_scripts(&refs, &scripts).unwrap();
+        if !evidence {
+            assert!(report.script_names.is_empty()); // 3 -> 2, no literal: ambiguous already.
+            continue;
+        }
+        assert_eq!(
+            report.script_names,
+            [registry::ScriptNameImpact {
+                scope: format!("{BASE}/w.wrl").to_ascii_lowercase(),
+                name: "Anchor_Roam_X".into(),
+                before: 3,
+                after: 2,
+                sources: vec!["bin/scripts/Script_Game.dll".into()],
+                rules: vec![Rule::SameNameGroup { class: "gCAnchor_PS" }],
+            }]
+        );
+        assert!(report.require(OfflineAuthoring).is_ok());
+    }
 }

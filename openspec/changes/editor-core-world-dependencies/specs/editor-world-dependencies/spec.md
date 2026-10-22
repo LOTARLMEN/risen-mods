@@ -15,6 +15,10 @@ reviewed against native code, and the refusal SHALL name the owner, field and sc
 - **WHEN** an edit touches a valid bCGuid that points to a template or quest
 - **THEN** the operation is refused with "reference schema not reviewed" and the documents stay unchanged
 
+#### Scenario: Reviewed template proxy
+- **WHEN** a project-resolved property-set edit carries an eCTemplateEntityProxy to a unique project template
+- **THEN** the edit is accepted without remapping the GUID, and saving refuses if that template is removed or duplicated meanwhile
+
 ### Requirement: Script name dependencies are reported
 The compatibility report SHALL list project names referenced by scripts (literals and string tables)
 that an edit removes, makes ambiguous or captures; strict policy SHALL refuse such edits.

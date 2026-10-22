@@ -26,3 +26,17 @@ The core SHALL NOT modify savegame files; source files keep their SHA256 after a
 #### Scenario: Impact run on real saves
 - **WHEN** the impact report runs over local savegames
 - **THEN** every savegame file has the same SHA256 as before the run
+
+### Requirement: No savegame migration; impacts are reported
+Savegame migration SHALL be out of scope (user decision 2026-10-22). Neither compatibility policy
+SHALL claim that existing saves stay loadable after a change to existing project documents; the
+report SHALL state `savegame_migration_performed = false` and list the saved state the plan makes
+stale, orphaned or uncertain, so the user decides before applying.
+
+#### Scenario: Strict policy and an existing document change
+- **WHEN** a plan changes an existing registry or template document under PreserveExistingProject
+- **THEN** saving is refused and the message says that no save migration is available
+
+#### Scenario: Offline authoring with saved state affected
+- **WHEN** a plan under OfflineAuthoring orphans saved records of a given save
+- **THEN** the plan may be applied, the report lists those records, and the save file is unchanged

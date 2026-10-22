@@ -168,7 +168,165 @@ spawn headers. У двух spawned records creator соответствует `I
 `build/tests/savegame-target-development/{impacts.json,test.log,build.log,result.json}`;
 reproduction oracle — локальный `build/verify-savegame-targets.py`.
 
-Отдельный следующий слой чтения payload готов 2026-10-22: set envelopes, concrete
-native encoding profiles, inline objects и saved SectorPersistence —
-`notes/savegame-payloads.md`. Эти данные пока не добавлены в EditPlan report;
-`saved_entity_contents_checked=false` и runtime/migration flags сохраняют прежний смысл.
+Отдельный слой чтения payload готов 2026-10-22: set envelopes, concrete native encoding
+profiles, inline objects и saved SectorPersistence — `notes/savegame-payloads.md`.
+
+## Saved property sets / SectorPersistence versus EditPlan
+
+`savegame_impact_with_payloads(&vfs, &refs, &save)` расширяет тот же guarded identity
+report полем `payload_diagnostics`. У двух прежних API оно None. Каждый корректный
+record сохраняет layer/record/range, все set frames в исходном порядке, properties
+с именем/типом/версией/range и sector entries. Ошибка envelope/object/semantic profile,
+пустой placeholder, неизвестный type ID и непрочитанные class data остаются явными
+uncertainties/opaque ranges. Повреждённые headers перечислены отдельно; другие blocks
+продолжают проверяться. Дубли saved sets, properties и sector names не схлопываются.
+
+Set candidates — все project property sets с тем же ненулевым self GUID и точным
+именем concrete native class из reviewed type-ID профиля, в world-scoped inputs
+до/после. Индексы entity/set принадлежат соответствующему снимку; связь сохраняется
+по GUID/class, поэтому rename/transfer не теряют набор из-за смены индекса или файла.
+Saved-only/spawned owners без project self ID остаются unbound и uncertain; наличие
+creator template не подменяет их фактическое runtime состояние.
+
+`orphaned_by_plan` отмечает потерю прежнего project owner/set/property correspondence.
+Уже отсутствовавший target не выдаётся за новую потерю. Это диагностика проектных
+входов, а не утверждение об удалении runtime объекта. Все неоднозначные candidates
+остаются в отчёте; missing/ambiguous world и filename scope тоже оставляют uncertainty.
+Properties связываются по **имени и типу**, со всеми matching slots для каждого set
+candidate. Полная семантика сохранённых значений ещё не проверена: uncertainty
+обязательна даже при единственном project match. Дополнительно `reference_scan`
+показывает schema-backed GUID/name wire references, включая nested native objects;
+форматы и границы API — `notes/savegame-payloads.md`. Ошибка reference decoder остаётся
+set uncertainty. Наличие декодированной ссылки не доказывает её runtime target.
+
+`project_input_changed: Option<bool>` сравнивает два уникальных project set inputs,
+включая outer class version/magic и object bytes. String sites нормализуются через
+reviewed `StrWalk`/`Remap` в отдельную временную таблицу; source bytes не меняются.
+Обычный transfer с remap поэтому не даёт ложного изменения. Непроверенные layouts,
+неверные string refs и missing/duplicate sets дают None с comparison issues.
+Это сравнение baseline/final authoring inputs, **не** сравнение сейва с историческим
+проектом и не обещание, что saved state устарел или успешно применится в native reader.
+
+Saved SectorPersistence имена сопоставляются без ASCII-регистра только с **main list
+мира сейва**, включая unselected entries. Наличие одноимённого SEC вне списка не
+создаёт target. Для каждого saved entry сохранены before/after candidates, startup и
+selection отдельно от saved enabled flag; missing/ambiguous resolution и saved дубли
+явно uncertain. `binding_changed` сравнивает эти candidates; `orphaned_by_plan`
+показывает потерю имени или owner/set. Entries сохраняют исходный порядок применения.
+
+`project_entries_before/after` отдельно показывают authored persistence того же owner,
+в world-scoped layers, по тому же sector name. `project_entries_changed` сравнивает
+имена/значения в порядке записей, без ложного изменения от переноса owner/слота.
+Сохранённый flag не отождествляется ни с authored persistence, ни с EnabledOnStartup.
+Rename сектора может оставить в сейве прежнее, теперь несвязанное имя, хотя authored
+project entry уже переписан. Родительский report и set uncertainties продолжают
+действовать на эти entries; runtime activation/load order не симулируются.
+
+`saved_entity_contents_checked`, runtime/migration flags остаются false. Новый API
+только читает, использует прежние mounted project/reference baseline guards и не
+меняет CompatibilityPolicy или savegame файлы.
+
+Воспроизведение existing runner (из `rust/`):
+
+```powershell
+./target/release/examples/compatibility_check.exe --savegame-payload-impacts <GAME> <SAVE_DIRECTORY>
+```
+
+Режим расширяет четыре прежних сценария: layer rename, subtree delete, sector rename,
+final composed noop. Общий проверочный слой подбирается среди небольших shared blocks,
+чтобы не строить полный graph для сотен пробных entity deletions большого первого
+слоя. Полный mounted project/reference baseline и исходные save bytes проверяются
+повторно в конце. JSON содержит counts, affected records/sets/properties и все saved
+SectorPersistence entries, не копируя полный payload каждого неизменённого набора.
+
+Проверено 2026-10-22: 346 workspace tests passed (один helper ignored), release audit
+и native provenance прошли; Clippy — 25 прежних library warnings, без новых в изменённых
+файлах. Два новых табличных tests покрывают rename/delete/unregister/transfer/rewrite/noop,
+нормализацию string remap, duplicate owners/sets/properties, unknown/native/malformed
+payloads, placeholders, world-only sector resolution, saved дубли, authored state changes,
+missing world и stale baseline refusal. Проверки read-only; backup не создаётся.
+
+На 7 сейвах выполнены 28 reports: 138912 records / 718716 sets / 1533972 properties /
+8080 saved sector entries. Counts, ranges, affected set/property metadata и все saved
+sector flags/имена сопоставлены с предыдущим независимо разобранным payload audit.
+Subtree delete оставляет 7 orphaned records / 77 sets; sector rename теряет 7 saved
+name bindings и меняет authored entry correspondence. Final noop не даёт ложных
+изменений. Семь исходных SHA256 и mounted project/template baseline прежние.
+Evidence: `build/tests/savegame-payload-impact-development/{impacts.json,result.json,
+sha256-before.json,sha256-after.json,native.json,test-final.log,build-final.log}`.
+Reproduction cross-check — локальный `build/verify-savegame-payload-impacts.py`.
+Установленные игровые файлы не менялись, runtime/save migration не проверены.
+
+## Native load order versus EditPlan
+
+`savegame_impact_with_load_order(&vfs, &refs, &save)` расширяет identity report полем
+`load_diagnostics`; у прежних API оно None. Для original и final graph отдельно
+воспроизводится native порядок из `notes/savegames.md` («Native порядок загрузки»):
+removed IDs убивают project entities до слоёв (`removed_kills`), затем слои мира в
+порядке SysDyn-reorder/main list/SEC с visit `Read`, `NoSavedBlock`,
+`SectorNotSaveGameRelevant`, `SysTempLayer` или `Uncertain`. `unread_blocks` — блоки
+сейва, которые не прочитает ни один слой: игра их игнорирует.
+
+Для каждого record (порядок индекса сейва) `before`/`after` содержат все visits:
+шаг, outcome (`Applied`, `MissingSelf`, `Spawned{attached}`, `MissingCreator`,
+`UncertainCreator`) и источник parent/creator на этот момент (`Project`, `Template`,
+`SavedEarlier`, `Removed`, `Missing`, `Null`). Spawned record видит только **предыдущие**
+spawns: parent из следующей записи даёт unattached entity. Creator-entity не
+классифицируется (`UncertainCreator`). Пустой visits = блок не читается; несколько —
+слой зарегистрирован в нескольких секторах. `changed_records` считает records с
+другой последовательностью outcome/parent/creator.
+
+Неизвестный `SaveGameRelevant`, невыбранный сектор, неоднозначная регистрация или
+несовпадение VFS/SEC написания имени без доказанного ключа дают `Uncertain` и
+`uncertain=true` у records — модель не угадывает. `LOAD_MODEL_ASSUMPTIONS` в отчёте
+перечисляет native основания, условия, подтверждённые в игре (ниже), и два
+оставшихся непроверенных. Это диагностика, не загрузка: runtime/migration flags
+остаются false, сейвы не меняются.
+
+### Сверка с игрой (2026-10-22)
+
+Dev-мод `save_trace` (OpenSpec 1.4.1) записал загрузку Risen_Save_0004 и Risen_Save_0000;
+`compatibility_check --savegame-load-dump <GAME> <SAVE> <NEW_JSON>` выдаёт прогноз модели
+(noop plan) по слоям и записям, `tools/check-save-trace-ingame.py <save_trace.log> <load> <json>`
+сверяет их по каждой записи. Итог: 0 расхождений, 4370 + 5068 записей.
+
+- Все 126 посещённых слоёв имеют entity context. 126 = 125 слоёв модели + `SysDynTemp_*`:
+  этого слоя нет в данных (SEC сектора SysDyn его не перечисляет), игра создаёт его в
+  рантайме и пропускает по имени — блока у него нет, результат модели тот же.
+- `GetFileName` = SEC-написание + `.lrent` для всех 125 слоёв и равно ключу сейва для
+  всех 123 прочитанных блоков. В World нет слоя, у которого VFS- и SEC-написание
+  различаются, поэтому этот случай остаётся непроверенным (`filename_uncertain`).
+- Каждый ненулевой parent (`Project`) и creator (`Template`) найден до lookup, как
+  предсказано; единственный `MissingSelf` (`Game_Start_NPC_01` #7) не найден и в игре.
+  В World нет SaveGameRelevant-секторов, не выбранных миром, — их ID map не проверена.
+- Оба spawn (0004) видны по сохранённому GUID после своей записи (SetID работает), parent
+  найден = `attached:true`.
+
+Evidence: `build/tests/save-trace-compare/{model-*.json,compare-*.json,sha256-*.json}`,
+трейс `build/tests/save-trace-ingame-2/`. SHA256 сейвов не изменились; `save_trace` убран из
+`bin/mods` (копия в `removed-from-bin/`).
+
+Воспроизведение (из `rust/`):
+
+```powershell
+./target/release/examples/compatibility_check.exe --savegame-load-impacts <GAME> <SAVE_DIRECTORY>
+```
+
+Проверено 2026-10-22: табличный test `load_order_replays_native_branches_over_original_and_final_graphs`
+(SysDyn reorder, SysDynTemp, non-relevant сектор, unread/stray blocks, removed kill,
+forward/backward spawned parent, missing/entity creator, delete/unregister/rename layer,
+неизвестный SaveGameRelevant); 350 workspace tests passed. Native check — 15 load-order
+сайтов в `tools/check-savegame-compatibility.py`.
+
+На 7 сейвах, 28 reports по 34728 records: каждый saved block читается ровно одним слоем,
+unread blocks и uncertain records — 0. 192 слоя каждый раз пропускаются как
+SaveGameRelevant=false, и ни у одного из них нет блока; ещё 1–2 relevant слоя на сейв
+не имеют блока (`NoSavedBlock`). Это согласуется с симметричным native writer. Обе spawned записи (Risen_Save_0004) — `Spawned{attached:true}`
+с template creator и project parent. В четырёх сейвах native record
+`Game_Start_NPC_01.lrent` #7 `{C8E7624E-7A7E-499F-BEB2-146DDA870AEC}` даёт `MissingSelf`:
+GUID нет ни в mounted project, ни в templates, игра пропустила бы его payload
+(связано с OpenSpec 3.2). Для `BD_Waterfall_NPC.lrent`: layer rename — 2 records
+перестают читаться, delete — 1 `MissingSelf`, sector rename и noop — 0 изменений.
+SHA256 сейвов и mounted baseline прежние. Evidence
+`build/tests/savegame-load-order-development/{impacts.json,result.json,native.json,test.log,
+clippy.log,sha256-before.json,sha256-after.json}`. Runtime проверка не выполнялась.

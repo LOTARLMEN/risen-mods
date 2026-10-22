@@ -37,10 +37,18 @@ pub struct EditPlan {
     preserve_missing: bool,
     /// Explicit set_sector_persistence targets: (world, lowercase sector name).
     persistence: BTreeSet<(String, String)>,
+    /// Mounted Projects.prj bound by `list_world`; its edit lives in `changes`.
+    project_list: Option<Arc<[u8]>>,
     changes: BTreeMap<String, Vec<u8>>,
+    /// Native spelling of registry document keys that are not all lowercase; new files are
+    /// written with it, because the engine compares some file names case-sensitively.
+    spellings: BTreeMap<String, String>,
     /// Removed loose overrides: the packed copy they reveal, or None when the file disappears.
     removals: BTreeMap<String, Option<Arc<[u8]>>>,
 }
+
+/// Registry-style key of the project list (`gCProject`); not a registry document.
+pub const PROJECT_LIST: &str = "data/common/projects/projects.prj";
 
 impl Index {
     pub(super) fn unique(&self, kind: FileKind, spec: &str) -> Result<String> {
@@ -74,9 +82,32 @@ impl Index {
         Ok(edges)
     }
 
+    /// `changes` keys are registry keys or, for new documents, their native spelling.
     pub(super) fn edit(&self, changes: BTreeMap<String, Vec<u8>>) -> Result<EditPlan> {
+        let mut spellings: BTreeMap<_, _> = self
+            .documents
+            .iter()
+            .filter(|(p, d)| **p != d.spelling)
+            .map(|(p, d)| (p.clone(), d.spelling.clone()))
+            .collect();
+        let mut keyed = BTreeMap::new();
+        for (path, bytes) in changes {
+            let key = path.to_ascii_lowercase();
+            if key != path && kind(&key).is_ok() && key.starts_with(&format!("{PROJECTS}/")) {
+                if spellings.get(&key).is_some_and(|old| *old != path) {
+                    return Err(format!("{path}: document exists with another spelling"));
+                }
+                spellings.insert(key.clone(), path);
+                keyed.insert(key, bytes);
+            } else {
+                keyed.insert(path, bytes);
+            }
+        }
+        let changes = keyed;
         let plan = EditPlan {
+            spellings,
             template_baseline: None,
+            project_list: None,
             preserve_missing: false,
             persistence: BTreeSet::new(),
             removals: BTreeMap::new(),
@@ -112,12 +143,7 @@ impl Index {
     fn layer_edit(&self, sector: &str, layer: &str, add: bool) -> Result<EditPlan> {
         let sector = self.unique(FileKind::Sector, sector)?;
         let layer = self.unique(FileKind::Layer, layer)?;
-        let name = layer
-            .rsplit('/')
-            .next()
-            .unwrap()
-            .strip_suffix(".lrent")
-            .unwrap();
+        let name = self.stem(&layer, FileKind::Layer);
         // Serialized lists cannot express a directory, even when the caller supplied one.
         if self.unique(FileKind::Layer, name)? != layer {
             return Err("layer basename resolves to a different file".into());
@@ -200,12 +226,7 @@ impl Index {
         }
         let sector = self.unique(FileKind::Sector, sector)?;
         self.checked_edges(&sector)?;
-        let name = sector
-            .rsplit('/')
-            .next()
-            .unwrap()
-            .strip_suffix(".sec")
-            .unwrap();
+        let name = self.stem(&sector, FileKind::Sector);
         if self.unique(FileKind::Sector, name)? != sector {
             return Err("sector basename resolves to a different file".into());
         }
@@ -287,7 +308,38 @@ impl EditPlan {
     ) -> Result<()> {
         let mut changes = self.changes.clone();
         changes.extend(edits);
-        self.replace(changes, self.removals.clone(), Some(baseline))
+        self.replace(changes, self.removals.clone(), Some(baseline), self.project_list.clone())
+    }
+
+    /// Add `name` to the mounted Projects.prj in this plan, so New Game can find the world.
+    /// The world's `<name>.wrl` must be a unique world document of the final registry; the
+    /// list file is bound to its current mounted bytes and written as a loose override.
+    pub fn list_world(&mut self, vfs: &GameVfs, name: &str) -> Result<()> {
+        let mounted: Arc<[u8]> = vfs
+            .read(vfs.find(PROJECTS, PROJECT_LIST).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?
+            .into();
+        if self.project_list.as_ref().is_some_and(|b| *b != mounted) {
+            return Err("mounted project list differs from the plan baseline".into());
+        }
+        let current = self
+            .changes
+            .get(PROJECT_LIST)
+            .map_or(mounted.as_ref(), Vec::as_slice);
+        let list = crate::project_list::ProjectList::read(current)
+            .map_err(|e| e.to_string())?
+            .with_world(name)?;
+        let mut changes = self.changes.clone();
+        changes.insert(PROJECT_LIST.to_owned(), list.write());
+        let templates = self.template_baseline.clone();
+        self.replace(changes, self.removals.clone(), templates, Some(mounted))
+    }
+
+    fn side_baseline(&self, path: &str) -> Option<&Arc<[u8]>> {
+        if path == PROJECT_LIST {
+            return self.project_list.as_ref();
+        }
+        self.template_baseline.as_ref().and_then(|b| b.get(path))
     }
 
     /// Final reference graph for planning subsequent edits; the original mounted
@@ -359,7 +411,7 @@ impl EditPlan {
     pub(super) fn original_bytes(&self, path: &str) -> Option<&[u8]> {
         self.baseline
             .get(path)
-            .or_else(|| self.template_baseline.as_ref().and_then(|b| b.get(path)))
+            .or_else(|| self.side_baseline(path))
             .map(AsRef::as_ref)
     }
 
@@ -384,6 +436,12 @@ impl EditPlan {
             return Err("registry plans have different template baselines".into());
         }
         let templates = self.template_baseline.clone().or(other.template_baseline);
+        if let (Some(a), Some(b)) = (&self.project_list, &other.project_list)
+            && a != b
+        {
+            return Err("registry plans have different project list baselines".into());
+        }
+        let project_list = self.project_list.clone().or(other.project_list);
         let mut changes = self.changes.clone();
         for (path, bytes) in other.changes {
             if changes.get(&path).is_some_and(|old| *old != bytes) {
@@ -401,7 +459,8 @@ impl EditPlan {
         if removals.keys().any(|p| changes.contains_key(p)) {
             return Err("registry plans both write and remove one document".into());
         }
-        self.replace(changes, removals, templates)?;
+        self.add_spellings(other.spellings)?;
+        self.replace(changes, removals, templates, project_list)?;
         self.preserve_missing = preserve_missing;
         self.persistence.extend(other.persistence);
         Ok(())
@@ -430,6 +489,18 @@ impl EditPlan {
             }
         }
         let templates = self.template_baseline.clone().or(next.template_baseline);
+        // The next plan must see this plan's list output, like a later template edit.
+        if let Some(new) = &next.project_list {
+            let expected = self
+                .changes
+                .get(PROJECT_LIST)
+                .map(Vec::as_slice)
+                .or(self.project_list.as_deref());
+            if expected.is_some_and(|e| e != new.as_ref()) {
+                return Err("next project list plan is not based on this preview".into());
+            }
+        }
+        let project_list = self.project_list.clone().or(next.project_list);
         let mut changes = self.changes.clone();
         let mut removals = self.removals.clone();
         for (path, bytes) in next.changes {
@@ -448,9 +519,20 @@ impl EditPlan {
             changes.remove(&path);
             removals.insert(path, revealed);
         }
-        self.replace(changes, removals, templates)?;
+        self.add_spellings(next.spellings)?;
+        self.replace(changes, removals, templates, project_list)?;
         self.preserve_missing = preserve_missing;
         self.persistence.extend(next.persistence);
+        Ok(())
+    }
+
+    fn add_spellings(&mut self, other: BTreeMap<String, String>) -> Result<()> {
+        for (key, spelling) in other {
+            if self.spellings.get(&key).is_some_and(|old| *old != spelling) {
+                return Err(format!("{spelling}: registry plans spell one document differently"));
+            }
+            self.spellings.insert(key, spelling);
+        }
         Ok(())
     }
 
@@ -459,24 +541,32 @@ impl EditPlan {
         mut changes: BTreeMap<String, Vec<u8>>,
         removals: BTreeMap<String, Option<Arc<[u8]>>>,
         templates: Option<BTreeMap<String, Arc<[u8]>>>,
+        project_list: Option<Arc<[u8]>>,
     ) -> Result<()> {
         changes.retain(|p, bytes| {
             self.baseline
                 .get(p)
                 .or_else(|| templates.as_ref().and_then(|t| t.get(p)))
+                .or_else(|| project_list.as_ref().filter(|_| p == PROJECT_LIST))
                 .is_none_or(|old| old.as_ref() != bytes)
         });
         let candidate = Self {
             baseline: self.baseline.clone(),
             template_baseline: templates,
+            project_list,
             preserve_missing: self.preserve_missing,
             persistence: self.persistence.clone(),
             changes,
+            spellings: self.spellings.clone(),
             removals,
         };
         candidate.after()?;
         *self = candidate;
         Ok(())
+    }
+
+    pub(super) fn spelling<'a>(&'a self, path: &'a str) -> &'a str {
+        self.spellings.get(path).map_or(path, String::as_str)
     }
 
     fn index(&self, edited: bool) -> Result<Index> {
@@ -488,12 +578,12 @@ impl EditPlan {
                 (true, Some(Some(revealed))) => revealed,
                 (true, None) => self.changes.get(path).map(Vec::as_slice).unwrap_or(baseline),
             };
-            builder.add(path, bytes)?;
+            builder.add(self.spelling(path), bytes)?;
         }
         if edited {
             for (path, bytes) in &self.changes {
-                if !self.baseline.contains_key(path) && !path.ends_with(".tple") {
-                    builder.add(path, bytes)?;
+                if !self.baseline.contains_key(path) && !path.ends_with(".tple") && path != PROJECT_LIST {
+                    builder.add(self.spelling(path), bytes)?;
                 }
             }
         }
@@ -558,6 +648,24 @@ impl EditPlan {
                     return Err("template edits require an existing bound template baseline".into());
                 }
                 crate::tple::Tple::read(bytes).map_err(|e| e.to_string())?;
+                continue;
+            }
+            if path == PROJECT_LIST {
+                let read = |b: &[u8]| {
+                    crate::project_list::ProjectList::read(b).map_err(|e| e.to_string())
+                };
+                let old = read(self.project_list.as_deref().ok_or(
+                    "project list edits require a bound mounted baseline",
+                )?)?;
+                // Native import resolves `<name>.wrl` by file name; a newly listed name must
+                // reach exactly one world document of the final registry.
+                for name in read(bytes)?.world_names() {
+                    if !name.is_empty() && !old.lists(name) {
+                        index
+                            .resolve(FileKind::World, &format!("{name}.wrl"))
+                            .require()?;
+                    }
+                }
                 continue;
             }
             if matches!(index.documents[path].contents, Contents::List(_)) {
@@ -717,8 +825,8 @@ impl EditPlan {
             .iter()
             .filter(|r| reviewed_layers.contains(&r.source.document))
         {
-            if self.preserve_missing
-                && !added.contains(&reference.source.document)
+            if (self.preserve_missing && !added.contains(&reference.source.document)
+                || references::Index::runtime_tolerates_missing(reference))
                 && refs.retains_missing_reference(final_refs, reference)
             {
                 continue;
@@ -798,10 +906,7 @@ impl EditPlan {
         let mut result: Option<document::Plan> = None;
         let mut expected = BTreeMap::new();
         for (path, bytes) in &self.changes {
-            let baseline = self
-                .baseline
-                .get(path)
-                .or_else(|| self.template_baseline.as_ref().and_then(|t| t.get(path)));
+            let baseline = self.baseline.get(path).or_else(|| self.side_baseline(path));
             let scope = if path.ends_with(".tple") {
                 "data/common/templates"
             } else {
@@ -812,19 +917,10 @@ impl EditPlan {
             let dest = document::resolve_path(&if baseline.is_some() {
                 fresh.find(scope, path)?.loose.clone()
             } else {
-                fresh.root.join(path)
+                fresh.root.join(self.spelling(path))
             })?;
             checked_destination(&fresh, path, &dest)?;
-            let plan = if let Some(baseline) = self
-                .baseline
-                .get(path)
-                .or_else(|| self.template_baseline.as_ref().and_then(|t| t.get(path)))
-            {
-                let scope = if path.ends_with(".tple") {
-                    "data/common/templates"
-                } else {
-                    PROJECTS
-                };
+            let plan = if let Some(baseline) = baseline {
                 let entry = fresh.find(scope, path)?;
                 if document::resolve_path(&entry.loose)? != dest {
                     return Err("remapped project destinations require explicit staging".into());
@@ -877,6 +973,10 @@ impl EditPlan {
             expected,
             removed,
             mountlist: std::fs::read(fresh.root.join("bin/mountlist_packed.ini"))?,
+            project_list: self
+                .project_list
+                .clone()
+                .filter(|_| self.changes.contains_key(PROJECT_LIST)),
         })?;
         Ok(result)
     }
@@ -889,6 +989,8 @@ pub(crate) struct SaveGuard {
     /// Removed overrides and the packed copy each must reveal.
     removed: BTreeMap<PathBuf, Option<Arc<[u8]>>>,
     mountlist: Vec<u8>,
+    /// Mounted Projects.prj bytes the written list was planned from.
+    project_list: Option<Arc<[u8]>>,
 }
 impl SaveGuard {
     pub(crate) fn validate(&self, changes: &[document::FileChange]) -> Result<()> {
@@ -901,12 +1003,20 @@ impl SaveGuard {
         let snapshot = EditPlan {
             baseline: self.baseline.clone(),
             template_baseline: None,
+            project_list: None,
             preserve_missing: false,
             persistence: BTreeSet::new(),
             changes: BTreeMap::new(),
+            spellings: BTreeMap::new(),
             removals: BTreeMap::new(),
         };
         snapshot.index(false)?.verify_vfs(&fresh)?;
+        if let Some(list) = &self.project_list {
+            let entry = fresh.find(PROJECTS, PROJECT_LIST).map_err(|e| e.to_string())?;
+            if fresh.read(entry).map_err(|e| e.to_string())?.as_slice() != list.as_ref() {
+                return Err("project list changed after planning".into());
+            }
+        }
         if fresh.no_physical {
             return Err("NoPhysical=true: registration overrides would be ignored".into());
         }
@@ -940,10 +1050,10 @@ impl SaveGuard {
                 .replace('\\', "/");
             checked_destination(&fresh, &virtual_path, path).map_err(|e| e.to_string())?;
             let is_template = virtual_path.to_ascii_lowercase().ends_with(".tple");
+            let lower = virtual_path.to_ascii_lowercase();
             if is_template
-                || self
-                    .baseline
-                    .contains_key(&virtual_path.to_ascii_lowercase())
+                || self.baseline.contains_key(&lower)
+                || (lower == PROJECT_LIST && self.project_list.is_some())
             {
                 let mounted = fresh
                     .find(

@@ -146,13 +146,14 @@ impl Index {
         donor_metadata(world, false)?;
         donor_metadata(sector, true)?;
         let stem = format!("{name}_Main");
-        let base = project_path(&format!("{PROJECTS}/{name}"))?;
-        let destination = |suffix: &str| project_path(&format!("{base}/{name}{suffix}"));
+        // New documents keep the requested spelling (see native_path).
+        let base = native_path(&format!("{PROJECTS}/{name}"))?;
+        let destination = |suffix: &str| native_path(&format!("{base}/{name}{suffix}"));
         let world_dest = destination(".wrl")?;
         let list_dest = destination(".wrldatasc")?;
         let local_dest = destination("_local.wrldatasc")?;
-        let sector_dest = project_path(&format!("{base}/{stem}.sec"))?;
-        let layer_dest = project_path(&format!("{base}/{stem}.lrent"))?;
+        let sector_dest = native_path(&format!("{base}/{stem}.sec"))?;
+        let layer_dest = native_path(&format!("{base}/{stem}.lrent"))?;
         // Reserve even an omitted optional local basename: it must not attach an old list.
         for (kind, path) in [
             (FileKind::World, &world_dest),
@@ -231,10 +232,10 @@ impl Index {
                 return Err("new system sector basename already exists".into());
             }
         }
-        let base = project_path(&format!("{PROJECTS}/{name}"))?;
+        let base = native_path(&format!("{PROJECTS}/{name}"))?;
         let main_stem = format!("{name}_Main");
-        let sector_path = project_path(&format!("{base}/{stem}.sec"))?;
-        let layer_path = project_path(&format!("{base}/{stem}.lrent"))?;
+        let sector_path = native_path(&format!("{base}/{stem}.sec"))?;
+        let layer_path = native_path(&format!("{base}/{stem}.lrent"))?;
         let mut layer = persistence::new_layer(
             &self.documents[&donor].baseline,
             &[(&main_stem, true), (&stem, true)],
@@ -250,8 +251,13 @@ impl Index {
         {
             return Err("new persistence layer has unreviewed dependencies".into());
         }
-        let mut changes = base_plan.changes().clone();
-        let main_sector_path = project_path(&format!("{base}/{main_stem}.sec"))?;
+        // Re-key by native spelling so the rebuilt plan keeps the base world's file names.
+        let mut changes: BTreeMap<_, _> = base_plan
+            .changes()
+            .iter()
+            .map(|(p, b)| (base_plan.spelling(p).to_owned(), b.clone()))
+            .collect();
+        let main_sector_path = native_path(&format!("{base}/{main_stem}.sec"))?;
         let mut sector = ProjectFile::read(&changes[&main_sector_path])
             .map_err(|e| e.to_string())?
             .sector_like(&[])?;
@@ -263,16 +269,25 @@ impl Index {
             unreachable!()
         };
         data.layers.push(reference);
-        changes.insert(sector_path, sector.write());
-        changes.insert(layer_path, layer.write());
+        changes.insert(sector_path.clone(), sector.write());
+        changes.insert(layer_path.clone(), layer.write());
         for suffix in [".wrldatasc", "_local.wrldatasc"] {
-            let path = project_path(&format!("{base}/{name}{suffix}"))?;
+            let path = native_path(&format!("{base}/{name}{suffix}"))?;
             if let Some(bytes) = changes.get_mut(&path) {
                 let mut list = WorldData::read(bytes).map_err(|e| e.to_string())?;
                 list.set_sector(&stem, true).map_err(|e| e.to_string())?;
                 *bytes = list.write();
             }
         }
-        self.edit(changes)
+        let plan = self.edit(changes)?;
+        // gCWorld::GetSystemSector matches ms_strDynamicEntitySector ("SysDyn") in the file
+        // base name case-sensitively; a lowercased file loses the system sector at unload.
+        for path in [&sector_path, &layer_path] {
+            let key = path.to_ascii_lowercase();
+            if !plan.spelling(&key).rsplit('/').next().unwrap().contains("SysDyn") {
+                return Err(format!("{key}: system sector file lost its native SysDyn spelling"));
+            }
+        }
+        Ok(plan)
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use risen_formats::project_list::ProjectList;
 use risen_formats::registry::WorldDonors;
 const DONORS: WorldDonors<'static> = WorldDonors {
     world: "w",
@@ -291,6 +292,51 @@ fn new_persistence_world_accepts_composed_transfer_with_disabled_state_and_resto
     assert!(graph
         .create_world_with_persistence("Fresh", DONORS, None, "sys")
         .is_err());
+}
+
+#[test]
+fn new_files_and_transferred_list_entries_keep_native_spelling() {
+    // gCWorld::GetSystemSector finds "SysDyn" in the file base name case-sensitively.
+    let t = staged(false);
+    t.write(&format!("{BASE}/sys.lrent"), &system_donor().write());
+    t.write(&format!("{BASE}/Plane_Intern.sec"), &sector(&[], 1, Some(1)));
+    t.write(
+        &format!("{BASE}/w.wrldatasc"),
+        b"[Sector.List]
+a=true
+Plane_Intern=true
+",
+    );
+    let (vfs, graph, refs) = open(&t);
+    let mut plan = graph
+        .create_world_with_persistence("Fresh", DONORS, None, "sys")
+        .unwrap();
+    let transfer = plan
+        .preview()
+        .unwrap()
+        .transfer_sector("plane_intern", "w", "Fresh", true, None)
+        .unwrap();
+    plan.then(transfer).unwrap();
+    let report = plan.save(&vfs, &refs).unwrap().apply().unwrap();
+    let mut names: Vec<_> = std::fs::read_dir(t.0.join(NEW))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    let dir = std::fs::read_dir(t.0.join(BASE))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .find(|n| n.eq_ignore_ascii_case("fresh"));
+    assert_eq!(dir.as_deref(), Some("Fresh"), "{names:?}");
+    assert_eq!(names[..4], ["Fresh.wrl", "Fresh.wrldatasc", "Fresh_Main.lrent", "Fresh_Main.sec"]);
+    assert!(names[4].starts_with("SysDyn_") && names[4].ends_with(".lrent"), "{names:?}");
+    assert!(names[5].starts_with("SysDyn_") && names[5].ends_with(".sec"), "{names:?}");
+    let list = WorldData::read(&std::fs::read(t.0.join(NEW).join("Fresh.wrldatasc")).unwrap()).unwrap();
+    let listed: Vec<_> = list.sectors().iter().map(|s| s.name.clone()).collect();
+    assert!(listed.contains(&"Plane_Intern".to_owned()), "{listed:?}");
+    assert!(listed.iter().any(|n| n.starts_with("SysDyn_")), "{listed:?}");
+    transactions::restore_documents(report.backup.as_ref().unwrap(), false).unwrap();
+    assert!(!t.0.join(NEW).exists());
 }
 
 #[test]
@@ -813,4 +859,105 @@ fn imported_header_paths_and_nonempty_embedded_sector_arrays_refuse() {
         assert!(graph.create_world("Fresh", DONORS, None).is_err());
         assert!(!t.0.join(NEW).exists());
     }
+}
+
+fn project_list(worlds: &[&str]) -> Vec<u8> {
+    // Stock gCProject layout: empty Worlds property, names in the class data.
+    let mut file = ProjectFile::read(&world("x.wrldatasc")).unwrap();
+    file.archive.strings = vec!["gCProject".into()];
+    let mut data = risen_formats::bin_io::Writer::default();
+    data.u16(200);
+    data.u32(worlds.len() as u32);
+    for w in worlds {
+        let index = file.archive.intern(w);
+        index.write(&mut data);
+    }
+    let body = file.root.body.as_mut().unwrap();
+    body.class = risen_formats::archive::StrRef(0);
+    body.props.list.clear();
+    body.data = ClassData::Raw(data.buf);
+    let mut w = risen_formats::bin_io::Writer::default();
+    w.u32(0xD0DE_FADE);
+    file.root.write(&mut w);
+    risen_formats::archive::Archive { body: w.buf, ..file.archive.clone() }.write()
+}
+
+fn listed(t: &Temp) -> Vec<String> {
+    let list = ProjectList::read(&read(t, "Projects.prj")).unwrap();
+    list.world_names().into_iter().map(str::to_owned).collect()
+}
+
+#[test]
+fn listed_world_is_written_to_the_project_list_in_the_same_transaction() {
+    for persistence in [false, true] {
+        let t = staged(false);
+        let original = project_list(&["w"]);
+        t.write(&format!("{BASE}/Projects.prj"), &original);
+        t.write(&format!("{BASE}/sys.lrent"), &system_donor().write());
+        let (vfs, graph, refs) = open(&t);
+        let mut edit = if persistence {
+            graph.create_world_with_persistence("Fresh", DONORS, None, "sys")
+        } else {
+            graph.create_world("Fresh", DONORS, None)
+        }
+        .unwrap();
+        let files = edit.changes().len();
+        edit.list_world(&vfs, "Fresh").unwrap();
+        assert_eq!(edit.changes().len(), files + 1);
+        // The same name in any case, or a name without a world document, refuses unchanged.
+        for name in ["fresh", "W", "Other"] {
+            assert!(edit.list_world(&vfs, name).is_err(), "{name}");
+            assert_eq!(edit.changes().len(), files + 1);
+        }
+        let report = edit.save(&vfs, &refs).unwrap().apply().unwrap();
+        assert_eq!(listed(&t), ["w", "Fresh"]);
+        let after = ProjectList::read(&read(&t, "Projects.prj")).unwrap();
+        assert_eq!(after.archive.strings[..2], ["gCProject", "w"]);
+        assert!(t.0.join(format!("{NEW}/fresh.wrl")).exists());
+        transactions::restore_documents(report.backup.as_ref().unwrap(), false).unwrap();
+        assert_eq!(read(&t, "Projects.prj"), original);
+        assert!(!t.0.join(NEW).exists());
+    }
+}
+
+#[test]
+fn project_list_needs_a_mounted_file_and_is_rechecked_before_any_write() {
+    let t = staged(false);
+    let (vfs, graph, _) = open(&t);
+    let mut edit = graph.create_world("Fresh", DONORS, None).unwrap();
+    assert!(edit.list_world(&vfs, "Fresh").is_err());
+    let files = edit.changes().len();
+    assert_eq!(files, 4);
+    t.write(&format!("{BASE}/Projects.prj"), &project_list(&["w"]));
+    let (vfs, graph, refs) = open(&t);
+    let mut edit = graph.create_world("Fresh", DONORS, None).unwrap();
+    edit.list_world(&vfs, "Fresh").unwrap();
+    let plan = edit.save(&vfs, &refs).unwrap();
+    t.write(&format!("{BASE}/Projects.prj"), &project_list(&["w", "Late"]));
+    assert!(plan.apply().is_err());
+    assert!(!t.0.join("risen-mods/backup").exists());
+    assert!(!t.0.join(format!("{NEW}/fresh_main.sec")).exists());
+    assert_eq!(listed(&t), ["w", "Late"]);
+}
+
+#[test]
+fn project_list_edits_compose_through_then_and_merge() {
+    let t = staged(false);
+    t.write(&format!("{BASE}/Projects.prj"), &project_list(&["w"]));
+    let (vfs, graph, _) = open(&t);
+    let mut first = graph.create_world("Fresh", DONORS, None).unwrap();
+    first.list_world(&vfs, "Fresh").unwrap();
+    let mut second = first.preview().unwrap().create_world("Second", DONORS, None).unwrap();
+    // A later plan binds the mounted list, not the first plan's output.
+    second.list_world(&vfs, "Second").unwrap();
+    assert!(first.then(second).is_err());
+    let mut other = graph.create_world("Other", DONORS, None).unwrap();
+    other.list_world(&vfs, "Other").unwrap();
+    // Both independent outputs are different lists of the same file.
+    assert!(first.merge(other).is_err());
+    let unlisted = graph.create_world("Other", DONORS, None).unwrap();
+    first.merge(unlisted).unwrap();
+    first.list_world(&vfs, "Other").unwrap();
+    let list = ProjectList::read(&first.changes()[risen_formats::registry::PROJECT_LIST]).unwrap();
+    assert_eq!(list.world_names(), ["w", "Fresh", "Other"]);
 }

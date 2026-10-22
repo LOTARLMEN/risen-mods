@@ -237,6 +237,7 @@ pub fn scoped_path(root: &Path, relative: &str, scope: Scope) -> Result<PathBuf>
         relative.starts_with("data/common/physics/") && ext.ends_with("._xcom"));
     let document = scope == Scope::Documents && (
         relative.starts_with("data/common/projects/") && ext.ends_with(".wrl") ||
+        ext == "data/common/projects/projects.prj" ||
         relative.starts_with("data/common/templates/") && ext.ends_with(".tple") ||
         relative.starts_with("data/compiled/strings/") && ext.ends_with(".tab"));
     let file = scope == Scope::File && !relative.contains('/') &&

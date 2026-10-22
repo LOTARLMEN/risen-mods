@@ -5,6 +5,8 @@ use risen_formats::{
     savegame::{Limits, SaveGame},
 };
 use std::io::Write;
+#[path = "savegame/references.rs"]
+mod saved_references;
 
 struct Fixture {
     raw: Vec<u8>,
@@ -261,6 +263,8 @@ fn saved_payloads_keep_envelopes_inline_objects_and_sector_states_without_guessi
         let entries = payload.sets[1].sector_persistence().unwrap().unwrap();
         assert!(payload.sets[1].sector_persistence_with_limit(2).is_err());
         assert!(payload.sets[1].sector_persistence_with_limit(3).is_ok());
+        assert!(payload.sets[1].references_with_limits(risen_formats::savegame::SavedReferenceLimits {items:2,depth:16}).is_err());
+        assert!(payload.sets[1].references_with_limits(risen_formats::savegame::SavedReferenceLimits {items:3,depth:16}).is_ok());
         assert_eq!(
             entries
                 .iter()

@@ -51,6 +51,8 @@ pub struct Node {
     pub document: String,
     pub entity: usize,
     pub name: String,
+    /// Property set classes of the entity (gCAnchor_PS, ...), for class-dependent name rules.
+    pub classes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -199,7 +201,8 @@ impl Builder {
             }
             // Serialized identities, including roots/prefab instances. Native helper-parent
             // redirection is separate from the identity stored in a proxy.
-            scan.node(Namespace::Template, entity.id, i, name.unwrap_or(""));
+            let classes = entity.set_classes(template.strings());
+            scan.node(Namespace::Template, entity.id, i, name.unwrap_or(""), &classes);
             let location = Location {
                 document: path.clone(),
                 entity: Some(i),
@@ -520,6 +523,15 @@ impl Index {
             .map(|(key, _)| key.guid)
     }
 
+    /// Template GUIDs an eCTemplateEntityProxy resolves uniquely.
+    pub fn unique_template_guids(&self) -> impl Iterator<Item = [u8; 16]> + '_ {
+        self.nodes
+            .keys()
+            .filter(|key| key.namespace == Namespace::Template)
+            .filter(|key| matches!(self.resolve(**key), Resolution::Unique(_)))
+            .map(|key| key.guid)
+    }
+
     /// Exact baseline binding; indices/owners from a different or modified layer are refused.
     pub fn verify_layer(&self, path: &str, layer: &Lrent) -> Result<()> {
         let path = document_key(path)?;
@@ -590,6 +602,39 @@ impl Index {
             .filter(|(p, _)| p.ends_with(".tple"))
             .map(|(p, d)| (p.clone(), d.baseline.clone()))
             .collect()
+    }
+
+    /// Navigation proxies whose missing targets the runtime tolerates, so an already-missing
+    /// target may travel with its owner into transfers and new registrations as well.
+    /// Native Game.dll: every read of gCNavigation_PS.LastUseableNavigationZoneProxy is
+    /// null-checked and UpdateZoneIDs/SetLastUseableNavPosition 0x934f80 rewrite it while
+    /// navigating; gCWaterZone_PS::CreateEmitter 0x945550 spawns a new emitter from
+    /// EmitterTemplate when Emitter does not resolve; gCNegZone_PS/gCPrefPath_PS CreatePSObject
+    /// copy the zone ID into the runtime object for comparison only. Vanilla data carries one
+    /// sentinel GUID per field on thousands of NPCs/templates (OpenSpec 3.1b survey).
+    const RUNTIME_TOLERATED_MISSING: &[&str] = &[
+        "gCNavigation_PS/properties:LastUseableNavigationZoneProxy",
+        "gCNavigation_PS/properties:Routines//working_point",
+        "gCNavigation_PS/properties:Routines//relaxing_point",
+        "gCNavigation_PS/properties:Routines//sleeping_point",
+        "gCNegZone_PS/properties:ZoneEntityProxy",
+        "gCPrefPath_PS/properties:ZoneEntityProxy",
+        "gCWaterZone_PS/properties:Emitter",
+    ];
+
+    pub fn runtime_tolerates_missing(reference: &Reference) -> bool {
+        if reference.target.namespace != Namespace::Entity {
+            return false;
+        }
+        let field: String = reference
+            .source
+            .field
+            .split(['[', ']'])
+            .step_by(2)
+            .collect();
+        Self::RUNTIME_TOLERATED_MISSING
+            .iter()
+            .any(|f| field.strip_suffix(f).is_some_and(|p| p.is_empty() || p.ends_with('/')))
     }
 
     /// A name edit/deletion may retain a known already-missing GUID dependency. Match the
@@ -739,6 +784,16 @@ impl Index {
         required: &BTreeSet<[u8; 16]>,
         required_names: &BTreeMap<String, Key>,
     ) -> Result<SaveGuard> {
+        self.save_guard_with_templates(required, &BTreeSet::new(), required_names)
+    }
+
+    /// Like `save_guard_with_names`, plus template GUIDs that must stay unique templates.
+    pub(crate) fn save_guard_with_templates(
+        &self,
+        required: &BTreeSet<[u8; 16]>,
+        required_templates: &BTreeSet<[u8; 16]>,
+        required_names: &BTreeMap<String, Key>,
+    ) -> Result<SaveGuard> {
         let root = self
             .mounted_root
             .clone()
@@ -753,6 +808,10 @@ impl Index {
                 namespace: Namespace::Entity,
                 guid,
             })
+            .chain(required_templates.iter().map(|&guid| Key {
+                namespace: Namespace::Template,
+                guid,
+            }))
             .collect();
         for key in &required {
             self.require(*key)?;
@@ -970,7 +1029,7 @@ impl Scan {
             gaps: self.gaps,
         }
     }
-    fn node(&mut self, namespace: Namespace, id: PropertyId, entity: usize, name: &str) {
+    fn node(&mut self, namespace: Namespace, id: PropertyId, entity: usize, name: &str, classes: &[&str]) {
         self.nodes.push(Node {
             key: Key {
                 namespace,
@@ -979,6 +1038,7 @@ impl Scan {
             document: self.document.clone(),
             entity,
             name: name.into(),
+            classes: classes.iter().map(|c| c.to_string()).collect(),
         });
     }
     fn reference(&mut self, source: &Location, namespace: Namespace, id: PropertyId) {
@@ -1073,6 +1133,7 @@ impl Scan {
                         strings
                             .get(entity.name.0 as usize)
                             .map_or("", String::as_str),
+                        &entity.set_classes(strings),
                     );
                     let location = Location {
                         document: self.document.clone(),

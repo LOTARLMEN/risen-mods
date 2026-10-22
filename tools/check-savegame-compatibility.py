@@ -226,12 +226,51 @@ def main():
             at = image.off(target)
             assert image.d[at:at+6] == b'\xb8'+struct.pack('<I',value)+b'\xc3'
         evidence['saved_set_profiles'].append(profile)
+    # Native load order replayed by EditPlan::savegame_impact_with_load_order.
+    evidence['load_order'] = []
+    for rva, symbol in [(0x995e79, '?GetEntity@eCSceneAdmin@@'),   # removed IDs first
+                        (0x995ea8, '?Kill@eCEntity@@'),
+                        (0x995ec4, '?KillEntities@eCEntityAdmin@@'),  # flushed before layers
+                        (0x995767, '?Contains@bCString@@')]:         # SysDyn reorder test
+        at = pe.off(rva)
+        assert pe.d[at:at + 2] == b'\xff\x15', hex(rva)
+        imported = pe.iat[rva + 6 + struct.unpack_from('<i', pe.d, at + 2)[0]]
+        assert imported.split('!', 1)[1].startswith(symbol), (hex(rva), imported)
+        evidence['load_order'].append({'module': 'Game.dll', 'rva': hex(rva), 'import': imported})
+    for image, module, rva, target in [
+        (pe, 'Game.dll', 0x8cfb30, 0x8d0110),  # layer read skips IsSysTempLayer
+        (pe, 'Game.dll', 0x9959e8, 0x996ed0),  # OnRead imports sectors in reordered list order
+        (pe, 'Game.dll', 0x996fec, 0x9967f0),  # ImportSector appends via InsertSector
+        (pe, 'Game.dll', 0x9914e4, 0x991a10),  # SEC OnRead imports layers in file order
+        (engine, 'Engine.dll', 0x69c0d1, 0x6a5dd0),  # missing creator kills the new entity
+    ]:
+        at = image.off(rva)
+        assert image.d[at] == 0xe8, hex(rva)
+        assert rva + 5 + struct.unpack_from('<i', image.d, at + 1)[0] == target, hex(rva)
+        evidence['load_order'].append({'module': module, 'rva': hex(rva), 'target': hex(target)})
+    for image, module, rva, value in [
+        (pe, 'Game.dll', 0x995f3d, '807f3100'),        # sector +0x31 gate
+        (pe, 'Game.dll', 0x4a5e90, '488d4131c3'),      # GetSaveGameRelevant = +0x31
+        (pe, 'Game.dll', 0x995f6a, 'ff9090010000'),    # layer vtable +0x190
+        (pe, 'Game.dll', 0x8cfbe1, 'ff9020010000'),    # context vtable +0x120
+        (engine, 'Engine.dll', 0x69c05e, '4533ff'),    # parent miss leaves null
+        (engine, 'Engine.dll', 0x69c2a3, '4d85ff'),    # attach only with a parent
+    ]:
+        at = image.off(rva)
+        value = bytes.fromhex(value)
+        assert image.d[at:at + len(value)] == value, (module, hex(rva))
+        evidence['load_order'].append({'module': module, 'rva': hex(rva), 'bytes': value.hex()})
+    assert struct.unpack_from('<Q', pe.d, pe.off(0xf30488 + 0x190))[0] == pe.base + 0x8cfb10
+    at = pe.off(0x99575a)
+    text = 0x99575a + 7 + struct.unpack_from('<i', pe.d, at + 3)[0]
+    assert pe.d[pe.off(text):pe.off(text) + 7] == b'SysDyn\0'
+    assert b'SysDynTemp\0' in pe.d
     args.out.write_text(json.dumps(evidence, indent=2) + '\n', encoding='utf-8')
     print(f"{len(FUNCTIONS)} native exports / {len(evidence['calls'])} calls / "
           f"{len(evidence['activation_bytes'])} activation sites / "
           f"{len(evidence['context_functions'])} context/entity exports / {len(evidence['reader_bytes'])} reader sites / "
           f"{len(evidence['entity_record_calls'])} record calls / {len(evidence['saved_set_profiles'])} saved-set profiles / "
-          f"{len(evidence['payload_bytes'])} payload sites / GUID equality / exact saved-key equality / 3 module SHA256 verified")
+          f"{len(evidence['payload_bytes'])} payload sites / {len(evidence['load_order'])} load-order sites / GUID equality / exact saved-key equality / 3 module SHA256 verified")
 
 
 if __name__ == '__main__':

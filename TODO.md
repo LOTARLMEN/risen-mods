@@ -653,6 +653,14 @@ Can mods add their own lines to the game's character / attributes screen (e.g. "
       false -> log "not lootable"
 
 
+- [ ] (2026-10-22, crash in user's game, AutoLoot 0.8.1 installed 10-14) Access violation reading 0x4 in
+      Script.dll Entity::GetDistanceTo (+0x20cd81 -> GetDirectionTo +0x20cfd6 -> +0x2371c9) called from
+      `CollectNearby` (autoloot.dll+0x6420, main.cpp) via the window procedure (+0x7705, key/RMB path), during a
+      fight with Karlans right after a reload after death. A non-null entry of the interaction list has no
+      position/geometry (rbx=0). Fix: skip entries that are dead/being removed or lack geometry before
+      GetDistanceTo (check exports for a cheap validity test). Evidence: build/tests/name-trace-ingame-1/
+      (exception log, RisenMods.log). name_trace was loaded but not in the stack.
+
 ## Stage 5.14 — "Slash and Craft" mode: attributes grow from combat (user's idea 2026-10-12, big, own sessions)
 Inspired by the "New Balance" mod for Gothic 2 Night of the Raven. Part of character growth comes from fighting:
 the attribute tied to the weapon / attack type grows with the damage dealt by it. Example: deal 100 damage with

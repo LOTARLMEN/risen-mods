@@ -351,6 +351,8 @@ pub fn validate(path: &str, bytes: &[u8]) -> Result<()> {
             return Err("document class does not match its extension".into());
         }
         p.write()
+    } else if path.ends_with(".prj") {
+        crate::project_list::ProjectList::read(bytes)?.write()
     } else {
         return Err("unsupported document extension".into());
     };

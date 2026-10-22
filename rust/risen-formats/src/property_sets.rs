@@ -280,6 +280,8 @@ pub struct Report {
     pub retained_resources: Vec<ResourceRef>,
     pub rebound_references: usize,
     pub validated_entity_references: BTreeSet<[u8; 16]>,
+    /// eCTemplateEntityProxy targets checked against the project's unique templates.
+    pub validated_template_references: BTreeSet<[u8; 16]>,
     /// Exact name -> target identity dependencies, preserved by the explicit name API.
     pub validated_name_references: BTreeMap<String, crate::references::Key>,
     pub bounds: Option<Bounds>,
@@ -439,15 +441,22 @@ fn validate_object(object: &PropertyObject, strings: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn rebind_value(
-    value: &mut Value,
-    type_name: &str,
+/// Donor GUID rebinding state: `source` (the donor owner) becomes `target`.
+struct Rebind<'a> {
     source: [u8; 16],
     target: [u8; 16],
-    known: &BTreeSet<[u8; 16]>,
-    count: &mut usize,
-    validated: &mut BTreeSet<[u8; 16]>,
-) -> Result<()> {
+    /// Entity GUIDs an eCEntityProxy may point to.
+    known: &'a BTreeSet<[u8; 16]>,
+    /// Unique template GUIDs of the project; None without a project resolver.
+    templates: Option<&'a BTreeSet<[u8; 16]>>,
+    count: usize,
+    validated: BTreeSet<[u8; 16]>,
+    validated_templates: BTreeSet<[u8; 16]>,
+}
+
+fn rebind_value(value: &mut Value, type_name: &str, r: &mut Rebind<'_>) -> Result<()> {
+    let (source, target, known) = (r.source, r.target, r.known);
+    let (count, validated) = (&mut r.count, &mut r.validated);
     let mut check = |guid: &mut [u8; 16]| -> Result<()> {
         if *guid == source && source != target {
             *guid = target;
@@ -464,6 +473,24 @@ fn rebind_value(
     };
     match value {
         Value::EntityProxy(Some(id)) if type_name == "eCEntityProxy" => check(&mut id.guid)?,
+        // Engine eCTemplateEntityProxy::GetEntity (0x6b46b0) resolves template records only
+        // (notes/project-references.md). Not owner-relative: no self-remap; the target must be
+        // a unique template of the project, and the save guard rechecks it.
+        Value::EntityProxy(Some(id)) if type_name == "eCTemplateEntityProxy" => {
+            let Some(templates) = r.templates else {
+                return Err(format!("{type_name}: template references need a project resolver"));
+            };
+            if id.guid == source {
+                return Err(format!("{type_name}: donor-self template reference not reviewed"));
+            }
+            if !templates.contains(&id.guid) {
+                return Err(format!(
+                    "unresolved template reference {}",
+                    crate::props::format_guid(&id.guid, true)
+                ));
+            }
+            r.validated_templates.insert(id.guid);
+        }
         Value::EntityProxy(Some(_)) | Value::Guid { valid: true, .. } => {
             return Err(format!(
                 "{type_name}: reference schema not reviewed; cannot assume an entity GUID"
@@ -488,22 +515,14 @@ fn rebind_value(
                 return Err("missing array reference schema".into());
             };
             for item in items {
-                rebind_value(
-                    &mut item.value,
-                    element,
-                    source,
-                    target,
-                    known,
-                    count,
-                    validated,
-                )?;
+                rebind_value(&mut item.value, element, r)?;
             }
         }
-        Value::Object(object) => rebind_object(object, source, target, known, count, validated)?,
+        Value::Object(object) => rebind_object(object, r)?,
         Value::ReferenceArray(items) => {
             for item in items {
                 if let Some(object) = item.body_mut() {
-                    rebind_object(object, source, target, known, count, validated)?;
+                    rebind_object(object, r)?;
                 }
             }
         }
@@ -514,14 +533,7 @@ fn rebind_value(
     }
     Ok(())
 }
-fn rebind_object(
-    object: &mut ObjectValue,
-    source: [u8; 16],
-    target: [u8; 16],
-    known: &BTreeSet<[u8; 16]>,
-    count: &mut usize,
-    validated: &mut BTreeSet<[u8; 16]>,
-) -> Result<()> {
+fn rebind_object(object: &mut ObjectValue, r: &mut Rebind<'_>) -> Result<()> {
     // The typed object writer retains raw class data. It cannot rebind raw GUIDs;
     // refuse rather than silently copying an unvalidated or donor-self dependency.
     if object.reference_layout()?.iter().any(|s| {
@@ -541,11 +553,7 @@ fn rebind_object(
         rebind_value(
             object.get_mut(&name).map_err(|e| e.to_string())?,
             &type_name,
-            source,
-            target,
-            known,
-            count,
-            validated,
+            r,
         )?;
     }
     Ok(())
@@ -577,24 +585,28 @@ fn prepare(
         *strings = remap.finish()?;
     }
     // Typed edits change only real GUID fields, never GUID-looking sequences in floats/raw data.
+    let mut rebind = Rebind {
+        source: donor.owner,
+        target,
+        known: scope.known,
+        templates: scope.templates,
+        count: 0,
+        validated: BTreeSet::new(),
+        validated_templates: BTreeSet::new(),
+    };
     for property in &mut entry.object.body.as_mut().unwrap().props.list {
         let before = property.typed(strings).map_err(|e| e.to_string())?;
         let mut next = before.clone();
-        rebind_value(
-            &mut next,
-            &strings[property.ty.0 as usize],
-            donor.owner,
-            target,
-            scope.known,
-            &mut report.rebound_references,
-            &mut report.validated_entity_references,
-        )?;
+        rebind_value(&mut next, &strings[property.ty.0 as usize], &mut rebind)?;
         if next != before {
             property
                 .set_typed(strings, &next, None)
                 .map_err(|e| e.to_string())?;
         }
     }
+    report.rebound_references += rebind.count;
+    report.validated_entity_references.extend(rebind.validated);
+    report.validated_template_references.extend(rebind.validated_templates);
     let body = entry.object.body.as_ref().unwrap();
     for property in &body.props.list {
         let mut sites = Vec::new();
@@ -629,6 +641,7 @@ fn prepare(
 
 struct DependencyScope<'a> {
     known: &'a BTreeSet<[u8; 16]>,
+    templates: Option<&'a BTreeSet<[u8; 16]>>,
     names: Option<&'a crate::references::Index>,
 }
 impl DependencyScope<'_> {
@@ -758,6 +771,7 @@ fn edit_entries(
         retained_resources: Vec::new(),
         rebound_references: 0,
         validated_entity_references: BTreeSet::new(),
+        validated_template_references: BTreeSet::new(),
         validated_name_references: BTreeMap::new(),
         bounds: None,
         conservative_aggregate_bounds: false,
@@ -974,6 +988,8 @@ fn plan_layer_checked(
         }
         known = references.unique_entity_guids().collect();
     }
+    let templates: Option<BTreeSet<_>> =
+        project.map(|(references, _, _)| references.unique_template_guids().collect());
     let mut after = layer.clone();
     let mut entries = layer_entries(&context.entities[entity].property_sets);
     let mut report = edit_entries(
@@ -982,6 +998,7 @@ fn plan_layer_checked(
         owner,
         &DependencyScope {
             known: &known,
+            templates: templates.as_ref(),
             names: project.and_then(|(i, _, allow)| allow.then_some(i)),
         },
         edits,
@@ -1022,8 +1039,9 @@ fn plan_layer_checked(
     }
     let reference_guard = project
         .map(|(index, _, _)| {
-            index.save_guard_with_names(
+            index.save_guard_with_templates(
                 &report.validated_entity_references,
+                &report.validated_template_references,
                 &report.validated_name_references,
             )
         })
@@ -1079,6 +1097,8 @@ fn plan_template_checked(
         }
         known.extend(references.unique_entity_guids());
     }
+    let templates: Option<BTreeSet<_>> =
+        project.map(|(references, _)| references.unique_template_guids().collect());
     let mut after = template.clone();
     let mut entries = template_entries(&entity.sets);
     let report = edit_entries(
@@ -1087,6 +1107,7 @@ fn plan_template_checked(
         entity.id,
         &DependencyScope {
             known: &known,
+            templates: templates.as_ref(),
             names: project.map(|(i, _)| i),
         },
         edits,
@@ -1109,8 +1130,9 @@ fn plan_template_checked(
     }
     let reference_guard = project
         .map(|(index, _)| {
-            index.save_guard_with_names(
+            index.save_guard_with_templates(
                 &report.validated_entity_references,
+                &report.validated_template_references,
                 &report.validated_name_references,
             )
         })

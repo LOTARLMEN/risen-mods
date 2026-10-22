@@ -112,8 +112,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if reviewed {
                 let after_refs = edit.preview_references(&refs)?;
                 assert_eq!(after_refs.gaps().len(), refs.gaps().len());
+                edit.list_world(&vfs, "EditorPersistenceProbe")?;
                 let checked = edit.save(&vfs, &refs)?;
-                assert_eq!(checked.files().len(), 6 + usize::from(selection.is_some()));
+                assert_eq!(checked.files().len(), 7 + usize::from(selection.is_some()));
             }
             let content = view.sectors.iter().find(|s| {
                 !s.name.to_ascii_lowercase().starts_with("sysdyn")
@@ -181,6 +182,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .write(),
         ),
         (LAYER.to_owned(), read(LAYER)?),
+        // The real list: its stock names need no staged worlds, only new ones are checked.
+        (
+            format!("{PROJECTS}/Projects.prj"),
+            vfs.read(vfs.find(PROJECTS, "Projects.prj")?)?,
+        ),
     ]);
     let mut pending = vec![LAYER.to_owned()];
     while let Some(path) = pending.pop() {
@@ -235,6 +241,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             selection.map(|_| true),
         )?;
         edit.then(next)?;
+        edit.list_world(&mounted, "Fresh")?;
         let planned = edit.changes().clone();
         let expected = index
             .sector_persistence()
@@ -272,12 +279,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             assert_eq!(mounted.read(mounted.find(PROJECTS, path)?)?, *bytes);
         }
         assert_eq!(std::fs::read(stage.join(LAYER))?, staged[LAYER]);
+        let list = risen_formats::project_list::ProjectList::read(
+            &mounted.read(mounted.find(PROJECTS, "Projects.prj")?)?,
+        )?;
+        let stock = risen_formats::project_list::ProjectList::read(
+            &staged[&format!("{PROJECTS}/Projects.prj")],
+        )?;
+        assert_eq!(list.world_names()[..stock.worlds.len()], stock.world_names()[..]);
+        assert_eq!(list.world_names().last(), Some(&"Fresh"));
         project::restore_documents(report.backup.as_ref().ok_or("missing backup")?, false)?;
         assert!(!stage.join("data/common/projects/fresh").exists());
         for (path, bytes) in &staged {
             assert_eq!(std::fs::read(stage.join(path))?, *bytes);
         }
-        operations.push(json!({"local_selection":selection,"files":report.files.len(),"persisted_state":expected,"backup":report.backup,"restored_exactly":true}));
+        operations.push(json!({"local_selection":selection,"files":report.files.len(),"persisted_state":expected,"backup":report.backup,"listed_worlds":list.world_names(),"restored_exactly":true}));
     }
     let fresh = GameVfs::open(&game)?;
     graph.verify_vfs(&fresh)?;

@@ -61,8 +61,8 @@ impl Index {
         if self.resolve(kind, &format!("{name}{}", kind.extension())) != Resolution::Missing {
             return Err("rename destination basename already exists".into());
         }
-        let parent = source.rsplit_once('/').unwrap().0;
-        project_path(&format!("{parent}/{name}{}", kind.extension()))
+        let parent = self.spelling(source).rsplit_once('/').unwrap().0;
+        native_path(&format!("{parent}/{name}{}", kind.extension()))
     }
 
     /// Rename all known SEC registrations. Entities retain GUIDs and names in the new
@@ -176,7 +176,7 @@ impl Index {
         }
         // The persisted enabled state moves with the sector to the destination world.
         let from = self.world_view(from_world)?.world;
-        let name = basename(&self.unique(FileKind::Sector, sector)?, FileKind::Sector).to_owned();
+        let name = self.stem(&self.unique(FileKind::Sector, sector)?, FileKind::Sector).to_owned();
         let persisted = self.drop_persistence(&from, &name)?.1;
         let mut plan = self.unregister_sector(from_world, sector)?;
         let attach = plan

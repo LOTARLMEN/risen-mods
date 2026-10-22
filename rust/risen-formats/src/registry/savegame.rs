@@ -2,6 +2,12 @@
 //! Registered inputs are candidates, not proof of native context loading or compatibility.
 use super::*;
 use crate::{lrent::PropertyId, references, savegame::SaveGame};
+mod load;
+pub use load::{
+    LOAD_MODEL_ASSUMPTIONS, SavegameLayerVisit, SavegameLoadDiagnostics, SavegameLoadLayer,
+    SavegameLoadState, SavegameRecordLoad, SavegameRecordOutcome, SavegameRecordVisit,
+    SavegameTargetSource,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SavegameLayerCandidate {
@@ -59,6 +65,10 @@ pub struct SavegameImpactReport {
     pub savegame_migration_performed: bool,
     /// Opt-in GUID comparison; None for the layer-index-only API.
     pub identity_diagnostics: Option<SavegameIdentityDiagnostics>,
+    /// Opt-in set/property correspondence. Opaque semantics remain explicitly uncertain.
+    pub payload_diagnostics: Option<super::saved_payloads::SavegamePayloadDiagnostics>,
+    /// Opt-in replay of the native load order; assumptions are listed in the result.
+    pub load_diagnostics: Option<SavegameLoadDiagnostics>,
 }
 
 /// GUID equality ignores PropertyId.extra, as native bCPropertyID equality does.
@@ -397,6 +407,8 @@ impl EditPlan {
             runtime_compatibility_checked: false,
             savegame_migration_performed: false,
             identity_diagnostics: None,
+            payload_diagnostics: None,
+            load_diagnostics: None,
         })
     }
 

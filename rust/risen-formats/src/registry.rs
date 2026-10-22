@@ -9,8 +9,16 @@ mod persistence;
 mod files;
 mod compatibility;
 mod savegame;
+mod saved_payloads;
+pub use saved_payloads::{
+    SavegamePayloadDiagnostics, SavegamePayloadRecord, SavegameSetImpact,
+    SavegameProjectSet, SavegamePropertyImpact, SavegameProjectProperty,
+    SavegameSectorImpact, SavegameSectorCandidate,
+};
 pub use savegame::{
-    SavegameBlockImpact, SavegameIdImpact, SavegameIdentityDiagnostics, SavegameImpactReport,
+    LOAD_MODEL_ASSUMPTIONS, SavegameLayerVisit, SavegameLoadDiagnostics, SavegameLoadLayer,
+    SavegameLoadState, SavegameRecordLoad, SavegameRecordOutcome, SavegameRecordVisit,
+    SavegameTargetSource, SavegameBlockImpact, SavegameIdImpact, SavegameIdentityDiagnostics, SavegameImpactReport,
     SavegameLayerBinding, SavegameLayerCandidate, SavegameRecordIdentity, SavegameRecordIssue,
     SavegameRecordLocation, SavegameSavedIdentity, SavegameWorldInputs,
 };
@@ -18,7 +26,7 @@ pub use compatibility::{
     CompatibilityPolicy, CompatibilityReport, DocumentImpact, IdentityImpact, IdentityLocation,
     ReviewedSave, ScriptNameImpact,
 };
-pub use edit::EditPlan;
+pub use edit::{EditPlan, PROJECT_LIST};
 pub use entities::NameReferencePolicy;
 pub use creation::WorldDonors;
 pub use persistence::PersistedSector;
@@ -63,6 +71,8 @@ pub struct FileNode {
     pub version: Option<u16>,
     pub sector_enabled: Option<u8>,
     pub sector_startup_enabled: Option<bool>,
+    /// SEC `SaveGameRelevant` (gCSector +0x31); None when absent or malformed.
+    pub sector_save_game_relevant: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -120,6 +130,8 @@ enum Contents {
 }
 struct Document {
     node: FileNode,
+    /// Native spelling of the virtual path; `node.path` is the ASCII-lowercase key.
+    spelling: String,
     baseline: Arc<[u8]>,
     contents: Contents,
 }
@@ -147,6 +159,7 @@ pub struct SectorView {
     pub sector: Resolution,
     pub sector_enabled: Option<u8>,
     pub sector_startup_enabled: Option<bool>,
+    pub sector_save_game_relevant: Option<bool>,
     pub layers: Vec<Registration>,
 }
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -181,10 +194,13 @@ impl RemovalAssessment<'_> {
 }
 
 fn project_path(path: &str) -> Result<String> {
-    let path = vfs::normalize(path)
-        .map_err(|e| e.to_string())?
-        .to_ascii_lowercase();
-    if !path.starts_with(&format!("{PROJECTS}/")) {
+    native_path(path).map(|p| p.to_ascii_lowercase())
+}
+/// Like `project_path`, but keeps the spelling: the engine compares some names
+/// case-sensitively (gCWorld::GetSystemSector looks for "SysDyn" in the file base name).
+fn native_path(path: &str) -> Result<String> {
+    let path = vfs::normalize(path).map_err(|e| e.to_string())?;
+    if !path.to_ascii_lowercase().starts_with(&format!("{PROJECTS}/")) {
         return Err("registry document must be under data/common/projects".into());
     }
     Ok(path)
@@ -219,6 +235,7 @@ impl Builder {
     }
     /// Whole parse/readback validates the input before the builder is modified.
     pub fn add(&mut self, path: &str, bytes: &[u8]) -> Result<()> {
+        let spelling = vfs::normalize(path).map_err(|e| e.to_string())?;
         let path = project_path(path)?;
         if self.documents.contains_key(&path) {
             return Err(format!("duplicate registry document {path}"));
@@ -231,6 +248,7 @@ impl Builder {
             version: None,
             sector_enabled: None,
             sector_startup_enabled: None,
+            sector_save_game_relevant: None,
         };
         let contents = match kind {
             FileKind::World | FileKind::Sector => {
@@ -241,23 +259,29 @@ impl Builder {
                     .or_else(|| file.sector().map(|s| s.version));
                 node.sector_enabled = file.sector().and_then(|s| s.enabled);
                 if file.sector().is_some() {
-                    let startup: Vec<_> = file
-                        .root
-                        .body
-                        .as_ref()
-                        .unwrap()
-                        .props
-                        .list
-                        .iter()
-                        .filter(|p| file.archive.str(p.name) == "EnabledOnStartup")
-                        .collect();
-                    if let [p] = startup.as_slice()
-                        && file.archive.str(p.ty) == "bool"
-                        && p.value.len() == 1
-                        && p.value[0] <= 1
-                    {
-                        node.sector_startup_enabled = Some(p.value[0] != 0);
-                    }
+                    let flag = |name: &str| {
+                        let found: Vec<_> = file
+                            .root
+                            .body
+                            .as_ref()
+                            .unwrap()
+                            .props
+                            .list
+                            .iter()
+                            .filter(|p| file.archive.str(p.name) == name)
+                            .collect();
+                        match found.as_slice() {
+                            [p] if file.archive.str(p.ty) == "bool"
+                                && p.value.len() == 1
+                                && p.value[0] <= 1 =>
+                            {
+                                Some(p.value[0] != 0)
+                            }
+                            _ => None,
+                        }
+                    };
+                    node.sector_startup_enabled = flag("EnabledOnStartup");
+                    node.sector_save_game_relevant = flag("SaveGameRelevant");
                 }
                 Contents::Project(file)
             }
@@ -273,6 +297,7 @@ impl Builder {
             path,
             Document {
                 node,
+                spelling,
                 baseline: bytes.into(),
                 contents,
             },
@@ -423,6 +448,15 @@ impl Index {
         }
         Ok(builder.finish())
     }
+    /// Native spelling of a document key (the key itself when unknown).
+    pub fn spelling<'a>(&'a self, path: &'a str) -> &'a str {
+        self.documents.get(path).map_or(path, |d| d.spelling.as_str())
+    }
+    /// Spelled basename without the extension, as lists and sectors register it.
+    fn stem<'a>(&'a self, path: &'a str, kind: FileKind) -> &'a str {
+        let name = self.spelling(path).rsplit('/').next().unwrap();
+        &name[..name.len() - kind.extension().len()]
+    }
     pub fn files(&self) -> impl Iterator<Item = &FileNode> {
         self.documents.values().map(|d| &d.node)
     }
@@ -553,6 +587,7 @@ impl Index {
                 sector: edge.resolution.clone(),
                 sector_enabled: target.and_then(|d| d.node.sector_enabled),
                 sector_startup_enabled: target.and_then(|d| d.node.sector_startup_enabled),
+                sector_save_game_relevant: target.and_then(|d| d.node.sector_save_game_relevant),
                 layers: target.map_or_else(Vec::new, |d| {
                     self.registrations
                         .iter()

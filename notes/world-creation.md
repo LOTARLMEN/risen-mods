@@ -150,3 +150,67 @@ set, из прежнего set удаляется только его запис
 с сохранённым enabled=true; disabled=false дополнительно проверен fixture. Снимки 776 registry
 и 3092 reference документов остались точными. Native check подтвердил 19 exports и два SHA256.
 Release CLI 08:55:39; Clippy — 23 прежних library warnings. Runtime тест не запускался.
+
+## Список миров `Projects.prj` — 2026-10-22
+
+New Game находит мир только через `data/common/projects/Projects.prj` (gCProject в
+GENOMFLE, как `.wrl`/`.sec`). Свойства: `Worlds` (bTRefPtrArray<gCWorld*>, записано пустым),
+`ActiveWorld` (bCString, пустая строка), `IsPersistable=true`. Имена миров лежат в class data:
+`u16 version=200, i32 count, count × string index`. Stock: World, Work_Import_Meshes,
+Testlevel, Testlevel_Plane, Testlevel_Physics.
+
+Native Game.dll Rev.2045 `gCProject::OnRead` 0x98fad0: пустое имя пропускается; к имени
+добавляется статическая строка `.wrl` (инициализатор 0x48a090) и файл ищется по имени через
+`eCArchiveManager::GetFile` (без каталога); не найден — молча пропуск, найден —
+`ImportWorld` 0x98fec0, который по `GetFileBaseName` не добавляет уже известный (`GetWorld`,
+без учёта регистра) мир. Поведение GetFile при двух файлах с одним именем не проверено; наш
+`vfs.find` в этом случае отказывает.
+
+`risen_formats::project_list::ProjectList`: read/write без потерь (неизвестная версия
+читается и пишется, но `with_world` её отвергает), `world_names`, `lists` (no-case),
+`with_world(name)` — дописывает имя в конец, повторно использует существующую строку,
+отвергает дубль в любом регистре, пустое/не-Latin-1/управляющие символы.
+
+`EditPlan::list_world(&vfs, name)` (2.1.2) добавляет мир в смонтированный `Projects.prj`
+в том же плане: файл привязывается к текущим mounted bytes (отдельный baseline, как у
+шаблонов) и пишется loose override `data/common/projects/Projects.prj` в общей
+Documents-транзакции с backup; откат — тот же `document-restore`. `create_world*` сам список
+не меняет: вызывай `list_world` после создания (и после `then`/`merge`). Отказы:
+нет смонтированного списка, имя уже в списке (любой регистр), `<name>.wrl` не единственный
+world-документ итогового registry, другой baseline у `merge`, `then`-план, построенный не на
+выходе предыдущего списка. `apply` повторно сверяет mounted bytes списка и отказывает до
+backup. Документный слой разрешает ровно этот путь `.prj` (round trip перед записью).
+
+Проверено: `tests/project_list.rs` (4 fixtures), 354 workspace tests. Настоящий mounted
+`Projects.prj` (272 байта) побайтно совпал после чтения/записи, все 5 имён однозначно
+находят `<name>.wrl`: `compatibility_check --project-list <GAME>` →
+`build/tests/project-list-development/project-list.json`.
+
+2.1.2: 3 новых registry tests (create и create_with_persistence + list → apply → restore
+побайтно, отказы, перепроверка перед apply, then/merge), 357 workspace tests.
+`persistence_donor_check` теперь кладёт настоящий `Projects.prj` в изолированное дерево:
+3 install/readback/restore (9/10/10 файлов), список = 5 stock + `Fresh`, восстановлен
+побайтно; dry save с `list_world` на полном mounted snapshot прошёл. Игровые файлы не
+менялись (`persistence-isolated.json`). Runtime пока не проверен (2.1.3).
+
+## Первый запуск «играбельного» мира — 2026-10-22
+
+`world_install EditorPlay01 --transfer Testlevel_Plane_Intern_01 --transfer Testlevel_Plane_Nav`: герой и камера
+есть, небо есть, герой стоит на y=400 из данных; после прыжка висит в позе падения навсегда (земли с
+коллизией нет: `Meshes_01` содержит только корень, свойства «плоскости» в SysDyn нет). Quicksave в этом
+состоянии не срабатывает, сохранение через меню работает.
+Загрузка этого сейва роняет игру: `gCWorld::GetSystemSector` 0x998c80 ищет системный сектор через
+`bCString::Contains(ms_strDynamicEntitySector, 0)` → `Find(..., ignoreCase=false)` по `GetFileBaseName`,
+то есть **с учётом регистра**, а `create_world*` записал файлы `sysdyn_{guid}.*` строчными. Нет совпадения →
+null → AV в `GetSystemLayer`+0x19 при выгрузке мира перед загрузкой сейва. Новые файлы должны сохранять
+штатное написание (`SysDyn_{GUID}`). Evidence `build/tests/crash-20261022-191749`, план — OpenSpec 2.4.2a/b.
+
+Исправление и повтор (тот же день): реестр сохраняет исходное написание путей (2.4.2a), dry-run пишет
+`EditorPlay01/EditorPlay01.wrl`, `SysDyn_{GUID}.sec`. Земля нашлась: сектор `Testlevel_Plane_Meshes_01` регистрирует
+**два** слоя — пустой `Testlevel_Plane_Meshes_01.lrent` и `Testlevelmesh_Plane_01.lrent` с сущностью
+`Testlevelplane_01` (eCMesh_PS + eCCollisionShape_PS в начале координат); разведка 2.4.1 смотрела только одноимённый
+слой. Стоковый Testlevel_Plane: герой стоит на y≈-1. `world_install EditorPlay01 --transfer Testlevel_Plane_Intern_01
+--transfer Testlevel_Plane_Nav --transfer Testlevel_Plane_Meshes_01`: герой ходит, прыгает и приземляется (y=-1),
+сохранение через меню и загрузка этого сейва работают. `--savegame-load-dump`: 5 секторов, 6 слоёв (SysDyn первым),
+10 records, 0 unread/issues. Вид: пересвеченное небо, чёрная земля, герой силуэтом — не разбиралось.
+Evidence `build/tests/playable-world-ingame/`.

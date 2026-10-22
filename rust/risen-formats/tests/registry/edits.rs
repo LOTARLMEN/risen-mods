@@ -578,7 +578,7 @@ fn latin1_sector_names_use_single_byte_text_and_unsafe_keys_refuse() {
             .unwrap()
             .sectors()
             .iter()
-            .any(|s| s.name == "dörf (nord)")
+            .any(|s| s.name == "Dörf (Nord)")
     );
     for name in [
         "bad=key", "bad;key", "bad#key", " bad", "bad ", "bad/dir", "世界",

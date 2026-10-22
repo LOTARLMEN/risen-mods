@@ -1,6 +1,8 @@
 //! Read-only Rev.2045 RISNSG01 container, layer index and entity record headers.
 //! Native provenance and deliberately opaque payloads: notes/savegames.md.
 mod payload;
+mod references;
+pub use references::{SavedOpaqueRange, SavedReference, SavedReferenceKind, SavedReferenceLimits, SavedReferenceScan};
 use crate::{
     bin_io::{ParseError, Reader, Result},
     lrent::PropertyId,

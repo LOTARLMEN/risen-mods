@@ -2,7 +2,7 @@
 use risen_formats::{
     lrent::Lrent,
     references,
-    script_refs::ScriptNames,
+    script_refs::{ScriptNames, SourceKind},
     registry::{
         CompatibilityPolicy::{OfflineAuthoring, PreserveExistingProject},
         FileKind, Index, NameReferencePolicy, WorldDonors,
@@ -19,15 +19,43 @@ const LAYER: &str = "data/common/projects/testlevel/_testkram/testlevel_kurt_01.
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let game = std::env::args().nth(1).ok_or("compatibility_check GAME")?;
-    if game == "--savegames" || game == "--savegame-payloads" {
+    if game == "--savegames" || game == "--savegame-payloads" || game == "--savegame-references" {
         let source = std::env::args().nth(2).ok_or("--savegames SAVE_DIRECTORY NEW_OUTPUT_DIRECTORY")?;
         let output = std::env::args().nth(3).ok_or("--savegames SAVE_DIRECTORY NEW_OUTPUT_DIRECTORY")?;
-        return audit_savegames(std::path::Path::new(&source), std::path::Path::new(&output), game == "--savegame-payloads");
+        return audit_savegames(std::path::Path::new(&source), std::path::Path::new(&output), game != "--savegames", game == "--savegame-references");
     }
-    if game == "--savegame-impacts" {
+    if game == "--savegame-impacts" || game == "--savegame-payload-impacts" || game == "--savegame-load-impacts" {
         let game = std::env::args().nth(2).ok_or("--savegame-impacts GAME SAVE_DIRECTORY")?;
         let saves = std::env::args().nth(3).ok_or("--savegame-impacts GAME SAVE_DIRECTORY")?;
-        return audit_savegame_impacts(&game, std::path::Path::new(&saves));
+        let mode = std::env::args().nth(1);
+        let payloads = mode.as_deref() == Some("--savegame-payload-impacts");
+        let load = mode.as_deref() == Some("--savegame-load-impacts");
+        return audit_savegame_impacts(&game, std::path::Path::new(&saves), payloads, load);
+    }
+    if game == "--project-list" {
+        let game = std::env::args().nth(2).ok_or("--project-list GAME")?;
+        let vfs = GameVfs::open(&game)?;
+        let bytes = vfs.read(vfs.find(PROJECTS, "Projects.prj")?)?;
+        let list = risen_formats::project_list::ProjectList::read(&bytes)?;
+        assert_eq!(list.write(), bytes);
+        // Native lookup: name + ".wrl" by file name anywhere in the mounted archives.
+        let worlds: Vec<_> = list
+            .world_names()
+            .into_iter()
+            .map(|n| {
+                let file = format!("{n}{}", risen_formats::project_list::WORLD_FILE_EXT);
+                json!({"name": n, "wrl": vfs.find(PROJECTS, &file).map(|e| e.path.clone()).map_err(|e| e.to_string())})
+            })
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&json!({
+            "bytes": bytes.len(), "round_trip": true, "data_version": list.data_version, "worlds": worlds,
+        }))?);
+        return Ok(());
+    }
+    if game == "--savegame-load-dump" {
+        let usage = "--savegame-load-dump GAME SAVE NEW_OUTPUT_JSON";
+        let arg = |i| std::env::args().nth(i).ok_or(usage);
+        return dump_savegame_load(&arg(2)?, std::path::Path::new(&arg(3)?), std::path::Path::new(&arg(4)?));
     }
     let vfs = GameVfs::open(&game)?;
     let graph = Index::from_vfs(&vfs)?;
@@ -72,14 +100,49 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("index literal names of mounted scripts and compiled libraries");
     let scripts = ScriptNames::mounted(&vfs)?;
     let mut mentioned = BTreeMap::<String, usize>::new();
+    let mut by_rule = BTreeMap::<String, usize>::new();
     let mut carriers = std::collections::BTreeSet::new();
     for node in refs.nodes() {
-        let sources = scripts.mentions(&node.name);
-        if !sources.is_empty() && carriers.insert(node.name.to_lowercase()) {
-            for s in sources {
+        let matches = scripts.matches(&node.name);
+        if !matches.is_empty() && carriers.insert(node.name.to_lowercase()) {
+            for s in scripts.mentions(&node.name) {
                 *mentioned.entry(s.path.clone()).or_default() += 1;
             }
+            let rules: std::collections::BTreeSet<_> = matches.iter().map(|m| format!("{:?}", m.rule)).collect();
+            for r in rules {
+                *by_rule.entry(r).or_default() += 1;
+            }
         }
+    }
+    let active_rules: Vec<_> = scripts
+        .active_rules()
+        .map(|(r, s)| json!({"rule":r.rule, "module":s.path, "sites":r.sites}))
+        .collect();
+    assert_eq!(active_rules.len(), 3, "reviewed Script_Game.dll evidence missing");
+    // Deleting one carrier of each reviewed rule in World must be reported with that rule.
+    let mut rule_impacts = Vec::new();
+    for (name, rule) in [
+        ("Anchor_Roam_", "SameNameGroup"),
+        ("Obj_FinalBattle_Ring_0101", "Pattern"),
+        ("Hlp_Story_Teleporter_TempleDon", "TemplateProperty"),
+    ] {
+        let node = refs
+            .nodes()
+            .filter(|n| n.document.starts_with("data/common/projects/world/"))
+            .filter(|n| n.name.starts_with(name))
+            .find(|n| rule != "SameNameGroup" || n.classes.iter().any(|c| c == "gCAnchor_PS")
+                && refs.nodes().filter(|o| o.name == n.name).count() > 2)
+            .ok_or(format!("no {name} entity in World"))?;
+        let report = graph
+            .delete_entity(&node.document, node.entity)?
+            .compatibility_with_scripts(&refs, &scripts)?;
+        let impact = report
+            .script_names
+            .iter()
+            .find(|i| i.name == node.name && i.scope.ends_with("/world.wrl"))
+            .ok_or(format!("{}: no script impact", node.name))?;
+        assert!(impact.rules.iter().any(|r| format!("{r:?}").starts_with(rule)), "{impact:?}");
+        rule_impacts.push(impact.clone());
     }
     let story = refs
         .nodes()
@@ -97,6 +160,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         story.document,
         deleted_npc.script_names
     );
+    let native_only: std::collections::BTreeSet<_> = refs
+        .nodes()
+        .filter(|n| {
+            let sources = scripts.mentions(&n.name);
+            !sources.is_empty() && sources.iter().all(|s| s.kind == SourceKind::NativeModule)
+        })
+        .map(|n| n.name.clone())
+        .collect();
     let unaffected = edit_names_unmentioned(&graph, &refs, &scripts)?;
     eprintln!("review a new world with the full mounted save guards (never apply)");
     let edit = graph.create_world(
@@ -125,6 +196,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "new_world":reviewed.report, "strict_new_world_full_snapshot_dry_save":true,
             "script_sources":scripts.sources(), "mentioned_entity_names_by_source":mentioned,
             "mentioned_entity_names":carriers.len(), "deleted_story_npc":deleted_npc.script_names,
+            "mentioned_entity_names_by_rule":by_rule, "active_rules":active_rules, "rule_impacts":rule_impacts,
+            "native_only_entity_names":native_only,
             "unmentioned_rename_has_no_script_impact":unaffected,
             "source_baselines_unchanged":true, "game_files_written":false,
             "runtime_tested":false, "savegames_migrated":false,
@@ -139,6 +212,7 @@ fn audit_savegames(
     source: &std::path::Path,
     output: &std::path::Path,
     inspect_payloads: bool,
+    inspect_references: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use risen_formats::savegame::SaveGame;
     use std::{fs, io::Write};
@@ -188,7 +262,8 @@ fn audit_savegames(
                                 "range":set.range(),"payload_size":set.payload.len(),
                                 "profile_class":set.profile().map(|p|p.class_name.as_str()),
                                 "encoding":set.profile().map(|p|p.encoding),"object":object,
-                                "sector_persistence":set.sector_persistence()?}));
+                                "sector_persistence":set.sector_persistence()?,
+                                "references":if inspect_references {Some(set.references()?)} else {None}}));
                         }
                         Ok(json!({"version":p.version,"range":p.range(),
                             "geometry_range":p.geometry.map(|g| p.range().start+3..p.range().start+3+g.len()),
@@ -239,12 +314,17 @@ fn audit_savegames(
 fn audit_savegame_impacts(
     game: &str,
     source: &std::path::Path,
+    payloads: bool,
+    load: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    use risen_formats::registry::{SavegameLayerVisit, SavegameRecordOutcome};
     use risen_formats::savegame::SaveGame;
     use std::fs;
+    eprintln!("savegame impact: reading mounted registry/reference snapshots");
     let vfs = GameVfs::open(game)?;
     let graph = Index::from_vfs(&vfs)?;
     let refs = references::Index::from_vfs(&vfs, PROJECTS)?;
+    eprintln!("savegame impact: mounted snapshots ready");
     let mut paths: Vec<_> = fs::read_dir(source)?
         .map(|entry| entry.map(|e| e.path()))
         .collect::<Result<_, _>>()?;
@@ -261,7 +341,7 @@ fn audit_savegame_impacts(
         saves.push((path, bytes, parsed));
     }
     let first = &saves.first().ok_or("no savegames")?.2;
-    let (key, rename, entity) = first
+    let mut candidate_layers: Vec<_> = first
         .layers()
         .iter()
         .filter(|l| !l.filename.to_ascii_lowercase().starts_with("sysdyn"))
@@ -270,7 +350,12 @@ fn audit_savegame_impacts(
                 .iter()
                 .all(|(_, _, s)| s.layer_bytes(&l.filename).is_some())
         })
-        .find_map(|l| {
+        .collect();
+    // Each attempted structural plan validates the whole snapshot. Probe small
+    // shared blocks first rather than hundreds of entities in a large first layer.
+    candidate_layers.sort_by_key(|l| (l.record_count, &l.filename));
+    eprintln!("savegame impact: selecting a shared diagnostic layer");
+    let (key, rename, entity) = candidate_layers.into_iter().find_map(|l| {
             let path = graph
                 .resolve(FileKind::Layer, &l.filename)
                 .require()
@@ -316,7 +401,9 @@ fn audit_savegame_impacts(
     for (label, plan) in plans {
         eprintln!("savegame impact: {label}, {} saves", saves.len());
         for (file, _, save) in &saves {
-            let report = plan.savegame_impact_with_identities(&vfs, &refs, save)?;
+            let report = if payloads { plan.savegame_impact_with_payloads(&vfs, &refs, save)? }
+                else if load { plan.savegame_impact_with_load_order(&vfs, &refs, save)? }
+                else { plan.savegame_impact_with_identities(&vfs, &refs, save)? };
             let ids = report.identity_diagnostics.as_ref().unwrap();
             assert!(ids.header_issues.is_empty(), "{:?}", ids.header_issues);
             assert_eq!(
@@ -407,7 +494,87 @@ fn audit_savegame_impacts(
                 .iter()
                 .filter(|b| b.binding_changed || b.project_input_changed)
                 .collect();
+            let payload_summary = report.payload_diagnostics.as_ref().map(|d| {
+                assert!(d.header_issues.is_empty());
+                assert_eq!(d.records.len(), ids.records.len());
+                let sets: Vec<_> = d.records.iter().flat_map(|r| &r.sets).collect();
+                if label == "final noop" {
+                    assert!(d.records.iter().all(|r| !r.orphaned_by_plan));
+                    assert!(sets.iter().all(|s| !s.orphaned_by_plan && s.project_input_changed != Some(true)));
+                    assert!(sets.iter().flat_map(|s| &s.sector_entries).all(|e| !e.binding_changed && !e.project_entries_changed));
+                }
+                json!({"records": d.records.len(), "sets": sets.len(),
+                    "properties":sets.iter().map(|s|s.properties.len()).sum::<usize>(),
+                    "sector_entries":sets.iter().map(|s|s.sector_entries.len()).sum::<usize>(),
+                    "orphaned_records":d.records.iter().filter(|r|r.orphaned_by_plan).count(),
+                    "orphaned_sets":sets.iter().filter(|s|s.orphaned_by_plan).count(),
+                    "changed_project_inputs":sets.iter().filter(|s|s.project_input_changed == Some(true)).count(),
+                    "unavailable_project_comparisons":sets.iter().filter(|s|s.project_input_changed.is_none()).count(),
+                    "uncertain_sets":sets.iter().filter(|s|!s.uncertainties.is_empty()).count(),
+                    "record_issues":d.records.iter().filter(|r|!r.uncertainties.is_empty()).map(|r|json!({"layer":r.layer,"record":r.record,"uncertainties":r.uncertainties})).collect::<Vec<_>>(),
+                    "affected_records":d.records.iter().filter(|r|r.orphaned_by_plan || r.sets.iter().any(|s|s.orphaned_by_plan || s.project_input_changed == Some(true))).collect::<Vec<_>>(),
+                    "persistence_sets":d.records.iter().flat_map(|r|r.sets.iter().filter(|s|s.type_id==88).map(move |s|json!({"layer":r.layer,"record":r.record,"set":s}))).collect::<Vec<_>>(),
+                })
+            });
+            let load_summary = report.load_diagnostics.as_ref().map(|d| {
+                assert_eq!(d.records.len(), ids.records.len());
+                let visits = |l: &[risen_formats::registry::SavegameLoadLayer]| {
+                    let mut counts = BTreeMap::<String, usize>::new();
+                    for layer in l {
+                        let key = match &layer.visit {
+                            SavegameLayerVisit::Read { .. } => "read".into(),
+                            SavegameLayerVisit::Uncertain(why) => format!("uncertain: {}", why.split(';').next().unwrap()),
+                            other => format!("{other:?}"),
+                        };
+                        *counts.entry(key).or_default() += 1;
+                    }
+                    counts
+                };
+                let outcomes = |before: bool| {
+                    let mut counts = BTreeMap::<String, usize>::new();
+                    for r in &d.records {
+                        let v = if before { &r.before } else { &r.after };
+                        if v.is_empty() {
+                            *counts.entry("not read".into()).or_default() += 1;
+                        }
+                        for v in v {
+                            let key = match v.outcome {
+                                SavegameRecordOutcome::Spawned { attached } => format!("spawned attached={attached}"),
+                                other => format!("{other:?}"),
+                            };
+                            *counts.entry(key).or_default() += 1;
+                        }
+                    }
+                    counts
+                };
+                // Each read block's records are visited in index order, once per reading layer.
+                for r in &d.records {
+                    let read_by = d.before.layers.iter().filter(|l| l.visit == SavegameLayerVisit::Read { block: r.layer.clone() }).count();
+                    if !r.uncertain { assert_eq!(r.before.len(), read_by, "{}:{}", r.layer, r.record); }
+                }
+                let changed: Vec<_> = d.records.iter().filter(|r| {
+                    let k = |v: &[risen_formats::registry::SavegameRecordVisit]| v.iter().map(|v| (v.outcome, v.parent, v.creator)).collect::<Vec<_>>();
+                    k(&r.before) != k(&r.after)
+                }).collect();
+                assert_eq!(changed.len(), d.changed_records);
+                match label {
+                    "final noop" => assert_eq!(d.changed_records, 0),
+                    "rename layer" => assert!(d.records.iter().filter(|r| r.layer == key).all(|r| !r.before.is_empty() && r.after.is_empty())),
+                    "edit layer entities" => assert!(d.changed_records > 0),
+                    _ => {}
+                }
+                json!({"layers_before": visits(&d.before.layers), "layers_after": visits(&d.after.layers),
+                    "unread_blocks_before": d.before.unread_blocks, "unread_blocks_after": d.after.unread_blocks.len(),
+                    "removed_kills_before": d.before.removed_kills.len(), "removed_kills_after": d.after.removed_kills.len(),
+                    "outcomes_before": outcomes(true), "outcomes_after": outcomes(false),
+                    "uncertain_records": d.records.iter().filter(|r| r.uncertain).count(),
+                    "changed_records": d.changed_records,
+                    "changed_sample": changed.iter().take(5).collect::<Vec<_>>(),
+                    "spawn_records": d.records.iter().filter(|r| !r.native_savegame_entity).collect::<Vec<_>>(),
+                    "issues_before": d.before.issues, "issues_after": d.after.issues})
+            });
             rows.push(json!({"save":file.file_name().unwrap().to_string_lossy(),"plan":label,
+                "load":load_summary,
                 "blocks":report.blocks.len(),"registration_context_changed":report.registration_context_changed,
                 "world_before_issues":report.world_before.issues,"world_after_issues":report.world_after.issues,
                 "affected_blocks":affected,"target_block":target,
@@ -433,6 +600,7 @@ fn audit_savegame_impacts(
                 "changed_saved_ids":ids.records.iter().filter(|r|r.entity.before != r.entity.after).collect::<Vec<_>>(),
                 "changed_removed_ids":ids.removed_ids.iter().filter(|r|r.before != r.after).collect::<Vec<_>>(),
                 "header_issues":ids.header_issues,
+                "payloads":payload_summary,
             }));
         }
     }
@@ -467,4 +635,73 @@ fn edit_names_unmentioned(
         .rename_entity(LAYER, node.entity, "EditorScriptProbe", NameReferencePolicy::RewriteLayers)?
         .compatibility_with_scripts(refs, scripts)?;
     Ok(report.script_names.is_empty())
+}
+
+/// Per-record native load prediction for one save under a no-op plan, written to a new
+/// JSON file for comparison with an in-game save_trace.log. The save is only read.
+fn dump_savegame_load(
+    game: &str,
+    save_path: &std::path::Path,
+    output: &std::path::Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use risen_formats::savegame::SaveGame;
+    if output.exists() {
+        return Err(format!("{} already exists", output.display()).into());
+    }
+    let vfs = GameVfs::open(game)?;
+    let graph = Index::from_vfs(&vfs)?;
+    let refs = references::Index::from_vfs(&vfs, PROJECTS)?;
+    let bytes = std::fs::read(save_path)?;
+    let save = SaveGame::read(&bytes)?;
+    let (sector, path) = save
+        .layers()
+        .iter()
+        .filter(|l| !l.filename.to_ascii_lowercase().starts_with("sysdyn"))
+        .find_map(|l| {
+            let path = graph.resolve(FileKind::Layer, &l.filename).require().ok()?.to_owned();
+            let edge = graph
+                .incoming(&path)
+                .ok()?
+                .into_iter()
+                .find(|e| e.kind == risen_formats::registry::EdgeKind::Layer)?;
+            Some((edge.source.clone(), path))
+        })
+        .ok_or("no saved layer with a sector")?;
+    let mut noop = graph.unregister_layer(&sector, &path)?;
+    noop.then(noop.preview()?.register_layer(&sector, &path)?)?;
+    let report = noop.savegame_impact_with_load_order(&vfs, &refs, &save)?;
+    let ids = report.identity_diagnostics.as_ref().unwrap();
+    let load = report.load_diagnostics.as_ref().unwrap();
+    assert_eq!(load.changed_records, 0);
+    let headers: BTreeMap<_, _> = ids
+        .records
+        .iter()
+        .map(|r| ((r.layer.as_str(), r.record), r))
+        .collect();
+    let records: Vec<_> = load
+        .records
+        .iter()
+        .map(|r| {
+            let h = headers[&(r.layer.as_str(), r.record)];
+            json!({
+                "layer": r.layer, "record": r.record, "flag": u8::from(r.native_savegame_entity),
+                "self": h.entity.guid, "parent": h.parent.guid, "creator": h.creator.guid,
+                "visits": r.before, "uncertain": r.uncertain,
+            })
+        })
+        .collect();
+    let sectors: Vec<_> = report.world_before.view.iter().flat_map(|v| &v.sectors).map(|s| {
+        json!({"name": s.name, "selected_by_world": s.selected_by_world,
+               "save_game_relevant": s.sector_save_game_relevant})
+    }).collect();
+    let text = serde_json::to_string_pretty(&json!({
+        "save": save_path.file_name().map(|n| n.to_string_lossy()),
+        "world": report.world_name, "assumptions": load.assumptions,
+        "sectors": sectors, "candidates": ids.scope_before, "layers": load.before.layers,
+        "removed_kills": load.before.removed_kills, "unread_blocks": load.before.unread_blocks,
+        "issues": load.before.issues, "records": records,
+    }))?;
+    std::fs::write(output, text)?;
+    eprintln!("savegame load dump: {} records -> {}", load.records.len(), output.display());
+    Ok(())
 }
