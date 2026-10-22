@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "module_sha256": {
+    "Engine.dll": "89ff6dcc07053e876948b02faa3a098fc66b9443d7e0c7e5525ecaa7a7b07c76",
+    "Game.dll": "63d7c9a6df9dc69d9fe3f768dff840adcf8f402d32cd20326b647abf9e239fd3"
+  },
+  "profiles": [
+    {
+      "type_id": 5,
+      "class_name": "gCNavigation_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 15969104,
+      "type_getter_rva": 9634384,
+      "relevance_getter_rva": 9634432
+    },
+    {
+      "type_id": 14,
+      "class_name": "eCCollisionShape_PS",
+      "encoding": "Native",
+      "module": "Engine.dll",
+      "vtable_rva": 10235848,
+      "type_getter_rva": 6651520,
+      "relevance_getter_rva": 6617920
+    },
+    {
+      "type_id": 30,
+      "class_name": "gCNPC_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 16012240,
+      "type_getter_rva": 9743792,
+      "relevance_getter_rva": 9739680
+    },
+    {
+      "type_id": 31,
+      "class_name": "gCInventory_PS",
+      "encoding": "Object",
+      "module": "Game.dll",
+      "vtable_rva": 15908568,
+      "type_getter_rva": 9175840,
+      "relevance_getter_rva": 9180784
+    },
+    {
+      "type_id": 32,
+      "class_name": "gCClock_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 15938000,
+      "type_getter_rva": 9253920,
+      "relevance_getter_rva": 9254016
+    },
+    {
+      "type_id": 36,
+      "class_name": "gCScriptRoutine_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 16051472,
+      "type_getter_rva": 9856400,
+      "relevance_getter_rva": 9853424
+    },
+    {
+      "type_id": 39,
+      "class_name": "gCItem_PS",
+      "encoding": "Object",
+      "module": "Game.dll",
+      "vtable_rva": 15920416,
+      "type_getter_rva": 9198656,
+      "relevance_getter_rva": 9198688
+    },
+    {
+      "type_id": 40,
+      "class_name": "gCInteraction_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 15906280,
+      "type_getter_rva": 9154272,
+      "relevance_getter_rva": 9147232
+    },
+    {
+      "type_id": 50,
+      "class_name": "gCArena_PS",
+      "encoding": "Object",
+      "module": "Game.dll",
+      "vtable_rva": 15936056,
+      "type_getter_rva": 9252016,
+      "relevance_getter_rva": 9251904
+    },
+    {
+      "type_id": 55,
+      "class_name": "gCDialog_PS",
+      "encoding": "Object",
+      "module": "Game.dll",
+      "vtable_rva": 15941200,
+      "type_getter_rva": 9258432,
+      "relevance_getter_rva": 9258352
+    },
+    {
+      "type_id": 56,
+      "class_name": "gCLock_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 15931872,
+      "type_getter_rva": 9245728,
+      "relevance_getter_rva": 9245488
+    },
+    {
+      "type_id": 57,
+      "class_name": "gCDoor_PS",
+      "encoding": "Object",
+      "module": "Game.dll",
+      "vtable_rva": 15928320,
+      "type_getter_rva": 9244128,
+      "relevance_getter_rva": 9243824
+    },
+    {
+      "type_id": 64,
+      "class_name": "gCParty_PS",
+      "encoding": "Object",
+      "module": "Game.dll",
+      "vtable_rva": 16016648,
+      "type_getter_rva": 9766656,
+      "relevance_getter_rva": 9765776
+    },
+    {
+      "type_id": 76,
+      "class_name": "gCEffect_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 15617696,
+      "type_getter_rva": 8566832,
+      "relevance_getter_rva": 8566304
+    },
+    {
+      "type_id": 80,
+      "class_name": "gCStateGraph_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 16097184,
+      "type_getter_rva": 9975472,
+      "relevance_getter_rva": 9968336
+    },
+    {
+      "type_id": 82,
+      "class_name": "eCAnimation_PS",
+      "encoding": "Native",
+      "module": "Engine.dll",
+      "vtable_rva": 9940256,
+      "type_getter_rva": 5085968,
+      "relevance_getter_rva": 5076672
+    },
+    {
+      "type_id": 86,
+      "class_name": "gCSkills_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 16060400,
+      "type_getter_rva": 9926512,
+      "relevance_getter_rva": 9923360
+    },
+    {
+      "type_id": 88,
+      "class_name": "gCSectorPersistence_PS",
+      "encoding": "Object",
+      "module": "Game.dll",
+      "vtable_rva": 16114840,
+      "type_getter_rva": 10070192,
+      "relevance_getter_rva": 10070208
+    },
+    {
+      "type_id": 100,
+      "class_name": "gCGameScript_PS",
+      "encoding": "Native",
+      "module": "Game.dll",
+      "vtable_rva": 16043312,
+      "type_getter_rva": 9849552,
+      "relevance_getter_rva": 9849424
+    }
+  ]
+}

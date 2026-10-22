@@ -24,6 +24,18 @@
 
 ## Архитектурные границы, которые нужно исправить
 
+2026-10-21 добавлен read-only `savegame::SaveGame`: RISNSG01/zlib, metadata,
+removed IDs, exact-filename layer index и checked opaque blocks (`notes/savegames.md`).
+`EditPlan::savegame_impact` сопоставляет before/after layer bindings, effective inputs и
+регистрации с конкретным сейвом (`notes/savegame-impacts.md`). `entity_records` читает
+checked headers/IDs; `savegame_impact_with_identities` сравнивает self/parent/creator/removed
+GUIDs с project candidates мира, отдельными templates и общим saved-ID индексом.
+Отдельный `decode_payload` читает set envelope, 19 native encoding profiles и inline objects;
+SectorPersistence class data разобрано (`notes/savegame-payloads.md`). Связь saved sets с EditPlan,
+остальные class data/values, runtime target resolution/load order, modules, writer и миграция открыты.
+Режимы `compatibility_check --savegames/--savegame-impacts` существуют в example runner;
+публичной CLI-команды пока нет.
+
 1. В начале инвентаризации в `risen-cli/src/project.rs` находились не только аргументы и вывод: планирование регистрации,
    Win32 process guard, scopes, manifest, атомарная замена, проверенные before/after и rollback.
    Эта логика и существующие тесты теперь перенесены в `risen-formats/src/project.rs`.
@@ -112,6 +124,10 @@
   save guard; `notes/project-registry.md`). Физическое удаление: `delete_file` (loose-only)
   и `revert_override` (открывает PAK-копию) через `EditPlan.removals` и общий guard
   (`file-removal-development`). Runtime/script/savegame политика остаётся открытой. `notes/reference-coverage.md`, `build/tests/reference-coverage-development/`.
+  Native startup/persistence порядок проверен: fresh Activate использует EnabledOnStartup,
+  savegame-read gate включает UpdateSectors; missing entry сохраняет прежнее состояние.
+  `register_sector_with_persistence` задаёт entry/absence одним планом, SEC bytes прежние;
+  обычная регистрация не добавляет записи. `notes/sector-activation.md`.
   Самостоятельный пустой мир: `Index::create_world`, новый DRE GUID, согласованные ContextBox
   и root bounds, явный optional local selection, create-only destinations и document restore.
   Новые файлы не захватывают прежние missing registrations; физические назначения проверяются

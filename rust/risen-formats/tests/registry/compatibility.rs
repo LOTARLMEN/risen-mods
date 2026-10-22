@@ -1,15 +1,490 @@
 use super::*;
-use risen_formats::script_refs::{ScriptNames, SourceKind};
 use risen_formats::registry::{
     CompatibilityPolicy::{OfflineAuthoring, PreserveExistingProject},
     WorldDonors,
 };
+use risen_formats::script_refs::{ScriptNames, SourceKind};
 const DONORS: WorldDonors<'static> = WorldDonors {
     world: "w",
     sector: "a",
     layer: "one",
 };
 
+fn saved_blocks(world_name: &str, names: &[&str]) -> risen_formats::savegame::SaveGame {
+    saved_state(world_name, names, &vec![(0, &[][..]); names.len()], &[])
+}
+fn saved_state(
+    world_name: &str,
+    names: &[&str],
+    payloads: &[(u32, &[u8])],
+    removed: &[u8],
+) -> risen_formats::savegame::SaveGame {
+    assert_eq!(names.len(), payloads.len());
+    let mut w = Writer::default();
+    let text = |w: &mut Writer, value: &str| {
+        w.u16(value.len() as u16);
+        w.bytes(value.as_bytes());
+    };
+    w.bytes(b"RISNSG01");
+    for value in [0, 0, 28, 0, 0] {
+        w.u32(value);
+    }
+    w.u32(1);
+    for _ in 0..6 {
+        w.u32(0);
+    }
+    text(&mut w, world_name);
+    w.u32(0);
+    w.u32(12);
+    w.bytes(&[0; 12]);
+    let world = w.buf.len();
+    w.buf[20..24].copy_from_slice(&(world as u32).to_le_bytes());
+    for value in [1, 0, 0, 0] {
+        w.u32(value);
+    }
+    let origin = w.buf.len();
+    w.u8(1);
+    w.u32(removed.len() as u32);
+    for id in removed {
+        w.bytes(&[*id; 16]);
+        w.u32(99); // Native identity ignores metadata, but diagnostics retain it.
+    }
+    let mut offsets = Vec::new();
+    for (count, payload) in payloads {
+        offsets.push((w.buf.len() - origin) as u32);
+        w.u32(payload.len() as u32);
+        w.u32(*count);
+        w.bytes(payload);
+    }
+    let legacy = (w.buf.len() - origin) as u32;
+    w.u32(0);
+    let index = (w.buf.len() - origin) as u32;
+    w.u8(1);
+    w.u32(names.len() as u32);
+    for (name, offset) in names.iter().zip(offsets) {
+        text(&mut w, name);
+        w.u32(offset);
+    }
+    let modules = w.buf.len() as u32;
+    w.buf[24..28].copy_from_slice(&modules.to_le_bytes());
+    w.buf[world + 4..world + 8].copy_from_slice(&index.to_le_bytes());
+    w.buf[world + 8..world + 12].copy_from_slice(&legacy.to_le_bytes());
+    risen_formats::savegame::SaveGame::read(&w.buf).unwrap()
+}
+
+#[test]
+fn saved_identities_follow_world_guids_across_rename_delete_transfer_and_noop() {
+    let t = super::entities::staged();
+    let (vfs, graph, refs) = open(&t);
+    let mut records = Writer::default();
+    for (id, native) in [(12, true), (88, false), (12, true)] {
+        records.bytes(&[id; 16]);
+        records.u32(77);
+        records.bytes(&[0; 40]);
+        records.u8(native as u8);
+        records.u32(1);
+        records.u8(42);
+    }
+    // An ID may be found globally even when the saved layer has no current binding.
+    let save = saved_state("w", &["retained.lrent"], &[(3, &records.buf)], &[13, 89]);
+    let mut noop = graph.unregister_layer("a", "one").unwrap();
+    noop.then(noop.preview().unwrap().register_layer("a", "one").unwrap())
+        .unwrap();
+    for (label, plan, expected_path, expected_name, removed_survives) in [
+        (
+            "rename layer",
+            graph.rename_layer("one", "Renamed").unwrap(),
+            "renamed.lrent",
+            "Moved_é",
+            true,
+        ),
+        (
+            "rename entity",
+            graph
+                .rename_entity(
+                    "one",
+                    2,
+                    "NewName",
+                    registry::NameReferencePolicy::RejectIncoming,
+                )
+                .unwrap(),
+            "one.lrent",
+            "NewName",
+            true,
+        ),
+        (
+            "delete",
+            graph.delete_entity("one", 2).unwrap(),
+            "",
+            "",
+            false,
+        ),
+        (
+            "transfer",
+            graph.transfer_entity("one", 2, "two", 1).unwrap(),
+            "two.lrent",
+            "Moved_é",
+            true,
+        ),
+        ("noop", noop, "one.lrent", "Moved_é", true),
+    ] {
+        let report = plan
+            .savegame_impact_with_identities(&vfs, &refs, &save)
+            .unwrap();
+        assert!(!report.saved_entity_contents_checked && !report.removed_id_targets_checked);
+        assert!(report.blocks[0].before.exact_candidates.is_empty());
+        let ids = report.identity_diagnostics.unwrap();
+        assert!(ids.header_issues.is_empty());
+        assert_eq!(ids.records.len(), 3);
+        let entity = &ids.records[0].entity;
+        assert_eq!(entity.extra, 77);
+        assert_eq!(entity.before.len(), 1, "{label}");
+        assert_eq!(entity.before[0].name, "Moved_é");
+        if expected_path.is_empty() {
+            assert!(entity.after.is_empty(), "{label}");
+        } else {
+            assert_eq!(entity.after.len(), 1, "{label}");
+            assert!(entity.after[0].document.ends_with(expected_path), "{label}");
+            assert_eq!(entity.after[0].name, expected_name, "{label}");
+        }
+        assert_eq!(ids.records[2].entity.after, entity.after); // Repeated records retained.
+        assert!(!ids.records[1].native_savegame_entity);
+        assert!(ids.records[1].entity.before.is_empty() && ids.records[1].entity.after.is_empty());
+        assert_eq!(ids.removed_ids[0].extra, 99);
+        assert_eq!(ids.removed_ids[0].before.len(), 1);
+        assert_eq!(
+            !ids.removed_ids[0].after.is_empty(),
+            removed_survives,
+            "{label}"
+        );
+        assert!(ids.removed_ids[1].before.is_empty());
+    }
+    assert!(!t.0.join("risen-mods/backup").exists());
+}
+
+#[test]
+fn saved_identity_scope_retains_duplicates_and_exposes_bad_blocks_and_worlds() {
+    let t = super::entities::staged();
+    t.write(
+        &format!("{BASE}/unregistered.lrent"),
+        &read(&t, "one.lrent"),
+    );
+    let (vfs, graph, refs) = open(&t);
+    let mut record = Writer::default();
+    record.bytes(&[12; 16]);
+    record.u32(0);
+    record.bytes(&[0; 40]);
+    record.u8(1);
+    record.u32(0);
+    let save = saved_state(
+        "w",
+        &["one.lrent", "broken.lrent"],
+        &[(1, &record.buf), (1, &[42])],
+        &[],
+    );
+    let plan = graph.register_layer("a", "unregistered").unwrap();
+    let report = plan
+        .savegame_impact_with_identities(&vfs, &refs, &save)
+        .unwrap();
+    let ids = report.identity_diagnostics.unwrap();
+    assert_eq!(ids.records[0].entity.before.len(), 1); // Excludes unregistered duplicate.
+    assert_eq!(ids.records[0].entity.after.len(), 2); // Both candidates remain visible.
+    assert_eq!(ids.header_issues.len(), 1);
+    assert_eq!(ids.header_issues[0].layer, "broken.lrent");
+    assert!(ids.records[0].parent.is_null && ids.records[0].creator.is_null);
+    assert!(ids.records[0].parent.saved_identity.is_none());
+    assert_eq!(ids.saved_identities.len(), 1); // No contribution from the malformed block.
+    let absent = saved_state("Absent", &["one.lrent"], &[(1, &record.buf)], &[12]);
+    let report = plan
+        .savegame_impact_with_identities(&vfs, &refs, &absent)
+        .unwrap();
+    assert!(!report.world_before.issues.is_empty());
+    let ids = report.identity_diagnostics.unwrap();
+    assert!(ids.scope_before.is_empty() && ids.scope_after.is_empty());
+    assert!(ids.records[0].entity.before.is_empty() && ids.removed_ids[0].after.is_empty());
+    let original = read(&t, "one.lrent");
+    let mut changed = Lrent::read(&original).unwrap();
+    changed.context_mut().unwrap().entities[2].id.guid = [100; 16];
+    t.write(&format!("{BASE}/one.lrent"), &changed.write());
+    let (_, _, stale_refs) = open(&t);
+    t.write(&format!("{BASE}/one.lrent"), &original);
+    assert!(
+        plan.savegame_impact_with_identities(&vfs, &stale_refs, &save)
+            .is_err()
+    );
+}
+
+#[test]
+fn saved_targets_separate_templates_entities_saved_records_and_removed_entries() {
+    let t = super::entities::staged();
+    t.write("bin/mountlist_packed.ini", b"[Root]\nRootPath=..\nNoPhysical=false\n[Packed]\ndata/common/projects\ndata/common/templates\n");
+    // Same GUID in both namespaces, plus duplicate templates: never choose a winner.
+    let template_path = "data/common/templates/first.tple";
+    let template = super::names::template(&populated([12; 16], "Creator"));
+    t.write(template_path, &template);
+    t.write("data/common/templates/second.tple", &template);
+    let (vfs, graph, refs) = open(&t);
+    let mut records = Writer::default();
+    for (id, parent, creator, native) in [
+        (88, 12, 12, false), // Project parent is moved/deleted; creator has template candidates.
+        (89, 88, 90, false), // Saved-only parent; removed-only creator is not resolved.
+        (88, 0, 0, true),    // Duplicate, different branch; null targets stay null.
+    ] {
+        for id in [id, parent, creator] {
+            records.bytes(&[id; 16]);
+            records.u32(77);
+        }
+        records.u8(native as u8);
+        records.u32(0);
+    }
+    let save = saved_state(
+        "w",
+        &["unbound.lrent", "other.lrent"],
+        &[(2, &records.buf[..130]), (1, &records.buf[130..])],
+        &[88, 90, 88, 0],
+    );
+    for (plan, parent_after) in [
+        (graph.delete_entity("one", 2).unwrap(), 0),
+        (graph.transfer_entity("one", 2, "two", 1).unwrap(), 1),
+    ] {
+        let report = plan
+            .savegame_impact_with_identities(&vfs, &refs, &save)
+            .unwrap();
+        assert!(!report.runtime_compatibility_checked && !report.removed_id_targets_checked);
+        let ids = report.identity_diagnostics.unwrap();
+        let parent = &ids.records[0].parent;
+        assert_eq!(parent.before.len(), 1);
+        assert_eq!(parent.after.len(), parent_after);
+        if parent_after == 1 {
+            assert!(parent.after[0].document.ends_with("two.lrent"));
+        }
+        assert!(parent.saved_identity.is_none()); // Target need not have a saved record.
+        let creator = &ids.records[0].creator;
+        assert_eq!(creator.before.len(), 1);
+        assert_eq!(creator.templates_before.len(), 2);
+        assert_eq!(creator.templates_before, creator.templates_after);
+        assert_eq!(creator.after.len(), parent_after); // Namespace lists stay independent.
+        let saved_parent = &ids.records[1].parent;
+        assert!(saved_parent.before.is_empty() && saved_parent.after.is_empty());
+        let saved = &ids.saved_identities[saved_parent.saved_identity.unwrap()];
+        assert_eq!(saved.guid, saved_parent.guid);
+        assert_eq!(
+            saved.records.iter().map(|r| r.record).collect::<Vec<_>>(),
+            [0, 0]
+        );
+        assert_eq!(saved.records[0].layer, "unbound.lrent");
+        assert_eq!(saved.records[1].layer, "other.lrent");
+        assert!(
+            !saved.records[0].native_savegame_entity && saved.records[1].native_savegame_entity
+        );
+        assert_eq!(saved.removed_entries, [0, 2]); // Extra 99 in removed, 77 in record.
+        assert_eq!(
+            ids.records[0].entity.saved_identity,
+            saved_parent.saved_identity
+        );
+        assert_eq!(
+            ids.removed_ids[0].saved_identity,
+            saved_parent.saved_identity
+        );
+        let removed_creator = &ids.records[1].creator;
+        assert!(removed_creator.before.is_empty() && removed_creator.templates_before.is_empty());
+        let removed = &ids.saved_identities[removed_creator.saved_identity.unwrap()];
+        assert!(removed.records.is_empty());
+        assert_eq!(removed.removed_entries, [1]);
+        assert!(ids.records[2].parent.is_null && ids.records[2].creator.is_null);
+        assert!(ids.removed_ids[3].is_null && ids.removed_ids[3].saved_identity.is_none());
+        assert_eq!(ids.saved_identities.len(), 3); // Null GUID is not a saved target.
+    }
+    let plan = graph.rename_layer("one", "Renamed").unwrap();
+    let changed = populated([92; 16], "ChangedCreator");
+    t.write(template_path, &super::names::template(&changed));
+    assert!(
+        plan.savegame_impact_with_identities(&vfs, &refs, &save)
+            .is_err()
+    );
+    let (_, _, different_refs) = open(&t);
+    t.write(template_path, &template);
+    assert!(
+        plan.savegame_impact_with_identities(&vfs, &different_refs, &save)
+            .is_err()
+    );
+    // No writes/backups were made by diagnostics.
+    assert!(!t.0.join("risen-mods/backup").exists());
+}
+
+#[test]
+fn saved_blocks_compare_original_and_final_bindings_and_effective_layer_bytes() {
+    let t = super::entities::staged();
+    let (vfs, graph, _) = open(&t);
+    let save = saved_blocks("w", &["one.lrent", "two.lrent", "retained.lrent"]);
+    let mut noop = graph.unregister_layer("a", "one").unwrap();
+    noop.then(noop.preview().unwrap().register_layer("a", "one").unwrap())
+        .unwrap();
+    let plans = [
+        (
+            "rename",
+            graph.rename_layer("one", "Renamed").unwrap(),
+            true,
+            vec!["one.lrent"],
+        ),
+        (
+            "entity name",
+            graph
+                .rename_entity(
+                    "one",
+                    2,
+                    "Renamed",
+                    registry::NameReferencePolicy::RejectIncoming,
+                )
+                .unwrap(),
+            false,
+            vec!["one.lrent"],
+        ),
+        (
+            "transfer",
+            graph.transfer_entity("one", 2, "two", 1).unwrap(),
+            false,
+            vec!["one.lrent", "two.lrent"],
+        ),
+        ("final noop", noop, false, vec![]),
+    ];
+    let original = [
+        read(&t, "one.lrent"),
+        read(&t, "two.lrent"),
+        read(&t, "a.sec"),
+    ];
+    for (label, plan, loses_binding, changed_inputs) in plans {
+        let report = plan.savegame_impact(&vfs, &save).unwrap();
+        let block = &report.blocks[0];
+        assert_eq!(block.before.exact_candidates.len(), 1, "{label}");
+        assert_eq!(
+            block.after.exact_candidates.is_empty(),
+            loses_binding,
+            "{label}"
+        );
+        assert_eq!(block.binding_changed, loses_binding, "{label}");
+        let changed: Vec<_> = report
+            .blocks
+            .iter()
+            .filter(|b| b.project_input_changed)
+            .map(|b| b.filename.as_str())
+            .collect();
+        assert_eq!(changed, changed_inputs, "{label}");
+        assert!(report.blocks[2].before.exact_candidates.is_empty());
+        assert!(!report.blocks[2].binding_changed);
+        assert!(!report.runtime_compatibility_checked && !report.savegame_migration_performed);
+        if label == "final noop" {
+            assert!(!report.registration_context_changed);
+            assert!(report.changed_documents.is_empty());
+        }
+    }
+    assert_eq!(
+        [
+            read(&t, "one.lrent"),
+            read(&t, "two.lrent"),
+            read(&t, "a.sec")
+        ],
+        original
+    );
+    assert!(!t.0.join("risen-mods/backup").exists());
+}
+
+#[test]
+fn saved_blocks_report_registration_capture_selection_and_case_without_folding_keys() {
+    let t = fixture(true);
+    let (vfs, graph, _) = open(&t);
+    let save = saved_blocks("w", &["one.lrent", "two.lrent", "ONE.lrent"]);
+    let attach = graph.register_sector("w", "b", true, Some(false)).unwrap();
+    let report = attach.savegame_impact(&vfs, &save).unwrap();
+    let captured = &report.blocks[1];
+    assert!(captured.before.exact_candidates.is_empty());
+    assert_eq!(captured.after.exact_candidates.len(), 1);
+    assert!(captured.binding_changed && !captured.project_input_changed);
+    assert!(report.registration_context_changed);
+    let case = &report.blocks[2];
+    assert!(case.before.exact_candidates.is_empty());
+    assert_eq!(case.before.case_variant_candidates.len(), 1);
+    // SEC spelling One vs physical one is reported as uncertain, never erased.
+    assert!(case.before.case_variant_candidates[0].filename_uncertain);
+    assert_eq!(
+        case.before.case_variant_candidates[0].filenames,
+        vec!["One.lrent", "one.lrent"]
+    );
+
+    let mut selection = graph.unregister_sector("w", "a").unwrap();
+    selection
+        .then(
+            selection
+                .preview()
+                .unwrap()
+                .register_sector("w", "a", false, Some(false))
+                .unwrap(),
+        )
+        .unwrap();
+    let report = selection.savegame_impact(&vfs, &save).unwrap();
+    assert!(report.registration_context_changed);
+    assert!(
+        report
+            .blocks
+            .iter()
+            .all(|b| !b.binding_changed && !b.project_input_changed)
+    );
+    let none = saved_blocks("w", &[]);
+    let report = attach.savegame_impact(&vfs, &none).unwrap();
+    assert_eq!(report.project_layers_without_exact_block.len(), 2);
+}
+
+#[test]
+fn saved_block_diagnostics_expose_missing_ambiguous_worlds_and_refuse_stale_baselines() {
+    let t = fixture(false);
+    t.write(&format!("{BASE}/elsewhere/one.lrent"), &layer());
+    let (vfs, graph, _) = open(&t);
+    let plan = graph.register_sector("w", "b", true, None).unwrap();
+    let report = plan
+        .savegame_impact(&vfs, &saved_blocks("w", &["one.lrent"]))
+        .unwrap();
+    assert!(!report.world_before.issues.is_empty());
+    assert_eq!(report.blocks[0].before.exact_candidates.len(), 2);
+    assert!(
+        report.blocks[0]
+            .before
+            .exact_candidates
+            .iter()
+            .all(|c| c.filename_uncertain)
+    );
+    let report = plan
+        .savegame_impact(&vfs, &saved_blocks("Absent", &["one.lrent"]))
+        .unwrap();
+    assert_eq!(report.world_before.resolution, Resolution::Missing);
+    assert!(!report.world_after.issues.is_empty());
+    t.write(
+        &format!("{BASE}/elsewhere/w.wrl"),
+        &world("other.wrldatasc"),
+    );
+    t.write(
+        &format!("{BASE}/elsewhere/other.wrldatasc"),
+        b"[Sector.List]\n",
+    );
+    let (vfs, graph, _) = open(&t);
+    let plan = graph
+        .register_sector(&format!("{BASE}/w.wrl"), "b", true, None)
+        .unwrap();
+    let report = plan
+        .savegame_impact(&vfs, &saved_blocks("w", &["one.lrent"]))
+        .unwrap();
+    assert!(
+        matches!(&report.world_before.resolution,Resolution::Ambiguous(paths) if paths.len()==2)
+    );
+    assert!(!report.world_before.issues.is_empty());
+    let mut modified = Lrent::read(&read(&t, "one.lrent")).unwrap();
+    modified.archive.intern("Changed after planning");
+    t.write(&format!("{BASE}/one.lrent"), &modified.write());
+    assert!(
+        plan.savegame_impact(&vfs, &saved_blocks("w", &[]))
+            .unwrap_err()
+            .contains("baseline changed")
+    );
+}
 #[test]
 fn sector_rename_requires_authoring_scope_and_restores_exactly() {
     let t = fixture(true);

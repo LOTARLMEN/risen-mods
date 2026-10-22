@@ -42,7 +42,10 @@ fn staged(retained: bool) -> Temp {
         &persistence([7; 16], &entries).write(),
     );
     t.write(&format!("{BASE}/v.wrl"), &world("v.wrldatasc"));
-    t.write(&format!("{BASE}/v.wrldatasc"), b"[Sector.List]\r\nvsys=true\r\n");
+    t.write(
+        &format!("{BASE}/v.wrldatasc"),
+        b"[Sector.List]\r\nvsys=true\r\n",
+    );
     t.write(&format!("{BASE}/vsys.sec"), &sector(&["VSys"], 1, Some(1)));
     t.write(
         &format!("{BASE}/vsys.lrent"),
@@ -140,7 +143,10 @@ fn transfer_refuses_destination_without_a_persistence_set() {
     let t = staged(false);
     t.write(&format!("{BASE}/vsys.lrent"), &layer());
     let (_, graph, _) = open(&t);
-    let error = graph.transfer_sector("a", "w", "v", true, None).err().unwrap();
+    let error = graph
+        .transfer_sector("a", "w", "v", true, None)
+        .err()
+        .unwrap();
     assert!(error.contains("no sector persistence set"), "{error}");
 }
 
@@ -155,7 +161,10 @@ fn registration_cannot_capture_retained_entry_until_explicitly_cleared() {
         .err()
         .unwrap()
         .to_string();
-    assert!(error.contains("capture a retained persistence entry"), "{error}");
+    assert!(
+        error.contains("capture a retained persistence entry"),
+        "{error}"
+    );
     let mut plan = graph.set_sector_persistence("w", "b", None).unwrap();
     let attach = plan
         .preview()
@@ -169,6 +178,143 @@ fn registration_cannot_capture_retained_entry_until_explicitly_cleared() {
         entries(&after, "sys.lrent"),
         pairs(&[("Sys", true), ("A", false)])
     );
+}
+
+#[test]
+fn explicit_registration_selects_presence_and_value_and_restores_atomically() {
+    for retained in [None, Some(false), Some(true)] {
+        for desired in [None, Some(false), Some(true)] {
+            for local in [false, true] {
+                let t = staged(false);
+                let mut source = vec![("Sys", 1), ("A", 0)];
+                if let Some(value) = retained {
+                    source.push(("B", value as u8));
+                }
+                t.write(
+                    &format!("{BASE}/sys.lrent"),
+                    &persistence([7; 16], &source).write(),
+                );
+                if local {
+                    t.write(
+                        &format!("{BASE}/w_local.wrldatasc"),
+                        b"[Sector.List]\na=true\nsys=true\n",
+                    );
+                }
+                // A stored SEC enabled byte is independent of EnabledOnStartup and persistence.
+                t.write(&format!("{BASE}/b.sec"), &sector(&["Two"], 1, Some(0)));
+                let before = snapshot(&t);
+                let sec = read(&t, "b.sec");
+                let local_before = local.then(|| read(&t, "w_local.wrldatasc"));
+                let (vfs, graph, refs) = open(&t);
+                let plan = graph
+                    .register_sector_with_persistence(
+                        "W.WRL",
+                        &format!("{BASE}/B.SEC"),
+                        false,
+                        local.then_some(false),
+                        desired,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    plan.changes().contains_key(&format!("{BASE}/sys.lrent")),
+                    retained != desired
+                );
+                let report = plan.save(&vfs, &refs).unwrap().apply().unwrap();
+                let (_, after, _) = open(&t);
+                let b = after
+                    .world_view("w")
+                    .unwrap()
+                    .sectors
+                    .into_iter()
+                    .find(|s| s.name == "b")
+                    .unwrap();
+                assert!(!b.listed_value);
+                assert_eq!(b.selected_by_world, !local);
+                assert_eq!(b.sector_startup_enabled, Some(false));
+                assert_eq!(b.sector_enabled, Some(1));
+                let saved = entries(&after, "sys.lrent");
+                assert_eq!(
+                    saved
+                        .iter()
+                        .find(|(n, _)| n.eq_ignore_ascii_case("b"))
+                        .map(|(_, v)| *v),
+                    desired
+                );
+                assert_eq!(&saved[..2], pairs(&[("Sys", true), ("A", false)]));
+                assert_eq!(read(&t, "b.sec"), sec);
+                transactions::restore_documents(report.backup.as_ref().unwrap(), false).unwrap();
+                assert_eq!(snapshot(&t), before);
+                assert_eq!(local.then(|| read(&t, "w_local.wrldatasc")), local_before);
+            }
+        }
+    }
+}
+
+#[test]
+fn explicit_registration_without_a_set_allows_only_absence() {
+    let t = fixture(false);
+    let before = read(&t, "w.wrldatasc");
+    let (vfs, graph, refs) = open(&t);
+    for value in [false, true] {
+        assert!(
+            graph
+                .register_sector_with_persistence("w", "b", true, None, Some(value))
+                .err()
+                .unwrap()
+                .contains("no sector persistence set")
+        );
+    }
+    let plan = graph
+        .register_sector_with_persistence("w", "b", true, None, None)
+        .unwrap();
+    plan.save(&vfs, &refs).unwrap();
+    assert_eq!(read(&t, "w.wrldatasc"), before);
+
+    // The sector being registered may itself introduce the world's single set.
+    t.write(&format!("{BASE}/two.lrent"), &persistence([9; 16], &[("B", 0)]).write());
+    let (vfs, graph, refs) = open(&t);
+    let plan = graph.register_sector_with_persistence("w", "b", true, None, Some(true)).unwrap();
+    assert_eq!(entries(&plan.preview().unwrap(), "two.lrent"), pairs(&[("B", true)]));
+    plan.save(&vfs, &refs).unwrap();
+}
+
+#[test]
+fn explicit_registration_refuses_unreviewed_persistence_owners() {
+    for scenario in ["shared", "multiple", "malformed"] {
+        let t = staged(false);
+        match scenario {
+            "shared" => {
+                t.write(
+                    &format!("{BASE}/v.wrldatasc"),
+                    b"[Sector.List]\nvsys=true\nsys=true\n",
+                );
+                t.write(&format!("{BASE}/vsys.lrent"), &layer());
+            }
+            "multiple" => {
+                t.write(
+                    &format!("{BASE}/one.lrent"),
+                    &persistence([9; 16], &[]).write(),
+                );
+            }
+            _ => {
+                t.write(
+                    &format!("{BASE}/sys.lrent"),
+                    &persistence([7; 16], &[("B", 2)]).write(),
+                );
+            }
+        }
+        let before = snapshot(&t);
+        let (_, graph, _) = open(&t);
+        for value in [None, Some(false)] {
+            assert!(
+                graph
+                    .register_sector_with_persistence("w", "b", true, None, value)
+                    .is_err(),
+                "{scenario}"
+            );
+        }
+        assert_eq!(snapshot(&t), before);
+    }
 }
 
 #[test]
@@ -190,14 +336,20 @@ fn explicit_state_edits_and_owner_deletion_guard() {
         .err()
         .unwrap()
         .to_string();
-    assert!(error.contains("persisted state of a registered sector"), "{error}");
+    assert!(
+        error.contains("persisted state of a registered sector"),
+        "{error}"
+    );
 }
 
 #[test]
 fn malformed_or_duplicate_persistence_is_a_coverage_gap() {
     for bad in [&[("A", 0), ("a", 1)][..], &[("A", 2)][..]] {
         let t = staged(false);
-        t.write(&format!("{BASE}/sys.lrent"), &persistence([7; 16], bad).write());
+        t.write(
+            &format!("{BASE}/sys.lrent"),
+            &persistence([7; 16], bad).write(),
+        );
         let (_, graph, _) = open(&t);
         assert!(
             graph

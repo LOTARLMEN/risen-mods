@@ -2,6 +2,14 @@
 
 Время местное: Europe/Kaliningrad (UTC+02:00). Записи ведутся с 15 октября 2026 года.
 
+## 2026-10-22
+
+- 08:29 — Добавлена диагностика parent/creator: отдельные project/template candidates до/после и общий saved-ID индекс с record/removed matches, null и дублями. 342 tests, 28 диагнозов на 7 сейвах / 277824 parent/creator comparisons, независимый Python совпал; исходные SHA256 и mounted baseline прежние. Release audit собран, игра не менялась. Evidence savegame-target-development; далее saved property-set payloads и runtime load order.
+
+- 08:51 — Добавлены checked saved payload envelope, 19 native set profiles, inline objects и чтение SectorPersistence. 344 tests; 7 сейвов, 179679 sets / 40836 objects / 383493 properties / 2020 sector entries независимо восстановлены побайтно, SHA256 прежние. Release audit собран; игра не менялась. Evidence savegame-payload-development; далее saved sets/persistence vs EditPlan и оставшиеся class data/values.
+
+- 08:55 — По просьбе пользователя сессия завершена, подготовлена локальная фиксация накопленных изменений ядра: sector activation, read-only savegame reader, EditPlan diagnostics и saved payload profiles. Последние проверки: 344 tests и независимая сверка 7 сейвов; точка продолжения сохранена в TODO 1.2. Далее saved SectorPersistence/наборы vs EditPlan и оставшиеся class data/values; публикация не запрошена.
+
 ## 2026-10-21
 
 - 09:11 — Добавлен create_world_with_persistence: новые SysDyn/World_MCP, fresh IDs и перенос persisted state одной транзакцией; поддержаны stock null Context.ID и два bounds-профиля. 317 tests, 776 побайтных round trips, 5 доноров/15 планов, full-snapshot create+transfer dry-save и 3 isolated install/restore прошли. Release CLI 08:55:39, Clippy 23 прежних; игра не менялась. Evidence persistence-create-development; далее runtime/script/savegame policy.
@@ -9,6 +17,14 @@
 - 09:28 — Добавлены compatibility report и save_with_policy: OfflineAuthoring / PreserveExistingProject, сравнение итоговых effective bytes, GUID/name/registrations и guard после merge. 325 tests, 3456 побайтных round trips, два реальных strict-отказа и strict create-world dry-save прошли; native подтвердил filename lookup сохранённых слоёв. Release CLI 09:26:19, Clippy 23 прежних; игра не менялась. Evidence compatibility-development; script refs и миграция сейвов остаются открытыми.
 
 - 12:50 — Коммит ba4bc95 (удаление файлов, мир с persistence, compatibility policy); в TODO добавлен 1.6 «ревизия тестов» по просьбе пользователя. Добавлен индекс литеральных script-имён (`script_refs`): 2 script DLL + 15 compiled libraries, 873 имени проекта упомянуты; отчёт `script_names` считает носителей по мирам, strict отвергает. Удаление World-Brogar → World.wrl 1→0. 328 tests, Clippy 23 прежних, release CLI пересобран; игра не менялась. Evidence script-names-development.
+
+- 15:30 — Native подтвердил fresh EnabledOnStartup и savegame gate SectorPersistence; UpdateSector не переписывает список. Добавлен register_sector_with_persistence с явным entry/absence и общим save/restore. 331 tests, 18 isolated install/restore, 349 побайтных no-op и 3 full-snapshot dry-saves прошли; исходные baseline прежние. Evidence sector-activation-development; далее миграция сейвов/runtime и donor profiles. Игра не менялась.
+
+- 15:50 — Добавлен read-only savegame reader: RISNSG01/zlib, metadata, removed IDs и exact-filename layer index с checked bounds/limits. 334 tests; 7 сейвов / 865 blocks / 765 IDs / 42 MB независимо совпали с Python, исходные SHA256 прежние; 22 native exports / два module SHA256 проверены. Evidence savegame-reader-development. Далее EditPlan vs сейвы и семантика saved records перед миграцией; игра не запускалась.
+
+- 16:21 — Добавлен EditPlan::savegame_impact: before/after layer bindings, effective inputs, world context и case/coverage uncertainty; native equality saved key подтверждён. 337 tests, 28 диагнозов на 7 сейвах / 3460 block comparisons и 4 финальных staged проверки прошли; исходные SHA256/baseline прежние. Evidence savegame-impact-development; далее семантика saved entities/sets и removed IDs, без автоматической миграции.
+
+- 16:40 — Добавлены checked entity headers/IDs и savegame_impact_with_identities: self/removed GUID candidates по миру, native/spawned ветки, дубли и явные ошибки. 341 tests, 34,728 records независимо сверены на 7 сейвах; 28 диагнозов / 138,912 record comparisons прошли, SHA256/baseline прежние. Финальная release example проверена на 5074 staged records. Evidence savegame-entity-development; далее sets и parent/creator targets, миграции нет.
 
 ## 2026-10-20
 

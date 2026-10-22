@@ -84,9 +84,22 @@ GUID в переименованном LRENT не доказывает загр�
 исправляет mounted список, но не переименовывает записи внутри пользовательского сейва.
 
 `tools/check-savegame-compatibility.py --game .. --out <json>` сверяет полный Game.dll
-SHA256 с reviewed каталогом, пять native exports, три IAT call sites, прямой вызов
-UpdateSectors и relevance=2. Evidence: `build/tests/compatibility-development/`.
+SHA256 с reviewed каталогом, native exports/IAT/direct call sites и relevance=2.
+Расширение 2026-10-21 проверяет startup offset и условное применение persistence только
+в режиме чтения сохранения: `notes/sector-activation.md`,
+`build/tests/sector-activation-development/native.json`. Прежнее evidence — `compatibility-development/`.
 Это статическая проверка бинарника; runtime загрузка/миграция savegames здесь не тестировалась.
+
+Read-only `.save` profile добавлен 2026-10-21: `savegame::SaveGame` читает RISNSG01/zlib,
+metadata, removed IDs и exact-filename индекс layer blocks. `EditPlan::savegame_impact`
+теперь показывает before/after привязки конкретного сейва, изменения layer inputs и
+registration context (`notes/savegame-impacts.md`). Checked entity headers/IDs и явный
+`savegame_impact_with_identities` добавляют self/parent/creator/removed GUID candidates
+before/after для мира, отдельные templates и общий saved-ID индекс с record/removed matches.
+Отдельный opt-in `EntityRecord::decode_payload` читает set envelope, inline objects и
+SectorPersistence (`notes/savegame-payloads.md`); с EditPlan это ещё не связано.
+Остальные saved class data/values, runtime target resolution/load order и modules,
+семантические исключения strict policy и миграция остаются открытыми. `notes/savegames.md`.
 
 ## Проверки
 

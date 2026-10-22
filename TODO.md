@@ -9,7 +9,7 @@ Project lives in `Risen\risen-mods` (inside the game folder). Approach: native C
 Приоритет: **полный функционал ядра редактора → полный CLI → GUI → завершение физики**.
 Этот порядок важнее исторической нумерации этапов ниже. Физика отложена, её нужно довести до конца позже.
 
-**Точка продолжения 2026-10-21:** property sets первого профиля, GUID/name/registry графы,
+**Точка продолжения 2026-10-22:** property sets первого профиля, GUID/name/registry графы,
 register/unregister, составные registry планы, rename/reparent регистраций и entity reparent/transfer готовы.
 Вложенные поддеревья сохраняют GUID/имена/world pose; оба слоя записываются одной транзакцией.
 Сохранение проверяет итоговые registry/reference графы, world membership и полные mounted baseline.
@@ -31,14 +31,26 @@ SectorPersistence file-name refs готовы: rename/unregister/transfer обн
 Явный compatibility report и `save_with_policy` готовы: OfflineAuthoring либо строгий
 PreserveExistingProject (существующие project/TPLE effective bytes прежние); `notes/project-compatibility.md`.
 Литеральные script-зависимости по именам в отчёте (`script_names`, `notes/project-compatibility.md`).
-**Начать следующую сессию с:** оставшиеся операции ядра 1.2 (семантика SectorPersistence без записи,
-семантическая совместимость/миграция savegames и runtime startup,
+Семантика SectorPersistence без записи подтверждена native: fresh startup и savegame restore
+разделены; checked `register_sector_with_persistence` задаёт entry/absence явно.
+Read-only `savegame::SaveGame` читает RISNSG01/zlib, metadata, removed IDs и layer-block index;
+entity headers/IDs и payload envelope читаются явно; 19 set profiles, inline objects и
+saved SectorPersistence готовы, остальные class data/values и modules opaque; миграции нет.
+Профиль — `notes/savegame-payloads.md`, API `EntityRecord::decode_payload`.
+`EditPlan::savegame_impact` сопоставляет реальные saved blocks с before/after слоями,
+показывает изменённые inputs/регистрации и uncertainty (`notes/savegame-impacts.md`).
+`entity_records` проверяет 65-byte headers; `savegame_impact_with_identities` сравнивает
+self/parent/creator/removed GUIDs с project candidates мира и отдельными templates до/после;
+общий saved-ID индекс сохраняет record/removed matches, null и дубли, различая native/spawned записи.
+**Начать следующую сессию с:** оставшиеся операции ядра 1.2 (семантика saved property-set
+payloads: связать saved SectorPersistence/наборы с EditPlan before/after, раскрыть оставшиеся
+class data/values и их refs; фактическое runtime разрешение parent/creator и saved-only/removed targets; runtime startup,
 donor/transfer profiles), затем 1.3–1.5. Использовать registry/GUID/name графы и точные baseline checks.
 Отдельно остаются расширение donor/transfer profiles и runtime/script/savegame policy. Прежние missing navigation/creator targets не исправлялись:
 rename/delete сохраняют их только при доказанной неизменности owner/field/namespace/GUID/extra.
 Новые неразрешённые зависимости и настоящие incoming/ambiguous конфликты по-прежнему отказывают.
 Сначала сверить git status и `notes/project-registry.md`; свежие результаты —
-`build/tests/compatibility-development/result.json`, предыдущие evidence сохранены.
+`build/tests/savegame-payload-development/result.json`, предыдущие evidence сохранены.
 15 неподтверждённых enum остаются открытыми; проверки в игре для текущего этапа не требуются.
 
 - [ ] 1. Ядро редактора (`risen-formats`, Stage 5.21): закрыть оставшиеся операции по
@@ -84,16 +96,43 @@ rename/delete сохраняют их только при доказанной �
               Layer saved blocks также ищутся по имени файла (native 0x8cfb10). Строгий
               PreserveExistingProject отвергает rename; OfflineAuthoring не мигрирует старые
               записи. Семантические исключения, чтение/миграция savegames остаются открытыми.
+              - [x] Read-only .save reader (2026-10-21): RISNSG01/zlib, metadata, removed IDs,
+                    exact-filename layer-block index с checked ranges/limits и opaque payloads.
+                    334 tests; 7 сейвов / 865 blocks / 765 IDs / 42 MB сверены независимо,
+                    исходные SHA256 прежние. `notes/savegames.md`, `savegame-reader-development`.
+              - [x] Диагностика EditPlan vs сейв (2026-10-21): before/after bindings,
+                    effective layer inputs, world registration context, case/coverage uncertainty.
+                    337 tests; 28 диагнозов на 7 сейвах / 3460 block comparisons, исходные SHA256 прежние.
+                    `notes/savegame-impacts.md`, `savegame-impact-development/result.json`; миграции нет.
+              - [x] Saved entity headers/IDs (2026-10-21): native 65-byte layout и GUID-only
+                    equality; checked `entity_records`, project self/removed GUID candidates
+                    через `savegame_impact_with_identities`, native/spawned ветки и явные errors.
+                    341 tests; 34,728 records в 7 сейвах независимо сверены; 28 диагнозов /
+                    138,912 record comparisons, исходные SHA256/baseline прежние.
+                    `savegame-entity-development/result.json`; sets/parent/creator/runtime открыты.
+              - [x] Saved parent/creator candidates (2026-10-22): project entities и templates
+                    до/после, общий saved-ID индекс с record/removed matches, явные null/дубли.
+                    Полный mounted reference baseline проверяется; 342 tests, 7 сейвов /
+                    277824 parent/creator comparisons, независимый Python совпал, SHA256 прежние.
+                    `savegame-target-development/result.json`; payloads/load order/runtime открыты.
+              - [x] Saved payload envelope/первый class-data профиль (2026-10-22): checked
+                    entity/sets, 19 native encoding profiles, inline objects и SectorPersistence.
+                    344 tests; 179679 sets / 40836 objects / 383493 properties / 2020 sector entries
+                    в 7 сейвах побайтно восстановлены независимым Python; SHA256 прежние.
+                    `notes/savegame-payloads.md`, `savegame-payload-development/result.json`.
+                    Далее связь saved sets/persistence с EditPlan и семантика остальных class data/values.
         - [x] Новый мир с persistence (2026-10-21): `create_world_with_persistence` создаёт
               SysDyn/`World_MCP` по узкому донорному профилю; общий план переносит сектор с его
               persisted state. Другие sets/скрипты донора не копируются; runtime startup/savegame
               совместимость остаются открытыми. `notes/world-creation.md`, `persistence-create-development`.
               317 tests, 776 побайтных round trips, 5 доноров / 15 планов; полный create+transfer
               dry-save и 3 isolated install/readback/restore. Валидный нулевой Context.ID поддержан.
-        - [ ] Семантика без записи: у 13 stock секторов persisted state ≠ SEC enabled (12 Testlevel_Plane,
-              1 World); в World 2 наших тестовых сектора (`RisenMods_NewLayer_Test`, `RisenMods_Assets_Test`)
-              без записи. Native порядок OnEnable vs SEC flag при активации не доказан — проверить RE,
-              прежде чем register_sector начнёт добавлять записи автоматически.
+        - [x] Семантика без записи (2026-10-21): fresh Activate применяет EnabledOnStartup;
+              UpdateSectors gated чтением savegame, отсутствующий entry не меняет прежнее состояние.
+              `register_sector_with_persistence` явно выбирает entry/absence одним планом;
+              обычная регистрация не добавляет запись. `notes/sector-activation.md`.
+              331 tests; 18 isolated install/restore, 349 no-op re-encodes и 3 full-snapshot
+              dry-saves прошли. Evidence `sector-activation-development/result.json`.
         - [x] Физическое удаление файлов (2026-10-20): `delete_file` (loose-only документ) и
               `revert_override` (снимает override, открывает PAK-копию) через `EditPlan.removals`;
               retained registrations не меняют resolution, GUID/name/persistence guards общие.
@@ -121,8 +160,10 @@ rename/delete сохраняют их только при доказанной �
       Из ядра 2026-10-20 ещё нет CLI: register/unregister/rename/transfer слоёв и секторов, checked
       entity delete/rename/reparent/transfer, create_world/create_world_with_persistence,
       `sector_persistence()` и `set_sector_persistence`,
+      `register_sector_with_persistence` (явная запись либо отсутствие, без изменения startup),
       `delete_file`/`revert_override`;
       compatibility report и явный выбор `save_with_policy` также ещё без CLI.
+      Диагностика `savegame_impact` пока только API ядра и example runner.
       старый CLI `delete` перевести на checked API.
       Отдельно: `cargo clippy --tests` падает на прежней ошибке FRAC_PI_4 в `tests/curved_ground.rs`.
 - [ ] 3. GUI поверх общего ядра: после завершения ядра и CLI сделать визуальный редактор — просмотр сцены,

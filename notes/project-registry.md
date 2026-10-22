@@ -377,9 +377,12 @@ Testlevel_Plane 16, Work_Import_Meshes 8, Testlevel_Physics 2), TPLE не исп
 Native Game: `gCWorld::DoAfterWorldActivate` и `ReadSaveGame` вызывают `UpdateSectors`
 `0x99aa20`; каждая запись ищется `gCWorld::GetSectorIndex` `0x998990` (`CompareNoCase`
 по секторам main list текущего мира) и передаётся в `gCSector::OnEnable`. Несовпадение
-только логируется. `gCSector::Enable` обновляет запись (`UpdateSector` `0x99abd0`), OnWrite
+только логируется. `gCSector::Enable` переключает сектор (`UpdateSector` `0x99abd0`), OnWrite
 пересобирает список (`CollectSectors` `0x99a5d0`); SaveGameRelevance=2. Это file-name
-зависимости: rename сектора без правки списка молча терял бы стартовое состояние (`_Off`=0).
+зависимости: rename сектора без правки списка терял бы состояние при восстановлении (`_Off`=0).
+Уточнение 2026-10-21: fresh Activate использует `EnabledOnStartup`; UpdateSectors gated
+флагом чтения savegame, отсутствие entry оставляет предыдущее состояние.
+Порядок и проверка native bytes — `notes/sector-activation.md`.
 
 `registry::Index::sector_persistence()` даёт записи отдельно от `registrations`: они не
 делают сектор частью мира и не участвуют в обходе регистраций. Strict layout (version 1,
@@ -396,6 +399,9 @@ coverage gap. Missing SEC (stock `Testlevel_Plane_Sascha_01`) — диагнос
 - `set_sector_persistence(world, sector, Some(bool)|None)` — явная установка/удаление;
   установка требует main-list регистрации, удаление также убирает неактивные записи.
   Нужен ровно один set в слоях мира, принадлежащих только этому миру; иначе отказ.
+- `register_sector_with_persistence(world, sector, listed, local, Some(bool)|None)` —
+  регистрация и явное добавление/удаление entry одним планом; `None` допускает мир без set.
+  Обычный `register_sector` не меняет persistence. SEC/startup bytes прежние в обоих случаях.
 
 Save guard `persistence::verify` сравнивает итоговое состояние per (world, имя сектора):
 у сектора, зарегистрированного до и после, persisted state не меняется неявно (например,

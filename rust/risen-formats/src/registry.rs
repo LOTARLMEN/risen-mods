@@ -8,6 +8,12 @@ mod creation;
 mod persistence;
 mod files;
 mod compatibility;
+mod savegame;
+pub use savegame::{
+    SavegameBlockImpact, SavegameIdImpact, SavegameIdentityDiagnostics, SavegameImpactReport,
+    SavegameLayerBinding, SavegameLayerCandidate, SavegameRecordIdentity, SavegameRecordIssue,
+    SavegameRecordLocation, SavegameSavedIdentity, SavegameWorldInputs,
+};
 pub use compatibility::{
     CompatibilityPolicy, CompatibilityReport, DocumentImpact, IdentityImpact, IdentityLocation,
     ReviewedSave, ScriptNameImpact,
@@ -131,7 +137,7 @@ pub struct Index {
     gaps: Vec<CoverageGap>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct SectorView {
     pub name: String,
     pub listed_value: bool,
@@ -143,7 +149,7 @@ pub struct SectorView {
     pub sector_startup_enabled: Option<bool>,
     pub layers: Vec<Registration>,
 }
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct WorldView {
     pub world: String,
     pub world_data: String,

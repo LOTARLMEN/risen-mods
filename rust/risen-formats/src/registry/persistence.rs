@@ -1,7 +1,11 @@
 //! `gCSectorPersistence_PS`: per-world SEC basenames with a persisted enabled state.
-//! Native Game `gCWorld::DoAfterWorldActivate` and `ReadSaveGame` call `UpdateSectors`
+//! Native Game `gCWorld::Activate` / `DoAfterWorldActivate` and `ReadSaveGame` call `UpdateSectors`
 //! (`0x99aa20`): every entry is matched by `gCWorld::GetSectorIndex` (`0x998990`,
 //! CompareNoCase over the current world's main-list sectors) and calls `gCSector::OnEnable`.
+//! The calls are gated by world +0x90 (set during ReadSaveGame, clear on fresh construction).
+//! Fresh activation first enables sectors using EnabledOnStartup (+0x30), not the SEC
+//! serialized enabled byte (+0x33). Missing entries leave that prior state untouched.
+//! UpdateSector switches the sector without modifying the stored list.
 //! An unmatched entry is only logged. `CollectSectors` (`0x99a5d0`, from OnWrite) rebuilds
 //! the list from the world's sectors. These are file-name dependencies, not entity names.
 use super::*;
@@ -309,6 +313,61 @@ impl Index {
 
     pub fn sector_persistence(&self) -> &[PersistedSector] {
         &self.persistence
+    }
+
+    /// Register a sector and explicitly choose its persistence entry in one transaction.
+    /// `Some` writes that value; `None` removes any retained entry, leaving restoration
+    /// to the sector's prior state. Fresh activation uses SEC EnabledOnStartup either way.
+    /// SEC flags/properties stay intact. This does not migrate existing savegame blocks.
+    /// Ordinary `register_sector` never adds/removes persistence entries automatically.
+    pub fn register_sector_with_persistence(
+        &self,
+        world: &str,
+        sector: &str,
+        listed: bool,
+        local: Option<bool>,
+        enabled: Option<bool>,
+    ) -> Result<EditPlan> {
+        let mut plan = self.register_sector(world, sector, listed, local)?;
+        let after = plan.preview()?;
+        if !after.gaps.is_empty() {
+            return Err("sector persistence edit requires complete registration coverage".into());
+        }
+        let view = after.world_view(world)?;
+        let sector = after.unique(FileKind::Sector, sector)?;
+        let name = sector
+            .rsplit('/')
+            .next()
+            .unwrap()
+            .strip_suffix(".sec")
+            .unwrap();
+        // Resolve on the final graph: registering a system sector can also introduce
+        // the world's persistence owner. Empty sets count; shared/multiple sets refuse.
+        if let Some(layer) = after.persistence_layer(&view.world)? {
+            let bytes = edit_layer(&after.documents[&layer].baseline, |_, entries| {
+                let at = entries
+                    .iter()
+                    .position(|(n, _)| n.eq_ignore_ascii_case(name));
+                match (at, enabled) {
+                    (Some(at), Some(value)) => entries[at].1 = value,
+                    (None, Some(value)) => entries.push((name.to_owned(), value)),
+                    (Some(at), None) => {
+                        entries.remove(at);
+                    }
+                    (None, None) => {}
+                }
+                Ok(())
+            })?;
+            if bytes != after.documents[&layer].baseline.as_ref() {
+                plan.then(after.edit([(layer, bytes)].into())?)?;
+            }
+        } else if enabled.is_some() {
+            return Err("world has no sector persistence set".into());
+        }
+        // Also needed when explicitly adopting a retained entry with the same value:
+        // its bytes did not change, but capturing it is an intentional operation.
+        plan.allow_persistence(&view.world, name);
+        Ok(plan)
     }
 
     /// Main-list sectors and the layers registered through them, per world.
