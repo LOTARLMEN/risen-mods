@@ -1,4 +1,4 @@
-//! Install a fresh `create_world_with_persistence` world, listed in Projects.prj, into GAME.
+//! Install a fresh `create_world_with_persistence` world (`--environment`: `create_world_with_environment`, lit), listed in Projects.prj, into GAME.
 //! Without --apply only reviews the plan (full mounted save guards, no writes).
 //! `--transfer SECTOR` (repeatable) moves a Testlevel_Plane sector (hero/camera: Testlevel_Plane_Intern_01)
 //! into the new world in the same transaction; Testlevel_Plane loses it until restore.
@@ -17,13 +17,14 @@ const TRANSFER_FROM: &str = "data/common/projects/testlevel_plane/testlevel_plan
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let usage = "world_install GAME NAME [--transfer SECTOR]... [--apply]";
+    let usage = "world_install GAME NAME [--environment] [--transfer SECTOR]... [--apply]";
     let game = PathBuf::from(args.next().ok_or(usage)?);
     let name = args.next().ok_or(usage)?;
-    let (mut apply, mut transfers) = (false, Vec::new());
+    let (mut apply, mut environment, mut transfers) = (false, false, Vec::new());
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--apply" => apply = true,
+            "--environment" => environment = true,
             "--transfer" => transfers.push(args.next().ok_or(usage)?),
             _ => return Err(usage.into()),
         }
@@ -52,7 +53,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("world has no persistence donor")?
         .layer
         .clone();
-    let mut edit = graph.create_world_with_persistence(
+    let create = if environment { Index::create_world_with_environment } else { Index::create_world_with_persistence };
+    let mut edit = create(
+        &graph,
         &name,
         WorldDonors {
             world: &world,
@@ -95,7 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{}",
         serde_json::to_string_pretty(&json!({"name":name,"world_donor":world,
-        "persistence_donor":donor,"transferred_from":TRANSFER_FROM,"transfers":transfers,"files":files,"applied":apply,"backup":backup}))?
+        "persistence_donor":donor,"environment":environment,"transferred_from":TRANSFER_FROM,"transfers":transfers,"files":files,"applied":apply,"backup":backup}))?
     );
     Ok(())
 }

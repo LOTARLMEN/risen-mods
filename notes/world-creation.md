@@ -114,6 +114,16 @@ Main=true и SysDyn=true. Прежние sector entries и прочие sets д�
 Это записи persistence, а не замена `EnabledOnStartup`: свежая активация использует
 SEC startup properties; перенос записи с false не меняет startup сектора.
 Native activation/savegame gate проверен отдельно в `notes/sector-activation.md`.
+
+**Освещённый мир (2026-10-22, OpenSpec 2.5).** Без остальных sets у World_MCP нет солнца/неба:
+EditorPlay01 был с чёрной землёй, героем-силуэтом и пересвеченным небом. Стоковый Testlevel_Plane
+держит sky/light на своём World_MCP (значения почти как у World: Intensity 4.28/4.33, Hour 12/10).
+`create_world_with_environment` (те же аргументы) дополнительно копирует из донора ровно по одному
+`ENVIRONMENT_SETS`: eCDirectionalLight, eCHemisphere, gCClock, eCSkydome, eCSpeedTreeWind,
+eCPhysicsScene, eCPrecipitation — в порядке донора, persistence на своём месте. Скрипты
+(gCGameScript/gCScriptRoutine), gCDamage и billboard-mesh мира World не копируются.
+`world_install --environment`: пользователь подтвердил в игре освещённую землю, героя и нормальное небо
+(`build/tests/created-world-look-development/`).
 Это отдельный узкий профиль создания, а не разрешение общего transfer для всех
 raw layouts. Входной persistence payload проверяется до замены; дубли, неизвестная
 версия/свойства set, creator, иной owner name/pose/hierarchy дают отказ.

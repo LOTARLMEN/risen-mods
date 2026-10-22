@@ -961,3 +961,94 @@ fn project_list_edits_compose_through_then_and_merge() {
     let list = ProjectList::read(&first.changes()[risen_formats::registry::PROJECT_LIST]).unwrap();
     assert_eq!(list.world_names(), ["w", "Fresh", "Other"]);
 }
+
+fn environment_donor() -> Lrent {
+    let mut layer = system_donor();
+    let float = layer.archive.intern("float");
+    let value = layer.archive.intern("Intensity");
+    let mut sets = Vec::new();
+    for class in [
+        "eCDirectionalLight_PS",
+        "eCHemisphere_PS",
+        "gCClock_PS",
+        "eCSkydome_PS",
+        "eCSpeedTreeWind_PS",
+        "gCGameScript_PS",
+        "eCPhysicsScene_PS",
+        "eCPrecipitation_PS",
+    ] {
+        let data = match class {
+            "gCClock_PS" | "gCGameScript_PS" => vec![],
+            "eCSpeedTreeWind_PS" => vec![1, 0, 1, 0],
+            _ => vec![1, 0],
+        };
+        let class = layer.archive.intern(class);
+        let props = vec![Property { name: value, ty: float, version: 30, value: 4.25f32.to_le_bytes().to_vec() }];
+        sets.push(EntityPropertySet { unknown: 12, magic: 0xDEADC0DE, object: object(class.0, ClassData::Raw(data), props) });
+    }
+    let owner = &mut layer.context_mut().unwrap().entities[1];
+    // Persistence between the clock and the sky, as in the stock World SysDyn.
+    let persistence = owner.property_sets.pop().unwrap();
+    owner.property_sets = sets;
+    owner.property_sets.insert(3, persistence);
+    layer
+}
+
+#[test]
+fn environment_world_copies_only_reviewed_environment_sets_in_donor_order() {
+    let t = staged(false);
+    t.write(&format!("{BASE}/sys.lrent"), &system_donor().write());
+    let (_, graph, _) = open(&t);
+    let Err(error) = graph.create_world_with_environment("Fresh", DONORS, None, "sys") else {
+        panic!("donor without environment sets was accepted")
+    };
+    assert!(error.to_string().contains("eCDirectionalLight_PS"), "{error}");
+
+    let donor = environment_donor();
+    t.write(&format!("{BASE}/sys.lrent"), &donor.write());
+    let (vfs, graph, refs) = open(&t);
+    let bare = graph.create_world_with_persistence("Fresh", DONORS, None, "sys").unwrap();
+    let plan = graph.create_world_with_environment("Fresh", DONORS, None, "sys").unwrap();
+    for (plan, expected) in [
+        (&bare, vec!["gCSectorPersistence_PS"]),
+        (
+            &plan,
+            vec![
+                "eCDirectionalLight_PS",
+                "eCHemisphere_PS",
+                "gCClock_PS",
+                "gCSectorPersistence_PS",
+                "eCSkydome_PS",
+                "eCSpeedTreeWind_PS",
+                "eCPhysicsScene_PS",
+                "eCPrecipitation_PS",
+            ],
+        ),
+    ] {
+        let preview = plan.preview().unwrap();
+        let entry = preview.sector_persistence().iter().find(|e| e.layer.contains("/fresh/")).unwrap();
+        let layer = Lrent::read(&plan.changes()[&entry.layer]).unwrap();
+        let owner = &layer.entities()[1];
+        assert_eq!(owner.set_classes(layer.strings()), expected);
+        assert_ne!(owner.id, donor.entities()[1].id);
+        for set in &owner.property_sets {
+            let source = donor.entities()[1]
+                .property_sets
+                .iter()
+                .find(|s| s.object.class(donor.strings()) == set.object.class(layer.strings()))
+                .unwrap();
+            let body = set.object.body.as_ref().unwrap();
+            if set.object.class(layer.strings()) != "gCSectorPersistence_PS" {
+                let (ClassData::Raw(a), ClassData::Raw(b)) = (&body.data, &source.object.body.as_ref().unwrap().data) else {
+                    panic!("not raw class data")
+                };
+                assert_eq!(a, b);
+                assert_eq!(layer.strings()[body.props.list[0].name.0 as usize], "Intensity");
+                assert_eq!(body.props.list[0].value, 4.25f32.to_le_bytes());
+            }
+        }
+    }
+    let report = plan.save(&vfs, &refs).unwrap().apply().unwrap();
+    transactions::restore_documents(report.backup.as_ref().unwrap(), false).unwrap();
+    assert!(!t.0.join(NEW).exists());
+}

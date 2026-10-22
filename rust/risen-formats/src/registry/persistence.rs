@@ -76,10 +76,28 @@ fn encode(entries: &[(StrRef, bool)]) -> Vec<u8> {
     data
 }
 
+/// World_MCP environment sets a created world may copy from the donor: without them the world has
+/// no sun or sky (OpenSpec 2.5: black ground, hero as a silhouette, overexposed default sky).
+/// Scripts, routines, damage and the donor world's SpeedTree billboard mesh are never copied.
+pub const ENVIRONMENT_SETS: &[&str] = &[
+    "eCDirectionalLight_PS",
+    "eCHemisphere_PS",
+    "gCClock_PS",
+    "eCSkydome_PS",
+    "eCSpeedTreeWind_PS",
+    "eCPhysicsScene_PS",
+    "eCPrecipitation_PS",
+];
+
 /// A deliberately narrow donor profile: the stock two-entity system layer. Copy
-/// the owner header and this set only, with fresh IDs and a fresh string table.
-/// Other World_MCP sets (including scripts/weather/clock) are not donors here.
-pub(super) fn new_layer(bytes: &[u8], entries: &[(&str, bool)]) -> Result<Lrent> {
+/// the owner header, this set and the requested `environment` sets (each exactly once
+/// in the donor, kept in donor order), with fresh IDs and a fresh string table.
+/// Other World_MCP sets (scripts/routines/damage/billboards) are not donors here.
+pub(super) fn new_layer(
+    bytes: &[u8],
+    entries: &[(&str, bool)],
+    environment: &[&str],
+) -> Result<Lrent> {
     use crate::{
         lrent::{new_guid, Creator, EntityProxy, IDENTITY},
         strs::Remap,
@@ -121,13 +139,22 @@ pub(super) fn new_layer(bytes: &[u8], entries: &[(&str, bool)]) -> Result<Lrent>
     {
         return Err("unreviewed World_MCP donor header/pose/bounds".into());
     }
-    owner
-        .property_sets
-        .retain(|s| s.object.class(donor.strings()) == CLASS);
-    if owner.property_sets.len() != 1 {
-        return Err("persistence donor needs exactly one sector persistence set".into());
+    if environment.iter().any(|c| !ENVIRONMENT_SETS.contains(c)) {
+        return Err("unreviewed World_MCP environment set".into());
     }
-    let mut set = owner.property_sets.pop().unwrap();
+    owner.property_sets.retain(|s| {
+        let class = s.object.class(donor.strings());
+        class == CLASS || environment.contains(&class)
+    });
+    let classes = owner.set_classes(donor.strings());
+    for class in environment.iter().chain([&CLASS]) {
+        if classes.iter().filter(|&&c| c == *class).count() != 1 {
+            return Err(format!("persistence donor needs exactly one {class} set"));
+        }
+    }
+    // The walker below refuses persistence class data; it goes back at its donor position.
+    let at = classes.iter().position(|c| *c == CLASS).unwrap();
+    let mut set = owner.property_sets.remove(at);
     let body = set
         .object
         .body
@@ -176,7 +203,7 @@ pub(super) fn new_layer(bytes: &[u8], entries: &[(&str, bool)]) -> Result<Lrent>
     body.data = ClassData::Raw(encode(&encoded));
     layer.context_mut().unwrap().entities[1]
         .property_sets
-        .push(set);
+        .insert(at, set);
     Ok(layer)
 }
 

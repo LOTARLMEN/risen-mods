@@ -221,6 +221,31 @@ impl Index {
         local_selection: Option<bool>,
         persistence_donor: &str,
     ) -> Result<EditPlan> {
+        self.create_world_with_sets(name, donors, local_selection, persistence_donor, &[])
+    }
+
+    /// [`Self::create_world_with_persistence`] whose World_MCP also copies the donor's
+    /// environment sets ([`persistence::ENVIRONMENT_SETS`]: sun, hemisphere, sky, clock, wind,
+    /// physics scene, precipitation), so the created world is lit. Still no donor scripts.
+    pub fn create_world_with_environment(
+        &self,
+        name: &str,
+        donors: WorldDonors<'_>,
+        local_selection: Option<bool>,
+        persistence_donor: &str,
+    ) -> Result<EditPlan> {
+        let sets = persistence::ENVIRONMENT_SETS;
+        self.create_world_with_sets(name, donors, local_selection, persistence_donor, sets)
+    }
+
+    fn create_world_with_sets(
+        &self,
+        name: &str,
+        donors: WorldDonors<'_>,
+        local_selection: Option<bool>,
+        persistence_donor: &str,
+        environment: &[&str],
+    ) -> Result<EditPlan> {
         let base_plan = self.create_world(name, donors, local_selection)?;
         let donor = self.unique(FileKind::Layer, persistence_donor)?;
         let stem = format!(
@@ -239,6 +264,7 @@ impl Index {
         let mut layer = persistence::new_layer(
             &self.documents[&donor].baseline,
             &[(&main_stem, true), (&stem, true)],
+            environment,
         )?;
         let bounds = layer.context().unwrap().entities[0].geo_box;
         layer_metadata(&mut layer, bounds)?;

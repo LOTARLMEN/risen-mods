@@ -185,11 +185,20 @@
         Done 2026-10-22: user saved via menu (slot 0005, overwrote the old crashing save) and loaded it fine;
         load dump: 5 sectors, 6 layers (SysDyn first), 10 records, 0 unread blocks/issues.
         Evidence `build/tests/playable-world-ingame/`.
-- [ ] 2.5 Look of the created world: EditorPlay01 showed an overexposed sky, black ground and the hero as a
+- [x] 2.5 Look of the created world: EditorPlay01 showed an overexposed sky, black ground and the hero as a
       silhouette (user screenshot 2026-10-22). Compare with stock Testlevel_Plane by a game frame (same time of
       day); if only the created world differs, check the World_MCP sky/light sets copied from World vs
       Testlevel_Plane's own SysDyn. Stock enables only SysDyn, Meshes_01, Intern_01, Nav; boss/NPC sectors
       (Final_Battle, AllWorldNPCs, ...) are disabled in its list.
+      Done 2026-10-22: the cause was not the values - the created World_MCP had ONLY gCSectorPersistence_PS
+      (the persistence donor profile copied nothing else), so no sun/hemisphere/sky/clock. Plane and World
+      environment values are nearly equal (diff in `build/tests/created-world-look-development/diff.txt`).
+      New `create_world_with_environment` + `persistence::ENVIRONMENT_SETS` (7 environment sets, donor order,
+      no scripts/routines/damage/billboard mesh); `create_world_with_persistence` unchanged. Test
+      `environment_world_copies_only_reviewed_environment_sets_in_donor_order`, 365 tests.
+      `world_install --environment` (backup `document-edits/BD04F2F4-...`): user confirmed lit ground, lit hero,
+      normal sky; frame `editorplay01-lit.png`; only the stock exit exception. Restored, INI back.
+      Stock Plane frame not needed: the missing sets explain the difference on their own.
 - [x] 2.3 Write the runtime/script/savegame policy: what OfflineAuthoring and PreserveExistingProject
       promise; decide with the user whether savegame migration is in scope.
       Done 2026-10-22: user decision - no savegame migration, impacts are reported only. Policy table and the
