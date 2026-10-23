@@ -31,8 +31,11 @@
       Step 1 done (2026-10-23): strict Item/Interaction root + nested schemas, all corpus sets
       pass, fixture refusals. Step 2 done: Item-template class requirements for Recipe and
       ItemInventory targets at plan time and in the final merged save; fail-closed isolation
-      guard for Item removal (end-to-end test pending until the profile exists). Next: step 3,
-      owner/peer policies, layer/template flags, IconImage requirements.
+      guard for Item removal (end-to-end test pending until the profile exists). Step 3 done:
+      Item/Interaction profiles enabled with owner, flag, save-relevance and icon guards;
+      census `build/tests/gameplay-base-development/base-check.json`. Next (step 4): real-owner
+      add/remove cycles, an end-to-end project test of the Item-removal isolation guard, then
+      Lock/Inventory/StateGraph.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

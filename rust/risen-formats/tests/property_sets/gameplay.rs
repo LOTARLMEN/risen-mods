@@ -507,3 +507,188 @@ fn recipe_targets_must_be_item_templates_and_merged_item_removal_blocks_saving()
     save(None).apply().unwrap();
     assert_eq!(std::fs::read(&target_path).unwrap(), p.after_bytes());
 }
+
+const ITEM: &str = "Amount:long CanEquipScript:eCScriptProxyScript Category:bTPropertyContainer<enum gEItemCategory> \
+Dropped:bool EffectMaterial:bCString EquipScript:eCScriptProxyScript GoldValue:long HoldOffset:bCVector \
+HoldType:bTPropertyContainer<enum gEItemHoldType> IconImage:eCGuiBitmapProxy2 ItemInventory:eCTemplateEntityProxy \
+ItemWorld:eCTemplateEntityProxy MissionItem:bool ModifySkills:bTObjArray<class gCModifySkill> Permanent:bool \
+RequiredSkills:bTObjArray<class gCSkillValue> SortValue:long Spell:eCTemplateEntityProxy \
+UnEquipScript:eCScriptProxyScript UseType:bTPropertyContainer<enum gEItemUseType>";
+const INTERACTION: &str = "AttachedSlotScript:eCScriptProxyScript CanAttachSlotScript:eCScriptProxyScript \
+DamageScript:eCScriptProxyScript DetachedSlotScript:eCScriptProxyScript EnterROIScript:eCScriptProxyScript \
+ExitROIScript:eCScriptProxyScript FocusNameBone:bCString FocusNameType:bTPropertyContainer<enum gEFocusNameType> \
+FocusPriority:bTPropertyContainer<enum gEFocusPriority> FocusPriorityScript:eCScriptProxyScript \
+FocusViewOffset:bCVector FocusWorldOffset:bCVector GroundBias:bool InteractionCounter:int \
+IntersectScript:eCScriptProxyScript Owner:eCEntityProxy RoutineTask:gCScriptProxyAIState \
+Slots:bTObjArray<class gCInteractionSlot> Spell:eCTemplateEntityProxy TouchScript:eCScriptProxyScript \
+TriggerScript:eCScriptProxyScript UntouchScript:eCScriptProxyScript UntriggerScript:eCScriptProxyScript \
+UseType:bTPropertyContainer<enum gEInteractionUseType>";
+
+/// Schema-complete Item/Interaction sets (all references null, empty strings/arrays).
+fn base_set(strings: &mut Vec<String>, class: &str, icon: &str) -> EntityPropertySet {
+    let (fields, version, data) = match class {
+        "gCItem_PS" => (ITEM, 57, vec![57, 0, 0, 0, 0, 0, 1]),
+        _ => (INTERACTION, 88, vec![88, 0, 0, 0, 0, 0]),
+    };
+    // Type names contain "<class X>"/"<enum X>"; fields are separated by the other spaces.
+    let fields = fields
+        .replace("<class ", "<class\u{1}")
+        .replace("<enum ", "<enum\u{1}");
+    let props = fields
+        .split(' ')
+        .map(|f| {
+            let f = f.replace('\u{1}', " ");
+            let (name, ty) = f.split_once(':').unwrap();
+            let value = match ty {
+                "long" | "int" => vec![0; 4],
+                "bool" => vec![0],
+                "bCVector" => vec![0; 12],
+                "bCString" => intern(strings, "").0.to_le_bytes().to_vec(),
+                "eCGuiBitmapProxy2" => intern(strings, icon).0.to_le_bytes().to_vec(),
+                _ if ty.starts_with("bTObjArray") => vec![1, 0, 0, 0, 0],
+                _ if ty.starts_with("bTPropertyContainer") => vec![1, 0, 0, 0, 0, 0],
+                _ => vec![1, 0, 0],
+            };
+            prop(strings, name, ty, value)
+        })
+        .collect();
+    EntityPropertySet {
+        unknown: version,
+        magic: 0xDEADC0DE,
+        object: object(strings, class, version, ClassData::Raw(data), props),
+    }
+}
+/// Mesh owner with schema-complete base sets.
+fn base_owner(classes: &[&str], icon: &str) -> Lrent {
+    let mut l = layer(&["eCMesh_PS"]);
+    for class in classes {
+        let set = base_set(&mut l.archive.strings, class, icon);
+        l.context_mut().unwrap().entities[1].property_sets.push(set);
+    }
+    l
+}
+
+#[test]
+fn item_add_requires_reviewed_owner_state_and_gui_icon() {
+    let source = base_owner(&["gCInteraction_PS", "gCItem_PS"], "ic_test");
+    let donor = donor(&source, "gCItem_PS");
+    let mut target = base_owner(&["gCInteraction_PS"], "");
+    target.context_mut().unwrap().entities[1].unknown_b3 = 0;
+    let mut assets = Assets::default();
+    let p = ps::plan_layer(&target, 1, &[Edit::Add(donor.clone())], &mut assets).unwrap();
+    let after = Lrent::read(p.after_bytes()).unwrap();
+    assert_eq!(after.entities()[1].unknown_b3, 1);
+    assert!(p.report().bounds.is_none());
+    assert_eq!(assets.calls.len(), 1);
+    assert_eq!(assets.calls[0].kind, ps::ResourceKind::GuiBitmap);
+    assert_eq!(assets.calls[0].name, "ic_test");
+    let mut assets = Assets {
+        fail: true,
+        ..Assets::default()
+    };
+    refusal(
+        &target,
+        &[Edit::Add(donor.clone())],
+        "missing/ambiguous",
+        &mut assets,
+    );
+
+    let mut unsaved = target.clone();
+    unsaved.context_mut().unwrap().entities[1].save_game_relevant = Some(0);
+    refusal(
+        &unsaved,
+        &[Edit::Add(donor.clone())],
+        "save-relevant",
+        &mut Assets::default(),
+    );
+    // Item without Interaction, and Interaction removal under an Item, are refused.
+    let bare = base_owner(&[], "");
+    refusal(
+        &bare,
+        &[Edit::Add(donor)],
+        "requires gCInteraction_PS",
+        &mut Assets::default(),
+    );
+    refusal(
+        &source,
+        &[Edit::Remove("gCInteraction_PS".into())],
+        "gCItem_PS: requires gCInteraction_PS",
+        &mut Assets::default(),
+    );
+    // Item removal needs the project snapshot for its incoming-reference guard.
+    refusal(
+        &source,
+        &[Edit::Remove("gCItem_PS".into())],
+        "project reference snapshot",
+        &mut Assets::default(),
+    );
+    // Interaction alone may come and go on a reviewed visual owner.
+    let d = donor_of(&source, "gCInteraction_PS");
+    let p = ps::plan_layer(&bare, 1, &[Edit::Add(d)], &mut Assets::default()).unwrap();
+    let mut changed = Lrent::read(p.after_bytes()).unwrap();
+    let p = ps::plan_layer(
+        &changed,
+        1,
+        &[Edit::Remove("gCInteraction_PS".into())],
+        &mut Assets::default(),
+    )
+    .unwrap();
+    p.apply_layer(&mut changed).unwrap();
+    changed.archive.strings.truncate(bare.strings().len());
+    assert_eq!(changed.write(), bare.write());
+}
+
+fn donor_of(l: &Lrent, class: &str) -> Donor {
+    Donor::from_layer(l, 1, class).unwrap()
+}
+
+#[test]
+fn base_edits_refuse_unreviewed_references_schemas_and_template_flags() {
+    let mut source = base_owner(&["gCInteraction_PS", "gCItem_PS"], "");
+    let id = source.entities()[2].id;
+    let strings = source.strings().to_vec();
+    let sets = &mut source.context_mut().unwrap().entities[1].property_sets;
+    let item = sets
+        .iter_mut()
+        .find(|s| s.object.class(&strings) == "gCItem_PS")
+        .unwrap();
+    let world = intern(&mut strings.clone(), "ItemWorld");
+    let body = item.object.body.as_mut().unwrap();
+    body.props
+        .list
+        .iter_mut()
+        .find(|p| p.name == world)
+        .unwrap()
+        .value = proxy_bytes(id);
+    let target = base_owner(&["gCInteraction_PS"], "");
+    refusal(
+        &target,
+        &[Edit::Add(donor_of(&source, "gCItem_PS"))],
+        "ItemWorld: reference target policy not reviewed",
+        &mut Assets::default(),
+    );
+    // A stock-like owner whose Interaction lacks fields cannot be edited through the base profile.
+    refusal(
+        &owner(false),
+        &[Edit::Remove("gCInteraction_PS".into())],
+        "gCInteraction_PS: missing",
+        &mut Assets::default(),
+    );
+    let good = base_owner(&["gCInteraction_PS", "gCItem_PS"], "");
+    let mut t = template(&base_owner(&["gCInteraction_PS"], ""));
+    t.entities[1].flags[1] = 0;
+    let error = ps::plan_template(
+        &t,
+        &[Edit::Add(donor_of(&good, "gCItem_PS"))],
+        &mut Assets::default(),
+    )
+    .unwrap_err();
+    assert!(error.contains("Item envelope"), "{error}");
+    t.entities[1].flags[1] = 1;
+    ps::plan_template(
+        &t,
+        &[Edit::Add(donor_of(&good, "gCItem_PS"))],
+        &mut Assets::default(),
+    )
+    .unwrap();
+}

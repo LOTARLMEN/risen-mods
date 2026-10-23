@@ -301,6 +301,13 @@ pub struct Report {
     /// An authored aggregate cannot be decomposed safely; its old extent may prevent shrinking.
     pub conservative_aggregate_bounds: bool,
 }
+impl Report {
+    pub fn added_item(&self) -> bool {
+        self.changes
+            .iter()
+            .any(|c| c.class_name == "gCItem_PS" && c.before.is_none() && c.after.is_some())
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Layer,
@@ -401,12 +408,15 @@ fn profile(class: &str) -> Option<bool> {
     match class {
         "eCMesh_PS" | "eCBillboard_PS" | "eCDecal_PS" | "eCStrip_PS" => Some(true),
         "eCIlluminated_PS" => Some(false),
-        class if gameplay::leaf(class) => Some(false),
+        class if gameplay::leaf(class) || gameplay::base(class) => Some(false),
         _ => None,
     }
 }
+fn gameplay_class(class: &str) -> bool {
+    gameplay::leaf(class) || gameplay::base(class)
+}
 fn peer(class: &str) -> bool {
-    (profile(class).is_some() && !gameplay::leaf(class))
+    (profile(class).is_some() && !gameplay_class(class))
         || matches!(
             class,
             "eCCollisionShape_PS" | "gCCollisionCircle_PS" | "eCAudioEmitter_PS" | "gCEffect_PS"
@@ -631,6 +641,9 @@ fn prepare(
     let mut entry = donor.entry.clone();
     validate_object(&entry.object, &donor.strings)?;
     gameplay::validate_leaf(&entry, &donor.strings)?;
+    if gameplay::base(name) {
+        gameplay::validate_base_edit(&entry, &donor.strings)?;
+    }
     if !strings.starts_with(&donor.strings) {
         let mut remap = Remap::new(strings, &donor.strings);
         let mut f = |s: &mut StrRef| remap.remap(s);
@@ -793,6 +806,7 @@ fn requirements(entry: &Entry, strings: &[String]) -> Result<Vec<ResourceRef>> {
         "eCMesh_PS" => &[("MeshFileName", ResourceKind::Mesh)],
         "eCBillboard_PS" | "eCDecal_PS" => &[("ImageOrMaterial", ResourceKind::ImageOrMaterial)],
         "eCStrip_PS" => &[("Material", ResourceKind::Material)],
+        "gCItem_PS" => &[("IconImage", ResourceKind::GuiBitmap)],
         _ => &[],
     };
     let body = entry.object.body.as_ref().unwrap();
@@ -912,6 +926,9 @@ fn edit_entries(
         }
         if let Some(i) = index {
             validate_object(&entries[i].object, strings)?;
+            if gameplay::base(name) {
+                gameplay::validate_base(&entries[i], strings)?;
+            }
         }
         let before = index.map(|i| entries[i].bytes(template));
         let after = match edit {
@@ -960,10 +977,10 @@ fn edit_entries(
         let leaf_only = report
             .changes
             .iter()
-            .all(|change| gameplay::leaf(&change.class_name));
+            .all(|change| gameplay_class(&change.class_name));
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
-                && !(leaf_only && (gameplay::leaf(name) || gameplay::retained_peer(name)))
+                && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -975,7 +992,7 @@ fn edit_entries(
             // New peers are allowed only unchanged around non-geometric metadata edits.
             for entry in &before_entries {
                 let name = entry.object.class(strings);
-                if !gameplay::leaf(name) {
+                if !requested.contains(name) {
                     validate_object(&entry.object, strings)?;
                     let after = entries
                         .iter()
@@ -1157,6 +1174,18 @@ fn plan_layer_checked(
             magic: e.magic,
         })
         .collect();
+    if report.added_item() {
+        // All 2452 mounted layer Item owners are explicitly save-relevant with geometry flag 1.
+        // Removal keeps both: flag 1 without an offline-policy class is common in stock data,
+        // and authored save relevance is never cleared (notes/gameplay-base-review.md).
+        if changed.save_game_relevant != Some(1) {
+            return Err("gCItem_PS needs an explicitly save-relevant owner entity".into());
+        }
+        if changed.unknown_b3 > 1 {
+            return Err("noncanonical entity geometry flag".into());
+        }
+        changed.unknown_b3 = 1;
+    }
     if let Some(b) = &report.bounds {
         if changed.unknown_b3 > 1 {
             return Err("noncanonical entity geometry flag".into());
@@ -1295,6 +1324,12 @@ fn plan_template_checked(
     )?;
     if report.removed_item && project.is_none() {
         return Err("gCItem_PS removal requires a project reference snapshot".into());
+    }
+    // Template flags stay as authored; adding Item needs the envelope every Item template has.
+    let flags = &entity.flags;
+    if report.added_item() && !(flags.len() >= 8 && flags[1] == 1 && flags[3] == 1 && flags[4] == 1)
+    {
+        return Err("gCItem_PS: template flags outside the reviewed Item envelope".into());
     }
     after.entities[1].sets = entries
         .into_iter()

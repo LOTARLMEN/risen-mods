@@ -20,6 +20,11 @@ pub(super) fn leaf(class: &str) -> bool {
     )
 }
 
+/// Item/Interaction themselves; edited through the same unchanged-peer policy as leaves.
+pub(super) fn base(class: &str) -> bool {
+    raw_references(class)
+}
+
 pub(super) fn retained_peer(class: &str) -> bool {
     matches!(
         class,
@@ -185,6 +190,29 @@ const NESTED_INTERACTION_FIELDS: &[(&str, &str)] = &[
 /// Template targets that must be Item templates: recipe ingredients/result (Script.dll
 /// GetIngredientItem/GetResultItem) and Item.ItemInventory. The mounted corpus has no
 /// other target class for these 664 sites (notes/gameplay-base-review.md).
+/// Edited Item/Interaction donors: exact schema, and no reference fields without a reviewed
+/// target policy (all are null in the mounted corpus).
+pub(super) fn validate_base_edit(entry: &Entry, strings: &[String]) -> Result<()> {
+    validate_base(entry, strings)?;
+    let class = entry.class_name(strings)?;
+    let fields: &[&str] = match class {
+        "gCItem_PS" => &["ItemWorld", "Spell"],
+        _ => &["Owner", "Spell"],
+    };
+    let props = &entry.object.body.as_ref().unwrap().props;
+    for field in fields {
+        if !matches!(
+            props.typed(strings, field).map_err(|e| e.to_string())?,
+            Value::EntityProxy(None)
+        ) {
+            return Err(format!(
+                "{class}.{field}: reference target policy not reviewed"
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn item_template_targets(
     entry: &Entry,
     strings: &[String],
@@ -325,6 +353,19 @@ pub fn check_base_schema(object: &PropertyObject, strings: &[String]) -> Result<
 
 pub(super) fn validate_owner(entries: &[Entry], strings: &[String]) -> Result<()> {
     let get = |class: &str| entries.iter().find(|e| e.object.class(strings) == class);
+    // Every mounted Item owner has an Interaction; Dialog/NavOffset/Damage only appear next to
+    // one in the corpus (property-set inventory). Removing it from such an owner is refused.
+    if get("gCInteraction_PS").is_none() {
+        if let Some(entry) = entries.iter().find(|e| {
+            let class = e.object.class(strings);
+            leaf(class) || (retained_peer(class) && class != "eCRigidBody_PS")
+        }) {
+            return Err(format!(
+                "{}: requires gCInteraction_PS",
+                entry.object.class(strings)
+            ));
+        }
+    }
     for entry in entries.iter().filter(|e| leaf(e.object.class(strings))) {
         validate_leaf(entry, strings)?;
         let class = entry.object.class(strings);

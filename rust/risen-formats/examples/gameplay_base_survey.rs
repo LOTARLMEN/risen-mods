@@ -27,6 +27,8 @@ struct Survey {
     /// check_base_schema over every Item/Interaction set: "class ok" or "class: error".
     base_schema: BTreeMap<String, usize>,
     legacy_focus_priority: BTreeMap<String, usize>,
+    /// Owner-level state next to Item: template flags, layer geometry flag vs offline policy.
+    owner_flags: BTreeMap<String, usize>,
 }
 impl Survey {
     fn owner(
@@ -147,6 +149,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let written = if entry.path.to_ascii_lowercase().ends_with(".lrent") {
             let l = Lrent::read(&bytes)?;
             for e in l.entities() {
+                let classes: Vec<_> = e
+                    .property_sets
+                    .iter()
+                    .map(|s| s.object.class(l.strings()))
+                    .collect();
+                let policy = classes.iter().any(|c| {
+                    matches!(
+                        *c,
+                        "eCMesh_PS"
+                            | "eCAnimation_PS"
+                            | "eCCollisionShape_PS"
+                            | "eCSpeedTree_PS"
+                            | "gCNPC_PS"
+                            | "gCItem_PS"
+                    )
+                });
+                *survey
+                    .owner_flags
+                    .entry(format!(
+                        "layer Item={} b3={} policy={} saved={:?}",
+                        classes.contains(&"gCItem_PS"),
+                        e.unknown_b3,
+                        u8::from(policy),
+                        e.save_game_relevant
+                    ))
+                    .or_default() += 1;
                 survey.owner(
                     &e.property_sets
                         .iter()
@@ -160,6 +188,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             let t = Tple::read(&bytes)?;
             for e in &t.entities {
+                *survey
+                    .owner_flags
+                    .entry(format!(
+                        "template Item={} Interaction={} flags={:?}",
+                        e.sets
+                            .iter()
+                            .any(|s| s.object.class(t.strings()) == "gCItem_PS"),
+                        e.sets
+                            .iter()
+                            .any(|s| s.object.class(t.strings()) == "gCInteraction_PS"),
+                        e.flags
+                    ))
+                    .or_default() += 1;
                 survey.owner(
                     &e.sets.iter().map(|s| &s.object).collect::<Vec<_>>(),
                     t.strings(),

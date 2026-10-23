@@ -97,8 +97,19 @@ Reports and workspace log: `build/tests/gameplay-base-development/`.
    transaction; no project snapshot = refusal). Not reachable until the Item profile is
    enabled, so it has no end-to-end test yet: add one in step 4. Item.ItemWorld/Spell
    targets have no corpus values; decide their policy with the profile (refuse non-null).
-3. Owner/peer policies, layer flags and template flags; wire IconImage requirements.
-4. Enable the profiles only after those guards; real-owner no-op/change/remove/add cycles,
+3. Done 2026-10-23, profiles enabled (`profile()`, never `peer()`): edits of Item/Interaction
+   reuse the gameplay policy - every other set must be a reviewed visual peer, leaf or retained
+   peer and stay byte-identical. Owner rules (`validate_owner`): without Interaction no Item,
+   leaf, Dialog, NavOffset or Damage may remain. Donor/existing sets pass `validate_base`;
+   donors also need null Item.ItemWorld/Spell and Interaction.Owner/Spell (no corpus values).
+   IconImage is a mandatory GuiBitmap resource. Layer Item add needs `SaveGameRelevant=1`
+   and sets `unknown_b3=1` (all 2452 layer Item owners); removal keeps both (flag 1 without
+   offline-policy classes is common). Template Item add needs flags[1], [3], [4] = 1 (every
+   Item template); flags are never rewritten. Corpus census `examples/gameplay_base_check`
+   (60 attempts per operation, `base-check.json`): 240/240 no-ops exact, 58 layer Item removals,
+   36 Interaction additions; template Item removals blocked by creator/incoming references;
+   other refusals are unreviewed peers (lights, StateGraph, Mover, BodyPart, Animation, ...).
+4. Remaining: real-owner no-op/change/remove/add cycles,
    workspace tests and native byte checks. Then Lock/Inventory/StateGraph and other gameplay.
 
 Leaf manual cases remain separately staged, uninstalled and unconfirmed. See

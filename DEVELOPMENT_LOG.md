@@ -16,6 +16,8 @@
 
 - 17:27 — Шаг 1 закоммичен (a319b5a). Шаг 2 Item/Interaction: цели Recipe (ингредиенты/результат) и Item.ItemInventory обязаны быть шаблонами с gCItem_PS при планировании и в итоговом объединённом сохранении (SaveGuard::require_classes); для будущего удаления Item — fail-closed guard без входящих GUID/имён. 381 workspace тест, новый тест атомарного отказа; 471 реальный владелец без изменений. Guard удаления Item ещё без сквозного теста (профиль не включён).
 
+- 18:05 — Шаг 2 закоммичен (513efb9). Шаг 3: профили Item/Interaction включены — неизменные просмотренные peers, владелец без Interaction не держит Item/leaf/Dialog/NavOffset/Damage, IconImage обязательный GUI-ресурс, добавление Item в слой требует SaveGameRelevant=1 и ставит unknown_b3=1, в шаблон — флаги Item-шаблона, ссылки ItemWorld/Spell/Owner только пустые. 383 теста; leaf-проверка корпуса не изменилась; выборка 60/операцию: 240 точных no-op, 58 удалений Item в слоях. Осталось: циклы add/remove на реальных владельцах, сквозной тест guard удаления Item.
+
 ## 2026-10-22
 
 - 08:29 — Добавлена диагностика parent/creator: отдельные project/template candidates до/после и общий saved-ID индекс с record/removed matches, null и дублями. 342 tests, 28 диагнозов на 7 сейвах / 277824 parent/creator comparisons, независимый Python совпал; исходные SHA256 и mounted baseline прежние. Release audit собран, игра не менялась. Evidence savegame-target-development; далее saved property-set payloads и runtime load order.
