@@ -132,3 +132,80 @@ Evidence: `build/tests/structured-values-development/`.
 Regenerate/check the current snapshot using `build/tests/structured-values-development/corpus.json`.
 The nested-values, complex-values and original top-level-only censuses reproduce the historical
 65-, 63- and 62-schema snapshots respectively.
+
+## Native review of the 15 unresolved identifiers — 2026-10-23
+
+OpenSpec `editor-core-property-coverage` 1.1. The original task asked for definitions of all 15
+old types; the current binaries do not establish their complete member lists. User decision
+2026-10-23: accept the native review with that limit, preserve the old values without new named
+variants/default domains, and continue set-class work. The revised task is complete; historical
+definitions remain unknown. The catalogue stays at 66 schemas / 15 unresolved; no old type is
+aliased to a modern one and no selectable values are added.
+
+`examples/enum_schema_survey` locates every unresolved direct enum field in the packed corpus,
+records owner class/property, class/property-list versions, values, document names and other
+serialized types of that same field. Counts must match every unresolved value in the reviewed
+catalogue; all 3446 input documents also round-trip byte-for-byte. All 719 occurrences are in
+57 test documents (test templates and Testlevel worlds), across these 16 class/property pairs:
+
+| Old enum | Owner field | Count / value |
+|---|---|---|
+| eEAmbientEnvironment | eCSpeedTree_PS.AmbientEnvironment | 1 / 0 |
+| eECollisionSound | eCParticle_PS.CollisionSound | 1 / 0 |
+| eEDirectionalShadowType | eCIlluminated_PS.DirectionalShadowType | 87 / 2 |
+| eESpawningSound | eCParticle_PS.SpawningSound | 1 / 0 |
+| gEAction | gCScriptRoutine_PS.Action | 63 / 24 |
+| gEAttackReason | gCNPC_PS.AttackReason; LastPlayerAR | 60 + 60 / 0 |
+| gEBearing | gCNPC_PS.Bearing | 35 / 0 |
+| gEClass | gCNPC_PS.Class | 61 / 3 |
+| gEFocus | gCFocus_PS.CurrentMode | 35 / 2 |
+| gEFocusLookAt | gCFocus_PS.FocusLookAtMode | 35 / 1 |
+| gEFocusLookAtKeysFOR | gCFocus_PS.FocusLookAtKeysFOR | 35 / 0 |
+| gELastFightAgainstPlayer | gCNPC_PS.LastFightAgainstPlayer | 61 / 0 |
+| gEPlayerCrime | gCNPC_PS.LastPlayerCrime | 60 / 0 |
+| gEPoliticalAlignment | gCNPC_PS.PoliticalAlignment | 61 / 0 |
+| gETradeCategory | gCDialog_PS.TradeCategory | 63 / 0 |
+
+None of the 15 exact enum identifiers occurs in Engine/Game/SharedBase/Script/Script_Game DLLs
+(identifier boundaries checked, so `gEActionKey` does not count as `gEAction`). This alone is not
+proof of a missing implementation or a complete enum definition. `gCFocus_PS` itself is also
+absent from those images; the class was already excluded from structural set editing.
+
+Native evidence, checked by `tools/check-enum-legacy.py`:
+
+- SharedBase `bCObjectBase::ReadData` `0x7bc80`: property-list versions >=30 compare the serialized
+  type string to the current registered type before dispatch. All surveyed fields have versions
+  >=30. Missing/mismatching properties call `PropertyReadSkip` at `0x7c0d8`.
+- `PropertyReadSkip` `0xa8000` reads the property version/size and invokes virtual
+  `HandleDeprecatedProperty` (`vtable+0xa8`) if it differs from the base implementation.
+  A true result means consumed; otherwise the payload is discarded. Base handler `0x7d290`
+  simply returns false. Concrete vtables for eCParticle_PS, eCSpeedTree_PS, gCDialog_PS,
+  gCNPC_PS and gCScriptRoutine_PS resolve to that base handler through import thunks.
+- Current NPC accessors declare `LastPlayerAR: gEReason` (`0x4abd90`),
+  `LastPlayerCrime: gECrime` (`0x4a7aa0`) and `LastFightAgainstPlayer: gEFight` (`0x4a83c0`).
+  The same fields have 2640 / 2640 / 2639 current-type packed occurrences respectively.
+  The old mismatching typed properties therefore take the skip path; their numbers must not
+  be relabelled with modern enum domains.
+- Exception: eCIlluminated_PS has its own deprecated handler (`Engine+0x595bc0`). It checks
+  the property name `DirectionalShadowType` and reads its payload into the container at `this+0x30`,
+  which the exported `ShadowCasterType: eEShadowCasterType` accessor (`0x83af0`) exposes.
+  This proves native compatibility handling of that field, not historical names/membership of
+  `eEDirectionalShadowType`, and does not justify a global alias or file rewrite.
+
+Reproduce from `rust/` (read-only):
+
+```powershell
+cargo run --release -p risen-formats --example enum_schema_survey -- ../../data/common/projects.pak ../../data/common/templates.pak > ../build/tests/enum-native-development/survey.json
+```
+
+Then from the repo:
+
+```powershell
+python -I tools/check-enum-legacy.py --game .. --survey build/tests/enum-native-development/survey.json --out build/tests/enum-native-development/native.json
+```
+
+Checks: 3446 exact round trips; complete 719-value census; 6 vtable slots, 4 accessors and
+8 native code sites; 6 Rust enum-catalog tests + 6 generator tests; exact snapshot regeneration.
+Clippy for the new example completed with 25 existing library warnings and no example warnings.
+Evidence: `build/tests/enum-native-development/` (survey, native report, disassembly). No game
+files changed and no in-game behaviour is claimed.

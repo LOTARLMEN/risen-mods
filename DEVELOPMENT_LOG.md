@@ -2,6 +2,12 @@
 
 Время местное: Europe/Kaliningrad (UTC+02:00). Записи ведутся с 15 октября 2026 года.
 
+## 2026-10-23
+
+- 07:10 — Начат editor-core-property-coverage 1.1: обзор enum_schema_survey нашёл все 719 неизвестных enum-значений в 57 тестовых документах; 3446 файлов побайтны. Native check: 6 vtable-слотов, 4 accessor и 8 code sites; старые NPC-типы пропускаются, DirectionalShadowType имеет compatibility handler. 6 Rust + 6 generator tests прошли, каталог воспроизводится. Полные старые определения не доказаны, пункт открыт до решения пользователя; игра не менялась.
+
+- 07:19 — Пользователь принял сохранение старых enum без новых подписей; закрыты OpenSpec 1.1 и обзор 2.1. Mounted census: 3092 файла побайтны, 188762 набора / 70 классов, 69 native ID, 0 пробелов ссылок; 51 Rust + 9 generator tests прошли. Clippy: 25 прежних library warnings, новых у примеров нет. Подготовлена локальная фиксация по просьбе пользователя; далее 2.2 — Item/Interaction и первый игровой профиль. Игра не менялась.
+
 ## 2026-10-22
 
 - 08:29 — Добавлена диагностика parent/creator: отдельные project/template candidates до/после и общий saved-ID индекс с record/removed matches, null и дублями. 342 tests, 28 диагнозов на 7 сейвах / 277824 parent/creator comparisons, независимый Python совпал; исходные SHA256 и mounted baseline прежние. Release audit собран, игра не менялась. Evidence savegame-target-development; далее saved property-set payloads и runtime load order.

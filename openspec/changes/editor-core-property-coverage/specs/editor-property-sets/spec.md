@@ -16,8 +16,14 @@ refused and the document SHALL stay unchanged.
 - **THEN** the operation is refused and names that class
 
 ### Requirement: Unconfirmed enums have no default domain
-An enum type without a confirmed definition SHALL keep raw values and SHALL NOT offer named
-variants or accept new values outside the corpus.
+An enum type without a confirmed definition SHALL preserve existing values byte-for-byte,
+SHALL NOT offer named variants or accept a changed numeric value through a default domain,
+and SHALL NOT inherit another enum's domain from a renamed or deprecated native field.
+
+#### Scenario: Legacy NPC enum
+- **WHEN** a test document declares `gEPlayerCrime` while the current NPC accessor declares `gECrime`
+- **THEN** reading and unchanged writing preserve the old type and payload, and a numeric change
+  without an explicitly supplied verified domain is refused
 
 #### Scenario: Unknown eEPhysicRangeType number
 - **WHEN** a caller sets an `eEPhysicRangeType` value that is not a confirmed variant
