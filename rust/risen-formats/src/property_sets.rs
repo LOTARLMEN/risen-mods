@@ -303,9 +303,18 @@ pub struct Report {
 }
 impl Report {
     pub fn added_item(&self) -> bool {
+        self.added("gCItem_PS")
+    }
+    fn added(&self, class: &str) -> bool {
         self.changes
             .iter()
-            .any(|c| c.class_name == "gCItem_PS" && c.before.is_none() && c.after.is_some())
+            .any(|c| c.class_name == class && c.before.is_none() && c.after.is_some())
+    }
+    /// Item/Lock additions need the save envelope every mounted owner of them has.
+    fn added_saved(&self) -> Option<&'static str> {
+        ["gCItem_PS", "gCLock_PS"]
+            .into_iter()
+            .find(|class| self.added(class))
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -408,12 +417,12 @@ fn profile(class: &str) -> Option<bool> {
     match class {
         "eCMesh_PS" | "eCBillboard_PS" | "eCDecal_PS" | "eCStrip_PS" => Some(true),
         "eCIlluminated_PS" => Some(false),
-        class if gameplay::leaf(class) || gameplay::base(class) => Some(false),
+        class if gameplay::editable(class) => Some(false),
         _ => None,
     }
 }
 fn gameplay_class(class: &str) -> bool {
-    gameplay::leaf(class) || gameplay::base(class)
+    gameplay::editable(class)
 }
 fn peer(class: &str) -> bool {
     (profile(class).is_some() && !gameplay_class(class))
@@ -643,6 +652,12 @@ fn prepare(
     gameplay::validate_leaf(&entry, &donor.strings)?;
     if gameplay::base(name) {
         gameplay::validate_base_edit(&entry, &donor.strings)?;
+    }
+    if gameplay::lock(name) {
+        // A raw Difficulty edit would desynchronize the combination (generator 0x8d1450), so
+        // donors must carry a combination consistent with their Difficulty.
+        gameplay::validate_lock(&entry, &donor.strings)?;
+        gameplay::validate_lock_combination(&entry, &donor.strings)?;
     }
     if !strings.starts_with(&donor.strings) {
         let mut remap = Remap::new(strings, &donor.strings);
@@ -929,6 +944,9 @@ fn edit_entries(
             if gameplay::base(name) {
                 gameplay::validate_base(&entries[i], strings)?;
             }
+            if gameplay::lock(name) {
+                gameplay::validate_lock(&entries[i], strings)?;
+            }
         }
         let before = index.map(|i| entries[i].bytes(template));
         let after = match edit {
@@ -978,9 +996,14 @@ fn edit_entries(
             .changes
             .iter()
             .all(|change| gameplay_class(&change.class_name));
+        let lock_only = report
+            .changes
+            .iter()
+            .all(|change| gameplay::lock(&change.class_name));
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
                 && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
+                && !(lock_only && gameplay::lock_peer(name))
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -988,7 +1011,10 @@ fn edit_entries(
             }
         }
         if leaf_only {
-            gameplay::validate_owner(entries, strings)?;
+            let lock_change = report.changes.iter().any(|change| {
+                gameplay::lock(&change.class_name) || change.class_name == "gCInteraction_PS"
+            });
+            gameplay::validate_owner(entries, strings, lock_change)?;
             // New peers are allowed only unchanged around non-geometric metadata edits.
             for entry in &before_entries {
                 let name = entry.object.class(strings);
@@ -1174,13 +1200,18 @@ fn plan_layer_checked(
             magic: e.magic,
         })
         .collect();
+    // All 343 mounted layer Lock owners are explicitly save-relevant too (GetSaveGameRelevance 1).
+    if let Some(class) = report.added_saved() {
+        if changed.save_game_relevant != Some(1) {
+            return Err(format!(
+                "{class} needs an explicitly save-relevant owner entity"
+            ));
+        }
+    }
     if report.added_item() {
         // All 2452 mounted layer Item owners are explicitly save-relevant with geometry flag 1.
         // Removal keeps both: flag 1 without an offline-policy class is common in stock data,
         // and authored save relevance is never cleared (notes/gameplay-base-review.md).
-        if changed.save_game_relevant != Some(1) {
-            return Err("gCItem_PS needs an explicitly save-relevant owner entity".into());
-        }
         if changed.unknown_b3 > 1 {
             return Err("noncanonical entity geometry flag".into());
         }
@@ -1325,11 +1356,15 @@ fn plan_template_checked(
     if report.removed_item && project.is_none() {
         return Err("gCItem_PS removal requires a project reference snapshot".into());
     }
-    // Template flags stay as authored; adding Item needs the envelope every Item template has.
+    // Template flags stay as authored; adding Item/Lock needs the envelope every Item and all
+    // 11 Lock templates have.
     let flags = &entity.flags;
-    if report.added_item() && !(flags.len() >= 8 && flags[1] == 1 && flags[3] == 1 && flags[4] == 1)
-    {
-        return Err("gCItem_PS: template flags outside the reviewed Item envelope".into());
+    if let Some(class) = report.added_saved() {
+        if !(flags.len() >= 8 && flags[1] == 1 && flags[3] == 1 && flags[4] == 1) {
+            return Err(format!(
+                "{class}: template flags outside the reviewed Item envelope"
+            ));
+        }
     }
     after.entities[1].sets = entries
         .into_iter()

@@ -25,6 +25,51 @@ pub(super) fn base(class: &str) -> bool {
     raw_references(class)
 }
 
+pub(super) fn lock(class: &str) -> bool {
+    class == "gCLock_PS"
+}
+
+/// Every gameplay class with an enabled edit profile.
+pub(super) fn editable(class: &str) -> bool {
+    leaf(class) || base(class) || lock(class)
+}
+
+/// Peers retained unchanged only when every change is the Lock itself. No native code reads
+/// them together with the Lock: the Lock is read only by entity-level script accessors and
+/// the lockpick GUI (tools/check-gameplay-lock.py, notes/gameplay-lock-review.md).
+pub(super) fn lock_peer(class: &str) -> bool {
+    matches!(
+        class,
+        "gCStateGraph_PS"
+            | "eCMover_PS"
+            | "gCDoor_PS"
+            | "gCNavHelper_PS"
+            | "gCInventory_PS"
+            | "eCAnimation_PS"
+    )
+}
+
+/// Interaction scripts that read the owner's Lock. Native readers (Script_Game.dll) treat a
+/// missing Lock as Status 0 = Locked, so e.g. Interact_Player_SwingDoor never opens such a door.
+/// Every mounted owner using one of these has a Lock (notes/gameplay-lock-review.md).
+const LOCK_SCRIPTS: &[&str] = &[
+    "CanInteract_Magic_Chest",
+    "CanInteract_Magic_Lock",
+    "CanInteract_Player_Chest",
+    "CanInteract_Player_ChestPirateTreasure",
+    "CanInteract_Player_Keyhole",
+    "CanInteract_Player_SwingDoor",
+    "Interact_Magic_Chest",
+    "Interact_Magic_Lock",
+    "Interact_NPC_Chest",
+    "Interact_Player_Chest",
+    "Interact_Player_Keyhole",
+    "Interact_Player_SwingDoor",
+    "PreInteract_Player_Chest",
+    "PreInteract_Player_Keyhole",
+    "PreInteract_Player_SwingDoor",
+];
+
 pub(super) fn retained_peer(class: &str) -> bool {
     matches!(
         class,
@@ -188,8 +233,9 @@ const NESTED_INTERACTION_FIELDS: &[(&str, &str)] = &[
 ];
 
 /// Template targets that must be Item templates: recipe ingredients/result (Script.dll
-/// GetIngredientItem/GetResultItem) and Item.ItemInventory. The mounted corpus has no
-/// other target class for these 664 sites (notes/gameplay-base-review.md).
+/// GetIngredientItem/GetResultItem), Item.ItemInventory and Lock.Key. The mounted corpus has
+/// no other target class for these 664 + 46 sites (notes/gameplay-base-review.md,
+/// notes/gameplay-lock-review.md).
 /// Edited Item/Interaction donors: exact schema, and no reference fields without a reviewed
 /// target policy (all are null in the mounted corpus).
 pub(super) fn validate_base_edit(entry: &Entry, strings: &[String]) -> Result<()> {
@@ -221,6 +267,8 @@ pub(super) fn item_template_targets(
     let fields: &[&str] = match class {
         "gCRecipe_PS" => &["CraftIngredients", "ResultItem"],
         "gCItem_PS" => &["ItemInventory"],
+        // CanOpenLock/Unlock look the key up in the actor's inventory (PSInventory::HasItems).
+        "gCLock_PS" => &["Key"],
         _ => &[],
     };
     let props = &entry.object.body.as_ref().unwrap().props;
@@ -429,19 +477,64 @@ pub fn check_base_schema(object: &PropertyObject, strings: &[String]) -> Result<
     super::validate_object(object, strings)
 }
 
-pub(super) fn validate_owner(entries: &[Entry], strings: &[String]) -> Result<()> {
+/// Script names of an Interaction set: root script fields and nested gCInteraction accessors.
+fn interaction_scripts(entry: &Entry, strings: &[String]) -> Result<Vec<String>> {
+    validate_base(entry, strings)?;
+    let body = entry.object.body.as_ref().unwrap();
+    let mut out = Vec::new();
+    let mut add = |props: &crate::props::Properties| -> Result<()> {
+        for property in &props.list {
+            match property.typed(strings).map_err(|e| e.to_string())? {
+                Value::StringProxy(Some(name)) | Value::String(name) => out.push(name),
+                _ => {}
+            }
+        }
+        Ok(())
+    };
+    add(&body.props)?;
+    let ClassData::Raw(raw) = &body.data else {
+        unreachable!("validated layout")
+    };
+    let mut reader = crate::bin_io::Reader::new(raw);
+    reader.u16().map_err(|e| e.to_string())?;
+    for _ in 0..reader.u32().map_err(|e| e.to_string())? {
+        let nested = PropertyObject::read(&mut reader, strings).map_err(|e| e.to_string())?;
+        add(&nested.body.as_ref().unwrap().props)?;
+    }
+    Ok(out)
+}
+
+/// `lock_change`: the edit adds/removes/replaces Lock or Interaction, so the Lock-script rule is
+/// rechecked on the strictly validated Interaction; other edits keep both sets byte-identical.
+pub(super) fn validate_owner(
+    entries: &[Entry],
+    strings: &[String],
+    lock_change: bool,
+) -> Result<()> {
     let get = |class: &str| entries.iter().find(|e| e.object.class(strings) == class);
-    // Every mounted Item owner has an Interaction; Dialog/NavOffset/Damage only appear next to
-    // one in the corpus (property-set inventory). Removing it from such an owner is refused.
+    // Every mounted Item/Lock owner has an Interaction; Dialog/NavOffset/Damage only appear next
+    // to one in the corpus (property-set inventory). Removing it from such an owner is refused.
     if get("gCInteraction_PS").is_none() {
         if let Some(entry) = entries.iter().find(|e| {
             let class = e.object.class(strings);
-            leaf(class) || (retained_peer(class) && class != "eCRigidBody_PS")
+            leaf(class) || lock(class) || (retained_peer(class) && class != "eCRigidBody_PS")
         }) {
             return Err(format!(
                 "{}: requires gCInteraction_PS",
                 entry.object.class(strings)
             ));
+        }
+    }
+    if let Some(interaction) = get("gCInteraction_PS").filter(|_| lock_change) {
+        if get("gCLock_PS").is_none() {
+            if let Some(script) = interaction_scripts(interaction, strings)?
+                .into_iter()
+                .find(|s| LOCK_SCRIPTS.contains(&s.as_str()))
+            {
+                return Err(format!(
+                    "gCInteraction_PS script {script} requires gCLock_PS"
+                ));
+            }
         }
     }
     for entry in entries.iter().filter(|e| leaf(e.object.class(strings))) {

@@ -21,6 +21,44 @@ struct Survey {
     /// Difficulty with the 32-byte tail as eight u32 words.
     difficulty_tail: BTreeMap<String, usize>,
     samples: BTreeMap<String, String>,
+    /// Interaction script values that name doors/chests/locks, split by Lock presence on the owner:
+    /// "script | lock" or "script | no lock". Peer/removal review (notes/gameplay-lock-review.md).
+    lock_scripts: BTreeMap<String, usize>,
+    /// Layer SaveGameRelevant / template flag bytes of Lock owners (save envelope review).
+    owner_save: BTreeMap<String, usize>,
+}
+
+/// Script values of the owner's Interaction root fields and nested gCInteraction accessors.
+fn interaction_scripts(
+    interaction: &risen_formats::props::PropertyObject,
+    strings: &[String],
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let body = interaction.body.as_ref().unwrap();
+    let mut out = Vec::new();
+    let mut add =
+        |props: &risen_formats::props::Properties| -> Result<(), Box<dyn std::error::Error>> {
+            for p in &props.list {
+                let text = match p.typed(strings)? {
+                    Value::String(text) | Value::StringProxy(Some(text)) => text,
+                    _ => continue,
+                };
+                if !text.is_empty() {
+                    out.push(format!("{}={text}", strings[p.name.0 as usize]));
+                }
+            }
+            Ok(())
+        };
+    add(&body.props)?;
+    let ClassData::Raw(raw) = &body.data else {
+        return Ok(out);
+    };
+    let mut reader = risen_formats::bin_io::Reader::new(raw);
+    reader.u16()?;
+    for _ in 0..reader.u32()? {
+        let nested = risen_formats::props::PropertyObject::read(&mut reader, strings)?;
+        add(&nested.body.as_ref().unwrap().props)?;
+    }
+    Ok(out)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,31 +71,63 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .chain(vfs.files("data/common/templates", ".tple"))
     {
         let bytes = vfs.read(entry)?;
-        let (strings, owners): (Vec<String>, Vec<Vec<risen_formats::props::PropertyObject>>) =
-            if entry.path.to_ascii_lowercase().ends_with(".lrent") {
-                let l = Lrent::read(&bytes)?;
-                assert_eq!(l.write(), bytes);
-                let o = l
-                    .entities()
-                    .iter()
-                    .map(|e| e.property_sets.iter().map(|s| s.object.clone()).collect())
-                    .collect();
-                (l.strings().to_vec(), o)
-            } else {
-                let t = Tple::read(&bytes)?;
-                assert_eq!(t.write(), bytes);
-                let o = t
-                    .entities
-                    .iter()
-                    .map(|e| e.sets.iter().map(|s| s.object.clone()).collect())
-                    .collect();
-                (t.strings().to_vec(), o)
-            };
+        let (strings, owners, saves): (
+            Vec<String>,
+            Vec<Vec<risen_formats::props::PropertyObject>>,
+            Vec<String>,
+        ) = if entry.path.to_ascii_lowercase().ends_with(".lrent") {
+            let l = Lrent::read(&bytes)?;
+            assert_eq!(l.write(), bytes);
+            let o = l
+                .entities()
+                .iter()
+                .map(|e| e.property_sets.iter().map(|s| s.object.clone()).collect())
+                .collect();
+            let saves = l
+                .entities()
+                .iter()
+                .map(|e| format!("layer SaveGameRelevant={:?}", e.save_game_relevant))
+                .collect();
+            (l.strings().to_vec(), o, saves)
+        } else {
+            let t = Tple::read(&bytes)?;
+            assert_eq!(t.write(), bytes);
+            let o = t
+                .entities
+                .iter()
+                .map(|e| e.sets.iter().map(|s| s.object.clone()).collect())
+                .collect();
+            let saves = t
+                .entities
+                .iter()
+                .map(|e| format!("template flags={:?}", e.flags))
+                .collect();
+            (t.strings().to_vec(), o, saves)
+        };
         for (at, objects) in owners.iter().enumerate() {
+            let has_lock = objects.iter().any(|o| o.class(&strings) == "gCLock_PS");
+            if let Some(interaction) = objects
+                .iter()
+                .find(|o| o.class(&strings) == "gCInteraction_PS")
+            {
+                for script in interaction_scripts(interaction, &strings)? {
+                    let lower = script.to_ascii_lowercase();
+                    if ["door", "chest", "lock", "keyhole"]
+                        .iter()
+                        .any(|k| lower.contains(k))
+                    {
+                        let tag = if has_lock { "lock" } else { "no lock" };
+                        *s.lock_scripts
+                            .entry(format!("{script} | {tag}"))
+                            .or_default() += 1;
+                    }
+                }
+            }
             let Some(lock) = objects.iter().find(|o| o.class(&strings) == "gCLock_PS") else {
                 continue;
             };
             s.sets += 1;
+            *s.owner_save.entry(saves[at].clone()).or_default() += 1;
             let classes: Vec<_> = objects.iter().map(|o| o.class(&strings)).collect();
             *s.owner_classes.entry(classes.join(",")).or_default() += 1;
             let body = lock.body.as_ref().unwrap();

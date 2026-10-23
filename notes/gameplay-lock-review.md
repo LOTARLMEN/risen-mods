@@ -1,7 +1,7 @@
 # gCLock_PS review — Rev.2045
 
-OpenSpec `editor-core-property-coverage` 2.2, Lock group. **Lock is not an editable profile yet**:
-only a read-only strict schema exists (`property_sets::check_lock_schema`).
+OpenSpec `editor-core-property-coverage` 2.2, Lock group. Editable profile since 2026-10-23
+(steps 2-3 below); `property_sets::check_lock_schema` stays the read-only inspection check.
 
 ## Native (Game.dll)
 
@@ -39,12 +39,42 @@ CollisionCircle, Inventory, NavOffset, Animation; 21 chests also StateGraph, Mov
 Status 0..1; stale tail kept verbatim. `validate_lock_combination` checks the generator
 balance for new donors. Corpus: 354/354 schema-valid, 351 consistent. 2 unit tests.
 
-## Remaining before enabling Lock edits
+## Native consumers (`tools/check-gameplay-lock.py`, `build/tests/gameplay-lock-development/native-check.json`)
 
-1. Key target policy: null or a template with gCItem_PS (reuse `require_classes`); refuse
-   missing targets in donors (the stock missing key stays untouched unless edited).
-2. Peer review: which of Door/Mover/StateGraph/Animation/Inventory/CollisionCircle read the
-   Lock (GetPropertySet(56) callers, door/chest scripts such as CanOpenLock) to decide
-   whether removing/adding Lock next to them is safe or must be refused.
-3. Owner rule: Lock requires Interaction (all owners). Then enable the profile and run
-   real-owner cycles as for Item/Interaction.
+- Vtable 0xf319e0: IsVisual, IsPhysicRelevant, OnEnterProcessingRange, GetBoundary and
+  OnUpdatedWorldMatrix are inherited from eCEntityPropertySet (no bounds/geometry effect).
+  GetPropertySetType 0x8d1420 = 0x38, GetSaveGameRelevance = 1.
+- Game.dll has one GetPropertySet(0x38) outside gCLock_PS: the lockpick GUI (0x86e230) reads
+  Difficulty of its target entity after a null check. Engine.dll has none.
+- Script.dll: 10 PSLock accessors, each null-checks its first lookup; a missing Lock reads as
+  0 (Status Locked, Difficulty 0, no combination). Script_Game.dll: 11 consumers
+  (CanOpenLock, Unlock, LockPickLoop, UseLockPick, Keyhole/Magic_Lock, PreInteract_Player_Chest,
+  OnGetMagicOpenFocusPriority, Interact_Player_SwingDoor). Interact_Player_SwingDoor 0x114b87
+  takes the locked branch on Status 0, so a SwingDoor without Lock can never open.
+- No native code reads Door/Mover/StateGraph/Inventory/Animation together with the Lock; scripts
+  read them separately at interaction time.
+
+## Edit policy (done)
+
+1. Key: null or a unique project template with gCItem_PS (`item_template_targets`, plan time and
+   final merged save). The stock missing key {C674330D-...} refuses as a donor, so its owner's
+   no-op replacement is refused; other edits of that owner are unaffected.
+2. Donors must pass `validate_lock` and `validate_lock_combination`: the 3 inconsistent chest
+   templates are refused as donors but stay verbatim in place.
+3. Owner rules (`validate_owner`): Lock requires Interaction; when an edit touches Lock or
+   Interaction, an Interaction using one of 15 Lock-reading scripts (SwingDoor, Chest, Keyhole,
+   Magic_Lock, Magic_Chest, NPC_Chest, ChestPirateTreasure) requires a Lock. Every mounted owner
+   of these scripts has one (`lock_survey` `lock_scripts`), so stock Lock removal always refuses.
+4. Peers: StateGraph, Mover, Door, NavHelper, Inventory and Animation are retained byte-identical
+   only when every change is the Lock (`lock_peer`); editing them stays unreviewed.
+5. Save envelope: adding Lock to a layer entity needs SaveGameRelevant=1 (all 343 owners), to a
+   template flags[1], [3], [4] = 1 (all 11); flags and unknown_b3 are never rewritten.
+
+## Corpus census (`examples/gameplay_lock_check`, `cycles.json`, ~1 min)
+
+All 354 owners: 350 exact no-ops (refused: 3 inconsistent templates, 1 missing key), 354 changed
+replacements touching only the Lock, 80 add/remove cycles through real plans (40 layer, 40
+template) restore the exact bytes. Removal refuses on all 354 owners by the Lock-script rule;
+1062 inconsistent-donor attempts refuse. Other add refusals: unreviewed peers (BodyPart,
+Area_StringProperty) and 2 unsaved layer entities. 387 workspace tests. Runtime behaviour of an
+edited/added Lock is not tested in game yet.

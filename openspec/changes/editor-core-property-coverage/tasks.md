@@ -40,6 +40,14 @@
       Lock step 1 (2026-10-23): native layout/combination generator reviewed, read-only strict
       schema; 354/354 corpus sets valid, 351 combinations match the generator (3 chest templates
       do not). Not editable yet; next Key policy and peer review. `notes/gameplay-lock-review.md`.
+      Lock steps 2-3 done (2026-10-23): profile enabled. Native consumer proof
+      `tools/check-gameplay-lock.py` (missing Lock reads as Locked; SwingDoor never opens).
+      Key null or Item template; inconsistent-combination donors refused; Lock requires
+      Interaction; 15 Lock-reading Interaction scripts require Lock; StateGraph/Mover/Door/
+      NavHelper/Inventory/Animation retained unchanged only for Lock-only edits; add uses the
+      Item save envelope. Census `gameplay_lock_check`: 350 no-ops, 354 replacements, 80 add/
+      remove cycles exact; stock removals refused by the script rule; 387 workspace tests.
+      Next: Inventory/StateGraph, then remaining gameplay classes.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

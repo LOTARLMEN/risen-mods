@@ -289,3 +289,42 @@ fn lock_schema_keeps_stale_steps_and_reports_generator_consistency() {
     let error = check_lock_schema(&o, &strings).unwrap_err();
     assert!(error.contains("gELockStatus"), "{error}");
 }
+
+fn entry(object: PropertyObject) -> Entry {
+    Entry {
+        version: object.body.as_ref().unwrap().class_version,
+        class: None,
+        object,
+        magic: 0,
+    }
+}
+
+#[test]
+fn lock_owner_rules_follow_lock_reading_scripts_and_interaction() {
+    let mut strings = Vec::new();
+    let mut door = nested(&mut strings);
+    let script = intern(&mut strings, "Interact_Player_SwingDoor").0;
+    let value = [vec![1, 0, 1], script.to_le_bytes().to_vec()].concat();
+    set_field(&mut strings, &mut door, "InteractScript", value);
+    let door = entry(interaction(&mut strings, 88, &[door]));
+    let accessor = nested(&mut strings);
+    let plain = entry(interaction(&mut strings, 88, &[accessor]));
+    let lock = entry(lock(&mut strings, 1, [1, 0, 0, 1, 0, 0, 0, 0]));
+
+    validate_owner(&[door.clone(), lock.clone()], &strings, true).unwrap();
+    validate_owner(&[plain.clone(), lock.clone()], &strings, true).unwrap();
+    validate_owner(std::slice::from_ref(&plain), &strings, true).unwrap();
+    // A missing Lock reads as Locked: the door script could never open it.
+    let error = validate_owner(std::slice::from_ref(&door), &strings, true).unwrap_err();
+    // Edits of other sets keep both Lock and Interaction byte-identical.
+    validate_owner(std::slice::from_ref(&door), &strings, false).unwrap();
+    assert!(
+        error.contains("Interact_Player_SwingDoor requires gCLock_PS"),
+        "{error}"
+    );
+    let error = validate_owner(std::slice::from_ref(&lock), &strings, true).unwrap_err();
+    assert!(
+        error.contains("gCLock_PS: requires gCInteraction_PS"),
+        "{error}"
+    );
+}
