@@ -20,6 +20,7 @@ use std::{
 };
 mod gameplay;
 mod gui;
+pub use gameplay::check_base_schema;
 
 pub type Result<T> = std::result::Result<T, String>;
 

@@ -78,7 +78,14 @@ Reports and workspace log: `build/tests/gameplay-base-development/`.
 
 ## Next actions
 
-1. Strict Item/Interaction root and nested schemas; fixture guards including legacy fields.
+1. Done 2026-10-23: `gameplay::validate_base` / public read-only `check_base_schema`.
+   Item: class 57, exact 20 required + optional CombatHitRangeOffset/IsDangerousWeapon,
+   raw `57,0,0,0,0,0,<bool kept verbatim>`. Interaction: class 86..88, raw u16 equals the
+   class version, 24 required + optional RoomChangedScript, every accessor an exact
+   `gCInteraction` v1 `[1,0]` with the five fields, no trailing bytes; pre-88 FocusPriority
+   must be 0..2 (corpus: only 0/1 in 243 legacy sets). Corpus: all 3165 Item and 8748
+   Interaction sets pass (`survey-schema.json`); fixture refusals in `gameplay_tests.rs`.
+   Not yet called by `prepare`/`edit_entries`: wire it when the profiles are enabled.
 2. Semantic Item template requirements carried through the **final merged** document save,
    including incoming dependencies and creator/class compatibility on Item removal.
 3. Owner/peer policies, layer flags and template flags; wire IconImage requirements.

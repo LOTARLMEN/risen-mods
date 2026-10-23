@@ -1,6 +1,9 @@
 //! Reviewed non-geometric gameplay metadata. Native evidence: check-gameplay-sets.py.
 //! Peer retention here does not authorize geometric edits or editing the peers themselves.
 use super::*;
+#[cfg(test)]
+#[path = "gameplay_tests.rs"]
+mod tests;
 
 pub(super) fn raw_references(class: &str) -> bool {
     matches!(class, "gCItem_PS" | "gCInteraction_PS")
@@ -69,22 +72,207 @@ pub(super) fn validate_leaf(entry: &Entry, strings: &[String]) -> Result<()> {
         ],
         _ => unreachable!(),
     };
-    if body.props.list.len() != expected.len() {
+    exact_fields(class, &body.props, strings, expected, &[])
+}
+
+/// The property list must be exactly `required` plus any subset of `optional`, in any order.
+fn exact_fields(
+    class: &str,
+    props: &crate::props::Properties,
+    strings: &[String],
+    required: &[(&str, &str)],
+    optional: &[(&str, &str)],
+) -> Result<()> {
+    let mut count = 0;
+    for (&(name, ty), needed) in required
+        .iter()
+        .map(|f| (f, true))
+        .chain(optional.iter().map(|f| (f, false)))
+    {
+        let Some(property) = props.get(strings, name) else {
+            if needed {
+                return Err(format!("{class}: missing {name}"));
+            }
+            continue;
+        };
+        count += 1;
+        if strings.get(property.ty.0 as usize).map(String::as_str) != Some(ty) {
+            return Err(format!("{class}.{name}: expected {ty}"));
+        }
+        if matches!(
+            property.typed(strings).map_err(|e| e.to_string())?,
+            Value::Opaque { .. }
+        ) {
+            return Err(format!("{class}.{name}: unreadable value"));
+        }
+    }
+    if props.list.len() != count {
         return Err(format!(
             "{class}: incomplete/unreviewed gameplay property list"
         ));
     }
-    for &(name, ty) in expected {
-        let property = body
-            .props
-            .get(strings, name)
-            .ok_or_else(|| format!("{class}: missing {name}"))?;
-        if strings.get(property.ty.0 as usize).map(String::as_str) != Some(ty) {
-            return Err(format!("{class}.{name}: expected {ty}"));
-        }
-        property.typed(strings).map_err(|e| e.to_string())?;
-    }
     Ok(())
+}
+
+fn enum_value(props: &crate::props::Properties, strings: &[String], field: &str) -> Result<u32> {
+    match props.typed(strings, field).map_err(|e| e.to_string())? {
+        Value::Enum { value, .. } => Ok(value),
+        _ => Err(format!("{field}: expected enum")),
+    }
+}
+
+const ITEM_FIELDS: &[(&str, &str)] = &[
+    ("Amount", "long"),
+    ("CanEquipScript", "eCScriptProxyScript"),
+    ("Category", "bTPropertyContainer<enum gEItemCategory>"),
+    ("Dropped", "bool"),
+    ("EffectMaterial", "bCString"),
+    ("EquipScript", "eCScriptProxyScript"),
+    ("GoldValue", "long"),
+    ("HoldOffset", "bCVector"),
+    ("HoldType", "bTPropertyContainer<enum gEItemHoldType>"),
+    ("IconImage", "eCGuiBitmapProxy2"),
+    ("ItemInventory", "eCTemplateEntityProxy"),
+    ("ItemWorld", "eCTemplateEntityProxy"),
+    ("MissionItem", "bool"),
+    ("ModifySkills", "bTObjArray<class gCModifySkill>"),
+    ("Permanent", "bool"),
+    ("RequiredSkills", "bTObjArray<class gCSkillValue>"),
+    ("SortValue", "long"),
+    ("Spell", "eCTemplateEntityProxy"),
+    ("UnEquipScript", "eCScriptProxyScript"),
+    ("UseType", "bTPropertyContainer<enum gEItemUseType>"),
+];
+const ITEM_OPTIONAL: &[(&str, &str)] = &[
+    ("CombatHitRangeOffset", "float"),
+    ("IsDangerousWeapon", "bool"),
+];
+const INTERACTION_FIELDS: &[(&str, &str)] = &[
+    ("AttachedSlotScript", "eCScriptProxyScript"),
+    ("CanAttachSlotScript", "eCScriptProxyScript"),
+    ("DamageScript", "eCScriptProxyScript"),
+    ("DetachedSlotScript", "eCScriptProxyScript"),
+    ("EnterROIScript", "eCScriptProxyScript"),
+    ("ExitROIScript", "eCScriptProxyScript"),
+    ("FocusNameBone", "bCString"),
+    ("FocusNameType", "bTPropertyContainer<enum gEFocusNameType>"),
+    ("FocusPriority", "bTPropertyContainer<enum gEFocusPriority>"),
+    ("FocusPriorityScript", "eCScriptProxyScript"),
+    ("FocusViewOffset", "bCVector"),
+    ("FocusWorldOffset", "bCVector"),
+    ("GroundBias", "bool"),
+    ("InteractionCounter", "int"),
+    ("IntersectScript", "eCScriptProxyScript"),
+    ("Owner", "eCEntityProxy"),
+    ("RoutineTask", "gCScriptProxyAIState"),
+    ("Slots", "bTObjArray<class gCInteractionSlot>"),
+    ("Spell", "eCTemplateEntityProxy"),
+    ("TouchScript", "eCScriptProxyScript"),
+    ("TriggerScript", "eCScriptProxyScript"),
+    ("UntouchScript", "eCScriptProxyScript"),
+    ("UntriggerScript", "eCScriptProxyScript"),
+    ("UseType", "bTPropertyContainer<enum gEInteractionUseType>"),
+];
+const INTERACTION_OPTIONAL: &[(&str, &str)] = &[("RoomChangedScript", "eCScriptProxyScript")];
+const NESTED_INTERACTION_FIELDS: &[(&str, &str)] = &[
+    ("CanInteractScript", "eCScriptProxyScript"),
+    ("InteractScript", "gCScriptProxyAIFunction"),
+    ("PostInteractScript", "eCScriptProxyScript"),
+    ("PreInteractScript", "gCScriptProxyAIFunction"),
+    ("Type", "bTPropertyContainer<enum gEInteractionType>"),
+];
+
+/// Strict schema of the Item/Interaction base sets (notes/gameplay-base-review.md).
+/// Schema only: owner, peer, template and save-relevance policies are separate guards.
+pub(super) fn validate_base(entry: &Entry, strings: &[String]) -> Result<()> {
+    let class = entry.class_name(strings)?;
+    let body = entry.object.body.as_ref().unwrap();
+    let ClassData::Raw(raw) = &body.data else {
+        return Err(format!("{class}: class data must be raw"));
+    };
+    match class {
+        "gCItem_PS" => {
+            // Item OnRead 0x8c5850: u16 version, u32, cached bool. The bool byte is kept
+            // verbatim: 61 stock payloads store 99 there.
+            if body.class_version != 57 || raw.len() != 7 || raw[..6] != [57, 0, 0, 0, 0, 0] {
+                return Err("gCItem_PS: unreviewed class-data version/layout".into());
+            }
+            exact_fields(class, &body.props, strings, ITEM_FIELDS, ITEM_OPTIONAL)
+        }
+        "gCInteraction_PS" => {
+            let version = body.class_version;
+            if !(86..=88).contains(&version) {
+                return Err(format!(
+                    "gCInteraction_PS: unreviewed class version {version}"
+                ));
+            }
+            exact_fields(
+                class,
+                &body.props,
+                strings,
+                INTERACTION_FIELDS,
+                INTERACTION_OPTIONAL,
+            )?;
+            // OnRead 0x8b9609-0x8b9625 maps pre-88 FocusPriority through an unchecked
+            // three-entry table.
+            if version < 88 && enum_value(&body.props, strings, "FocusPriority")? > 2 {
+                return Err(
+                    "gCInteraction_PS: legacy FocusPriority outside the native 0..2 table".into(),
+                );
+            }
+            let mut reader = crate::bin_io::Reader::new(raw);
+            if reader.u16().map_err(|e| e.to_string())? != version {
+                return Err("gCInteraction_PS: class-data version differs".into());
+            }
+            let count = reader.u32().map_err(|e| e.to_string())?;
+            if count as usize > reader.remaining() / 3 {
+                return Err("gCInteraction_PS: invalid interaction count".into());
+            }
+            for _ in 0..count {
+                let nested =
+                    PropertyObject::read(&mut reader, strings).map_err(|e| e.to_string())?;
+                // OnRead dereferences the accessor cast at 0x8b96b8 without a null check.
+                let ok = nested.class(strings) == "gCInteraction"
+                    && nested.body.as_ref().is_some_and(|b| {
+                        b.class_version == 1 && matches!(&b.data, ClassData::Raw(r) if r == &[1, 0])
+                    });
+                if !ok {
+                    return Err(
+                        "gCInteraction_PS: nested accessor is not a reviewed gCInteraction".into(),
+                    );
+                }
+                super::validate_object(&nested, strings)?;
+                let props = &nested.body.as_ref().unwrap().props;
+                exact_fields(
+                    "gCInteraction",
+                    props,
+                    strings,
+                    NESTED_INTERACTION_FIELDS,
+                    &[],
+                )?;
+            }
+            if reader.remaining() != 0 {
+                return Err("gCInteraction_PS: trailing class data".into());
+            }
+            Ok(())
+        }
+        _ => Err(format!("{class}: not a gameplay base set")),
+    }
+}
+
+/// Read-only schema check for inspection and corpus surveys; does not authorize edits.
+pub fn check_base_schema(object: &PropertyObject, strings: &[String]) -> Result<()> {
+    let body = object.body.as_ref().ok_or("empty property set")?;
+    validate_base(
+        &Entry {
+            version: body.class_version,
+            class: None,
+            object: object.clone(),
+            magic: 0,
+        },
+        strings,
+    )?;
+    super::validate_object(object, strings)
 }
 
 pub(super) fn validate_owner(entries: &[Entry], strings: &[String]) -> Result<()> {

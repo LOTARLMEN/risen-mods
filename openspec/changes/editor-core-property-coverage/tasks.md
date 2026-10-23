@@ -28,6 +28,8 @@
       Break checkpoint (2026-10-23): raw-reference transfer groundwork, read-only Item/Interaction
       survey and GUI bitmap resource lookup saved. Item/Interaction edits remain disabled pending
       their schema/owner/final-save guards. Resume details: `notes/gameplay-base-review.md`.
+      Step 1 done (2026-10-23): strict Item/Interaction root + nested schemas, all corpus sets
+      pass, fixture refusals. Next: step 2, Item template requirements in the final merged save.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

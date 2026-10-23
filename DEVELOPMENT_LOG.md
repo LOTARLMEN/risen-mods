@@ -12,6 +12,8 @@
 
 - 08:24 — По просьбе пользователя сохранена контрольная точка перед отдыхом: первый игровой профиль и незавершённая подготовка Item/Interaction, resume в notes/gameplay-base-review.md. 377 workspace tests, native check и OpenSpec strict прошли; 3092 файла побайтны, 413 имён иконок разрешены, 2 дубля и 2 отсутствующих явно отклонены. Item/Interaction edits ещё выключены; игровые тесты не подтверждены. Goal поставлен на паузу по просьбе пользователя.
 
+- 17:16 — OpenSpec 2.2, шаг 1 Item/Interaction: строгие схемы gCItem_PS (57, 20+2 поля, 7 байт с сохранением bool 99) и gCInteraction_PS (86–88, 24+1 поле, точные вложенные gCInteraction v1, guard legacy FocusPriority 0..2, без хвоста) + read-only check_base_schema. Корпус: 3165 Item и 8748 Interaction проходят, 3092 файла побайтны; 380 workspace тестов (3 новых на отказы). Правки Item/Interaction по-прежнему выключены; дальше шаг 2 (требования Item у шаблонов при финальном сохранении).
+
 ## 2026-10-22
 
 - 08:29 — Добавлена диагностика parent/creator: отдельные project/template candidates до/после и общий saved-ID индекс с record/removed matches, null и дублями. 342 tests, 28 диагнозов на 7 сейвах / 277824 parent/creator comparisons, независимый Python совпал; исходные SHA256 и mounted baseline прежние. Release audit собран, игра не менялась. Evidence savegame-target-development; далее saved property-set payloads и runtime load order.

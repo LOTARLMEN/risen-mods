@@ -1,0 +1,231 @@
+use super::*;
+use crate::props::{ObjectBody, Properties, Property};
+
+fn intern(strings: &mut Vec<String>, text: &str) -> StrRef {
+    if let Some(i) = strings.iter().position(|s| s == text) {
+        return StrRef(i as u16);
+    }
+    strings.push(text.into());
+    StrRef((strings.len() - 1) as u16)
+}
+fn default_value(strings: &mut Vec<String>, ty: &str, enum_value: u32) -> Vec<u8> {
+    match ty {
+        "long" | "int" | "float" => vec![0; 4],
+        "bool" => vec![0],
+        "bCVector" => vec![0; 12],
+        "bCString" | "eCGuiBitmapProxy2" => intern(strings, "").0.to_le_bytes().to_vec(),
+        _ if ty.ends_with("Proxy")
+            || ty.starts_with("eCScriptProxy")
+            || ty.starts_with("gCScriptProxy") =>
+        {
+            vec![1, 0, 0]
+        }
+        _ if ty.starts_with("bTObjArray<") => vec![1, 0, 0, 0, 0],
+        _ if ty.starts_with("bTPropertyContainer<enum ") => {
+            [vec![1, 0], enum_value.to_le_bytes().to_vec()].concat()
+        }
+        _ => unreachable!("{ty}"),
+    }
+}
+fn properties(strings: &mut Vec<String>, fields: &[(&str, &str)]) -> Vec<Property> {
+    fields
+        .iter()
+        .map(|&(name, ty)| Property {
+            name: intern(strings, name),
+            ty: intern(strings, ty),
+            version: 30,
+            value: default_value(strings, ty, 0),
+        })
+        .collect()
+}
+fn object(
+    strings: &mut Vec<String>,
+    class: &str,
+    version: u16,
+    list: Vec<Property>,
+    data: Vec<u8>,
+) -> PropertyObject {
+    PropertyObject {
+        version: 1,
+        body: Some(ObjectBody {
+            unknown1: 1,
+            unknown2: 1,
+            class: intern(strings, class),
+            unknown3: 1,
+            unknown4: 0,
+            class_version: version,
+            unknown5: 201,
+            props: Properties { version: 201, list },
+            data: ClassData::Raw(data),
+        }),
+    }
+}
+fn check(strings: &[String], object: &PropertyObject) -> Result<()> {
+    check_base_schema(object, strings)
+}
+fn set_field(strings: &mut Vec<String>, object: &mut PropertyObject, name: &str, value: Vec<u8>) {
+    let name = intern(strings, name);
+    let body = object.body.as_mut().unwrap();
+    body.props
+        .list
+        .iter_mut()
+        .find(|p| p.name == name)
+        .unwrap()
+        .value = value;
+}
+fn remove_field(strings: &mut Vec<String>, object: &mut PropertyObject, name: &str) {
+    let name = intern(strings, name);
+    object
+        .body
+        .as_mut()
+        .unwrap()
+        .props
+        .list
+        .retain(|p| p.name != name);
+}
+fn raw(object: &mut PropertyObject) -> &mut Vec<u8> {
+    let ClassData::Raw(raw) = &mut object.body.as_mut().unwrap().data else {
+        unreachable!()
+    };
+    raw
+}
+
+fn item(strings: &mut Vec<String>) -> PropertyObject {
+    let list = properties(strings, &[ITEM_FIELDS, ITEM_OPTIONAL].concat());
+    object(strings, "gCItem_PS", 57, list, vec![57, 0, 0, 0, 0, 0, 1])
+}
+fn nested(strings: &mut Vec<String>) -> PropertyObject {
+    let list = properties(strings, NESTED_INTERACTION_FIELDS);
+    object(strings, "gCInteraction", 1, list, vec![1, 0])
+}
+fn interaction(
+    strings: &mut Vec<String>,
+    version: u16,
+    accessors: &[PropertyObject],
+) -> PropertyObject {
+    let mut w = Writer::default();
+    w.u16(version);
+    w.u32(accessors.len() as u32);
+    for accessor in accessors {
+        accessor.write(&mut w);
+    }
+    let list = properties(
+        strings,
+        &[INTERACTION_FIELDS, INTERACTION_OPTIONAL].concat(),
+    );
+    object(strings, "gCInteraction_PS", version, list, w.buf)
+}
+
+#[test]
+fn item_schema_accepts_stock_shapes_and_refuses_changed_fields_or_layout() {
+    let mut strings = Vec::new();
+    let base = item(&mut strings);
+    check(&strings, &base).unwrap();
+    // Optional fields may be absent; historical cached-bool payloads stay accepted verbatim.
+    for optional in ["CombatHitRangeOffset", "IsDangerousWeapon"] {
+        let mut o = base.clone();
+        remove_field(&mut strings, &mut o, optional);
+        check(&strings, &o).unwrap();
+    }
+    let mut o = base.clone();
+    raw(&mut o)[6] = 99;
+    check(&strings, &o).unwrap();
+
+    let mut o = base.clone();
+    remove_field(&mut strings, &mut o, "IconImage");
+    assert!(check(&strings, &o)
+        .unwrap_err()
+        .contains("missing IconImage"));
+    let mut o = base.clone();
+    let extra = properties(&mut strings, &[("Unreviewed", "long")]);
+    o.body.as_mut().unwrap().props.list.extend(extra);
+    assert!(check(&strings, &o).unwrap_err().contains("property list"));
+    let mut o = base.clone();
+    let ty = intern(&mut strings, "bCString");
+    let name = intern(&mut strings, "Amount");
+    let body = o.body.as_mut().unwrap();
+    let p = body.props.list.iter_mut().find(|p| p.name == name).unwrap();
+    p.ty = ty;
+    p.value = intern(&mut strings, "").0.to_le_bytes().to_vec();
+    assert!(check(&strings, &o)
+        .unwrap_err()
+        .contains("Amount: expected long"));
+    for (i, byte) in [(0, 56), (2, 1), (5, 1)] {
+        let mut o = base.clone();
+        raw(&mut o)[i] = byte;
+        assert!(check(&strings, &o).unwrap_err().contains("layout"));
+    }
+    let mut o = base.clone();
+    raw(&mut o).push(0);
+    assert!(check(&strings, &o).unwrap_err().contains("layout"));
+}
+
+#[test]
+fn interaction_schema_checks_versions_legacy_focus_and_exact_nested_accessors() {
+    let mut strings = Vec::new();
+    let accessor = nested(&mut strings);
+    for version in [86, 87, 88] {
+        let o = interaction(&mut strings, version, &[]);
+        check(&strings, &o).unwrap();
+        let o = interaction(&mut strings, version, &[accessor.clone(), accessor.clone()]);
+        check(&strings, &o).unwrap();
+    }
+    let mut o = interaction(&mut strings, 88, &[accessor.clone()]);
+    remove_field(&mut strings, &mut o, "RoomChangedScript");
+    check(&strings, &o).unwrap();
+    for version in [85, 89] {
+        let o = interaction(&mut strings, version, &[]);
+        assert!(check(&strings, &o).unwrap_err().contains("class version"));
+    }
+    // Pre-88 FocusPriority indexes {0,3,4} without a bound check; 88 stores the value itself.
+    let focus = default_value(&mut strings, "bTPropertyContainer<enum gEFocusPriority>", 3);
+    for (version, ok) in [(86, false), (87, false), (88, true)] {
+        let mut o = interaction(&mut strings, version, &[]);
+        set_field(&mut strings, &mut o, "FocusPriority", focus.clone());
+        assert_eq!(check(&strings, &o).is_ok(), ok, "{version}");
+    }
+    let mut o = interaction(&mut strings, 87, &[]);
+    let focus = default_value(&mut strings, "bTPropertyContainer<enum gEFocusPriority>", 2);
+    set_field(&mut strings, &mut o, "FocusPriority", focus);
+    check(&strings, &o).unwrap();
+
+    let mut o = interaction(&mut strings, 88, &[]);
+    raw(&mut o)[0] = 87;
+    assert!(check(&strings, &o).unwrap_err().contains("version differs"));
+    let mut o = interaction(&mut strings, 88, &[]);
+    raw(&mut o)[2] = 1;
+    assert!(check(&strings, &o).unwrap_err().contains("count"));
+    let mut o = interaction(&mut strings, 88, &[accessor.clone()]);
+    raw(&mut o).push(0);
+    assert!(check(&strings, &o).unwrap_err().contains("trailing"));
+
+    let mut wrong_class = accessor.clone();
+    wrong_class.body.as_mut().unwrap().class = intern(&mut strings, "gCInteractionSlot");
+    let mut wrong_version = accessor.clone();
+    wrong_version.body.as_mut().unwrap().class_version = 2;
+    let mut wrong_data = accessor.clone();
+    *raw(&mut wrong_data) = vec![1, 1];
+    for bad in [wrong_class, wrong_version, wrong_data] {
+        let o = interaction(&mut strings, 88, &[accessor.clone(), bad]);
+        assert!(check(&strings, &o).unwrap_err().contains("nested accessor"));
+    }
+    let mut missing = accessor.clone();
+    remove_field(&mut strings, &mut missing, "Type");
+    let o = interaction(&mut strings, 88, &[missing]);
+    assert!(check(&strings, &o)
+        .unwrap_err()
+        .contains("gCInteraction: missing Type"));
+    let mut empty = accessor.clone();
+    empty.body = None;
+    let o = interaction(&mut strings, 88, &[empty]);
+    assert!(check(&strings, &o).is_err());
+}
+
+#[test]
+fn base_schema_rejects_other_classes() {
+    let mut strings = Vec::new();
+    let o = object(&mut strings, "gCBook_PS", 1, vec![], vec![1, 0]);
+    assert!(check(&strings, &o)
+        .unwrap_err()
+        .contains("not a gameplay base set"));
+}

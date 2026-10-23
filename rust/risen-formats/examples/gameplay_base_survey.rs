@@ -2,7 +2,7 @@
 use risen_formats::{
     bin_io::Reader,
     lrent::Lrent,
-    property_sets::{ResourceKind, ResourceRef, Resources},
+    property_sets::{self, ResourceKind, ResourceRef, Resources},
     props::{ClassData, PropertyObject},
     references::{self, Resolution},
     tple::Tple,
@@ -24,6 +24,9 @@ struct Survey {
     interaction_fields: BTreeMap<String, BTreeMap<String, usize>>,
     template_targets: BTreeMap<String, usize>,
     non_item_target_samples: BTreeMap<String, String>,
+    /// check_base_schema over every Item/Interaction set: "class ok" or "class: error".
+    base_schema: BTreeMap<String, usize>,
+    legacy_focus_priority: BTreeMap<String, usize>,
 }
 impl Survey {
     fn owner(
@@ -40,6 +43,28 @@ impl Survey {
                 .and_then(|b| b.props.typed(strings, field).ok())
         };
         let item = objects.iter().any(|o| o.class(strings) == "gCItem_PS");
+        for object in objects
+            .iter()
+            .filter(|o| matches!(o.class(strings), "gCItem_PS" | "gCInteraction_PS"))
+        {
+            let class = object.class(strings);
+            let key = match property_sets::check_base_schema(object, strings) {
+                Ok(()) => format!("{class} ok"),
+                Err(e) => format!("{class}: {e}"),
+            };
+            *self.base_schema.entry(key).or_default() += 1;
+            let body = object.body.as_ref().unwrap();
+            if class == "gCInteraction_PS" && body.class_version < 88 {
+                *self
+                    .legacy_focus_priority
+                    .entry(format!(
+                        "version={} {:?}",
+                        body.class_version,
+                        body.props.typed(strings, "FocusPriority").ok()
+                    ))
+                    .or_default() += 1;
+            }
+        }
         if let Some(interaction) = objects
             .iter()
             .find(|o| o.class(strings) == "gCInteraction_PS")
