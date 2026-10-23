@@ -37,6 +37,9 @@
       owner (11913) passes no-op; 2677 removals, 6964 changed replacements and 160 add cycles
       match the expected bytes, all other attempts are policy refusals (`cycles.json`);
       end-to-end merged-save isolation test; 384 workspace tests. Next: Lock/Inventory/StateGraph.
+      Lock step 1 (2026-10-23): native layout/combination generator reviewed, read-only strict
+      schema; 354/354 corpus sets valid, 351 combinations match the generator (3 chest templates
+      do not). Not editable yet; next Key policy and peer review. `notes/gameplay-lock-review.md`.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

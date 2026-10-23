@@ -20,6 +20,8 @@
 
 - 20:35 — Шаг 4 Item/Interaction: сквозной тест guard'а изоляции (слитая правка с новой creator-ссылкой атомарно блокирует сохранение удаления Item) и прогон по корпусу всех реальных владельцев. 11913 no-op, 2677 удалений, 6964 замен и 160 циклов add/remove совпали побайтно, остальное — осознанные отказы; 384 workspace tests. Игра не менялась; далее Lock/Inventory/StateGraph.
 
+- 20:48 — Lock, шаг 1: разобран native gCLock_PS (u16 + 8 шагов комбинации; длина clamp(2·Difficulty+2, 0, 8), при смене Difficulty генератор пишет поровну 0/1). Строгая read-only схема: 354/354 набора корпуса валидны, 351 комбинация совпадает с генератором (3 шаблона сундуков нет); 386 workspace tests. Профиль Lock не включён; далее политика Key и проверка соседей (Door/StateGraph/Inventory).
+
 ## 2026-10-22
 
 - 08:29 — Добавлена диагностика parent/creator: отдельные project/template candidates до/после и общий saved-ID индекс с record/removed matches, null и дублями. 342 tests, 28 диагнозов на 7 сейвах / 277824 parent/creator comparisons, независимый Python совпал; исходные SHA256 и mounted baseline прежние. Release audit собран, игра не менялась. Evidence savegame-target-development; далее saved property-set payloads и runtime load order.

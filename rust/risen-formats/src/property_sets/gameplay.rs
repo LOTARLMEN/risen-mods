@@ -336,6 +336,84 @@ pub(super) fn validate_base(entry: &Entry, strings: &[String]) -> Result<()> {
     }
 }
 
+const LOCK_FIELDS: &[(&str, &str)] = &[
+    ("Difficulty", "int"),
+    ("Key", "eCTemplateEntityProxy"),
+    ("OnLockStatusChanged", "eCScriptProxyScript"),
+    ("Status", "bTPropertyContainer<enum gELockStatus>"),
+];
+
+/// Native combination length, GetLockCombinationCount 0x8d1f40: clamp(2 * Difficulty + 2, 0, 8).
+pub fn lock_combination_count(difficulty: i32) -> usize {
+    difficulty.saturating_mul(2).saturating_add(2).clamp(0, 8) as usize
+}
+
+/// Strict gCLock_PS schema (notes/gameplay-lock-review.md). OnRead 0x8d13d0: u16 version, then
+/// for version > 1 eight u32 combination steps (gELockCombi 0/1) at +0x50. Steps past the
+/// native combination count are stale generator output and are kept verbatim.
+pub(super) fn validate_lock(entry: &Entry, strings: &[String]) -> Result<()> {
+    let body = entry.object.body.as_ref().unwrap();
+    let ClassData::Raw(raw) = &body.data else {
+        return Err("gCLock_PS: class data must be raw".into());
+    };
+    if body.class_version != 2 || raw.len() != 34 || raw[..2] != [2, 0] {
+        return Err("gCLock_PS: unreviewed class-data version/layout".into());
+    }
+    if raw[2..]
+        .chunks(4)
+        .any(|w| u32::from_le_bytes(w.try_into().unwrap()) > 1)
+    {
+        return Err("gCLock_PS: combination step outside gELockCombi 0..1".into());
+    }
+    exact_fields("gCLock_PS", &body.props, strings, LOCK_FIELDS, &[])?;
+    if enum_value(&body.props, strings, "Status")? > 1 {
+        return Err("gCLock_PS: Status outside gELockStatus".into());
+    }
+    Ok(())
+}
+
+/// Combination as the native generator 0x8d1450 leaves it: the first `count` steps hold
+/// exactly count/2 of each direction. The Poor/Medium/Rich animated chest templates break
+/// this (their layer instances do not); stock edits keep them verbatim, but new donors must
+/// be consistent.
+pub(super) fn validate_lock_combination(entry: &Entry, strings: &[String]) -> Result<()> {
+    let body = entry.object.body.as_ref().unwrap();
+    let Value::Integer(difficulty) = body
+        .props
+        .typed(strings, "Difficulty")
+        .map_err(|e| e.to_string())?
+    else {
+        return Err("gCLock_PS.Difficulty: expected integer".into());
+    };
+    let ClassData::Raw(raw) = &body.data else {
+        unreachable!("validated layout")
+    };
+    let count = lock_combination_count(difficulty as i32);
+    let ones = raw[2..2 + count * 4]
+        .chunks(4)
+        .filter(|w| w[0] == 1)
+        .count();
+    if ones * 2 != count {
+        return Err("gCLock_PS: combination does not match Difficulty".into());
+    }
+    Ok(())
+}
+
+/// Read-only Lock checks for inspection and corpus surveys; does not authorize edits.
+/// Returns whether the combination matches the native generator for its Difficulty.
+pub fn check_lock_schema(object: &PropertyObject, strings: &[String]) -> Result<bool> {
+    let body = object.body.as_ref().ok_or("empty property set")?;
+    let entry = Entry {
+        version: body.class_version,
+        class: None,
+        object: object.clone(),
+        magic: 0,
+    };
+    validate_lock(&entry, strings)?;
+    super::validate_object(object, strings)?;
+    Ok(validate_lock_combination(&entry, strings).is_ok())
+}
+
 /// Read-only schema check for inspection and corpus surveys; does not authorize edits.
 pub fn check_base_schema(object: &PropertyObject, strings: &[String]) -> Result<()> {
     let body = object.body.as_ref().ok_or("empty property set")?;

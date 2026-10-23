@@ -237,3 +237,55 @@ fn base_schema_rejects_other_classes() {
             .contains("not a gameplay base set")
     );
 }
+
+fn lock(strings: &mut Vec<String>, difficulty: i32, steps: [u32; 8]) -> PropertyObject {
+    let mut list = properties(strings, LOCK_FIELDS);
+    list[0].value = difficulty.to_le_bytes().to_vec();
+    let data = [2u16.to_le_bytes().to_vec()]
+        .into_iter()
+        .chain(steps.map(|s| s.to_le_bytes().to_vec()))
+        .flatten()
+        .collect();
+    object(strings, "gCLock_PS", 2, list, data)
+}
+
+#[test]
+fn lock_combination_count_matches_native_clamp() {
+    let counts: Vec<_> = (-2..=5).map(lock_combination_count).collect();
+    assert_eq!(counts, [0, 0, 2, 4, 6, 8, 8, 8]);
+    assert_eq!(lock_combination_count(i32::MIN), 0);
+    assert_eq!(lock_combination_count(i32::MAX), 8);
+}
+
+#[test]
+fn lock_schema_keeps_stale_steps_and_reports_generator_consistency() {
+    let mut strings = Vec::new();
+    // Difficulty 1: four balanced steps, the stale tail is kept as authored.
+    let base = lock(&mut strings, 1, [1, 0, 0, 1, 1, 1, 0, 0]);
+    assert!(check_lock_schema(&base, &strings).unwrap());
+    // Valid layout, but the prefix is not what the native generator writes.
+    let o = lock(&mut strings, 2, [0, 1, 1, 0, 0, 0, 0, 0]);
+    assert!(!check_lock_schema(&o, &strings).unwrap());
+    // Unpickable locks (Difficulty -1) need no balanced prefix.
+    let o = lock(&mut strings, -1, [1, 1, 1, 0, 0, 0, 0, 0]);
+    assert!(check_lock_schema(&o, &strings).unwrap());
+
+    let o = lock(&mut strings, 1, [2, 0, 0, 1, 0, 0, 0, 0]);
+    let error = check_lock_schema(&o, &strings).unwrap_err();
+    assert!(error.contains("gELockCombi"), "{error}");
+    let mut o = base.clone();
+    raw(&mut o).push(0);
+    let error = check_lock_schema(&o, &strings).unwrap_err();
+    assert!(error.contains("layout"), "{error}");
+    let mut o = base.clone();
+    o.body.as_mut().unwrap().class_version = 1;
+    assert!(check_lock_schema(&o, &strings).is_err());
+    let mut o = base.clone();
+    remove_field(&mut strings, &mut o, "Key");
+    let error = check_lock_schema(&o, &strings).unwrap_err();
+    assert!(error.contains("missing Key"), "{error}");
+    let mut o = base.clone();
+    set_field(&mut strings, &mut o, "Status", vec![1, 0, 2, 0, 0, 0]);
+    let error = check_lock_schema(&o, &strings).unwrap_err();
+    assert!(error.contains("gELockStatus"), "{error}");
+}
