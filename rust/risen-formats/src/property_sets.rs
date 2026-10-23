@@ -291,6 +291,10 @@ pub struct Report {
     pub validated_entity_references: BTreeSet<[u8; 16]>,
     /// eCTemplateEntityProxy targets checked against the project's unique templates.
     pub validated_template_references: BTreeSet<[u8; 16]>,
+    /// Template targets that must keep gCItem_PS, also in the final merged save.
+    pub required_item_templates: BTreeSet<[u8; 16]>,
+    /// gCItem_PS was removed; saving requires an owner without incoming dependencies.
+    pub removed_item: bool,
     /// Exact name -> target identity dependencies, preserved by the explicit name API.
     pub validated_name_references: BTreeMap<String, crate::references::Key>,
     pub bounds: Option<Bounds>,
@@ -717,6 +721,22 @@ fn prepare(
         };
         scope.name(&target, &mut report.validated_name_references)?;
     }
+    for guid in gameplay::item_template_targets(&entry, strings)? {
+        let key = crate::references::Key {
+            namespace: crate::references::Namespace::Template,
+            guid,
+        };
+        let index = scope
+            .index
+            .ok_or("Item template references need a project resolver")?;
+        if !index.require(key)?.classes.iter().any(|c| c == "gCItem_PS") {
+            return Err(format!(
+                "{name}: template target {} has no gCItem_PS",
+                crate::props::format_guid(&guid, true)
+            ));
+        }
+        report.required_item_templates.insert(guid);
+    }
     Ok(entry)
 }
 
@@ -724,6 +744,8 @@ struct DependencyScope<'a> {
     known: &'a BTreeSet<[u8; 16]>,
     templates: Option<&'a BTreeSet<[u8; 16]>>,
     names: Option<&'a crate::references::Index>,
+    /// Project snapshot for semantic target classes; present whenever `templates` is.
+    index: Option<&'a crate::references::Index>,
 }
 impl DependencyScope<'_> {
     fn name(
@@ -861,6 +883,8 @@ fn edit_entries(
         rebound_references: 0,
         validated_entity_references: BTreeSet::new(),
         validated_template_references: BTreeSet::new(),
+        required_item_templates: BTreeSet::new(),
+        removed_item: false,
         validated_name_references: BTreeMap::new(),
         bounds: None,
         conservative_aggregate_bounds: false,
@@ -920,6 +944,7 @@ fn edit_entries(
         };
         if before != after {
             bounds_change |= bound;
+            report.removed_item |= name == "gCItem_PS" && after.is_none();
             report.changes.push(SetChange {
                 class_name: name.into(),
                 type_id: class_type(name)
@@ -1114,11 +1139,15 @@ fn plan_layer_checked(
             known: &known,
             templates: templates.as_ref(),
             names: project.and_then(|(i, _, allow)| allow.then_some(i)),
+            index: project.map(|(i, _, _)| i),
         },
         edits,
         false,
         resources,
     )?;
+    if report.removed_item && project.is_none() {
+        return Err("gCItem_PS removal requires a project reference snapshot".into());
+    }
     let mut changed = context.entities[entity].clone();
     changed.property_sets = entries
         .into_iter()
@@ -1152,13 +1181,7 @@ fn plan_layer_checked(
         return Err("property-set layer round trip differs".into());
     }
     let reference_guard = project
-        .map(|(index, _, _)| {
-            index.save_guard_with_templates(
-                &report.validated_entity_references,
-                &report.validated_template_references,
-                &report.validated_name_references,
-            )
-        })
+        .map(|(index, _, _)| semantic_guard(index, &report, owner.guid, false))
         .transpose()?;
     Ok(Plan {
         kind: Kind::Layer,
@@ -1167,6 +1190,47 @@ fn plan_layer_checked(
         report,
         reference_guard,
     })
+}
+
+fn semantic_guard(
+    index: &crate::references::Index,
+    report: &Report,
+    owner: [u8; 16],
+    template: bool,
+) -> Result<crate::references::SaveGuard> {
+    use crate::references::{Key, Namespace};
+    let mut guard = index.save_guard_with_templates(
+        &report.validated_entity_references,
+        &report.validated_template_references,
+        &report.validated_name_references,
+    )?;
+    guard.require_classes(
+        index,
+        report.required_item_templates.iter().map(|&guid| {
+            (
+                Key {
+                    namespace: Namespace::Template,
+                    guid,
+                },
+                "gCItem_PS".to_owned(),
+            )
+        }),
+    )?;
+    if report.removed_item {
+        let namespace = if template {
+            Namespace::Template
+        } else {
+            Namespace::Entity
+        };
+        guard.require_isolated(
+            index,
+            Key {
+                namespace,
+                guid: owner,
+            },
+        )?;
+    }
+    Ok(guard)
 }
 
 pub fn plan_template(
@@ -1223,11 +1287,15 @@ fn plan_template_checked(
             known: &known,
             templates: templates.as_ref(),
             names: project.map(|(i, _)| i),
+            index: project.map(|(i, _)| i),
         },
         edits,
         true,
         resources,
     )?;
+    if report.removed_item && project.is_none() {
+        return Err("gCItem_PS removal requires a project reference snapshot".into());
+    }
     after.entities[1].sets = entries
         .into_iter()
         .map(|e| TemplateSet {
@@ -1243,13 +1311,7 @@ fn plan_template_checked(
         return Err("property-set template round trip differs".into());
     }
     let reference_guard = project
-        .map(|(index, _)| {
-            index.save_guard_with_templates(
-                &report.validated_entity_references,
-                &report.validated_template_references,
-                &report.validated_name_references,
-            )
-        })
+        .map(|(index, _)| semantic_guard(index, &report, entity.id.guid, true))
         .transpose()?;
     Ok(Plan {
         kind: Kind::Template,

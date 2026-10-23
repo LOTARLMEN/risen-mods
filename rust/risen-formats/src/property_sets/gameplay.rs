@@ -182,6 +182,54 @@ const NESTED_INTERACTION_FIELDS: &[(&str, &str)] = &[
     ("Type", "bTPropertyContainer<enum gEInteractionType>"),
 ];
 
+/// Template targets that must be Item templates: recipe ingredients/result (Script.dll
+/// GetIngredientItem/GetResultItem) and Item.ItemInventory. The mounted corpus has no
+/// other target class for these 664 sites (notes/gameplay-base-review.md).
+pub(super) fn item_template_targets(
+    entry: &Entry,
+    strings: &[String],
+) -> Result<BTreeSet<[u8; 16]>> {
+    let class = entry.class_name(strings)?;
+    let fields: &[&str] = match class {
+        "gCRecipe_PS" => &["CraftIngredients", "ResultItem"],
+        "gCItem_PS" => &["ItemInventory"],
+        _ => &[],
+    };
+    let props = &entry.object.body.as_ref().unwrap().props;
+    let mut out = BTreeSet::new();
+    for field in fields {
+        let property = props
+            .get(strings, field)
+            .ok_or_else(|| format!("{class}: missing {field}"))?;
+        let value = property.typed(strings).map_err(|e| e.to_string())?;
+        template_targets(&value, &strings[property.ty.0 as usize], &mut out)?;
+    }
+    Ok(out)
+}
+fn template_targets(value: &Value, ty: &str, out: &mut BTreeSet<[u8; 16]>) -> Result<()> {
+    match value {
+        Value::EntityProxy(Some(id)) if ty == "eCTemplateEntityProxy" => {
+            out.insert(id.guid);
+        }
+        Value::EntityProxy(Some(_)) => return Err(format!("{ty}: unexpected item reference")),
+        Value::Array(items) => {
+            let crate::value::Kind::Array { element, .. } = crate::value::Kind::of(ty) else {
+                return Err("missing array reference schema".into());
+            };
+            for item in items {
+                template_targets(&item.value, &element, out)?;
+            }
+        }
+        Value::Object(object) => {
+            for field in object.fields() {
+                template_targets(field.value(), field.type_name(), out)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Strict schema of the Item/Interaction base sets (notes/gameplay-base-review.md).
 /// Schema only: owner, peer, template and save-relevance policies are separate guards.
 pub(super) fn validate_base(entry: &Entry, strings: &[String]) -> Result<()> {

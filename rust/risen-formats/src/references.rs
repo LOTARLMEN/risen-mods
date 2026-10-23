@@ -202,7 +202,13 @@ impl Builder {
             // Serialized identities, including roots/prefab instances. Native helper-parent
             // redirection is separate from the identity stored in a proxy.
             let classes = entity.set_classes(template.strings());
-            scan.node(Namespace::Template, entity.id, i, name.unwrap_or(""), &classes);
+            scan.node(
+                Namespace::Template,
+                entity.id,
+                i,
+                name.unwrap_or(""),
+                &classes,
+            );
             let location = Location {
                 document: path.clone(),
                 entity: Some(i),
@@ -632,9 +638,11 @@ impl Index {
             .split(['[', ']'])
             .step_by(2)
             .collect();
-        Self::RUNTIME_TOLERATED_MISSING
-            .iter()
-            .any(|f| field.strip_suffix(f).is_some_and(|p| p.is_empty() || p.ends_with('/')))
+        Self::RUNTIME_TOLERATED_MISSING.iter().any(|f| {
+            field
+                .strip_suffix(f)
+                .is_some_and(|p| p.is_empty() || p.ends_with('/'))
+        })
     }
 
     /// A name edit/deletion may retain a known already-missing GUID dependency. Match the
@@ -827,6 +835,8 @@ impl Index {
             scope,
             required,
             required_names: required_names.clone(),
+            required_classes: BTreeSet::new(),
+            isolated: BTreeSet::new(),
             documents: self
                 .documents
                 .iter()
@@ -852,8 +862,41 @@ pub(crate) struct SaveGuard {
     nodes: BTreeMap<String, Vec<Key>>,
     required: BTreeSet<Key>,
     required_names: BTreeMap<String, Key>,
+    /// Targets that must still carry the property-set class in the final merged graph.
+    required_classes: BTreeSet<(Key, String)>,
+    /// Owners that may have no incoming GUID or name references in the final merged graph.
+    isolated: BTreeSet<Key>,
 }
 impl SaveGuard {
+    /// Semantic class requirement of a reference target, e.g. an Item template for a recipe
+    /// ingredient. GUID existence alone survives another merged edit removing the class.
+    pub(crate) fn require_classes(
+        &mut self,
+        index: &Index,
+        classes: impl IntoIterator<Item = (Key, String)>,
+    ) -> Result<()> {
+        for (key, class) in classes {
+            if !index.require(key)?.classes.contains(&class) {
+                return Err(format!(
+                    "{:?} reference {} lacks required {class}",
+                    key.namespace,
+                    crate::props::format_guid(&key.guid, true)
+                ));
+            }
+            self.required.insert(key);
+            self.required_classes.insert((key, class));
+        }
+        Ok(())
+    }
+    /// Fail-closed owner of a removed semantic class: no GUID (including creator and
+    /// self references) or name dependency may target it before or after the transaction.
+    pub(crate) fn require_isolated(&mut self, index: &Index, key: Key) -> Result<()> {
+        index.require(key)?;
+        isolated(index, key)?;
+        self.required.insert(key);
+        self.isolated.insert(key);
+        Ok(())
+    }
     pub(crate) fn validate(&self, changes: &[crate::document::FileChange]) -> Result<()> {
         let vfs = GameVfs::open(&self.root).map_err(|e| e.to_string())?;
         let entries: BTreeMap<_, _> = vfs
@@ -932,7 +975,10 @@ impl SaveGuard {
                 ));
             }
         }
-        if !self.required_names.is_empty() {
+        if !self.required_names.is_empty()
+            || !self.required_classes.is_empty()
+            || !self.isolated.is_empty()
+        {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
             for change in changes {
@@ -961,9 +1007,33 @@ impl SaveGuard {
                     return Err(format!("transaction changes required name target {name}"));
                 }
             }
+            for (key, class) in &self.required_classes {
+                if !final_index.require(*key)?.classes.contains(class) {
+                    return Err(format!(
+                        "transaction removes required {class} from {}",
+                        crate::props::format_guid(&key.guid, true)
+                    ));
+                }
+            }
+            for key in &self.isolated {
+                isolated(&final_index, *key)?;
+            }
         }
         Ok(())
     }
+}
+fn isolated(index: &Index, key: Key) -> Result<()> {
+    let (guids, names) = (
+        index.incoming(key).count(),
+        index.incoming_names(key).count(),
+    );
+    if guids + names != 0 {
+        return Err(format!(
+            "{}: {guids} incoming GUID and {names} name references block the class removal",
+            crate::props::format_guid(&key.guid, true)
+        ));
+    }
+    Ok(())
 }
 /// Mounted bytes after a change: written bytes, or the packed copy a removed override reveals.
 fn effective_after(
@@ -1029,7 +1099,14 @@ impl Scan {
             gaps: self.gaps,
         }
     }
-    fn node(&mut self, namespace: Namespace, id: PropertyId, entity: usize, name: &str, classes: &[&str]) {
+    fn node(
+        &mut self,
+        namespace: Namespace,
+        id: PropertyId,
+        entity: usize,
+        name: &str,
+        classes: &[&str],
+    ) {
         self.nodes.push(Node {
             key: Key {
                 namespace,

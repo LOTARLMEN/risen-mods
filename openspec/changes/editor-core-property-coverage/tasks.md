@@ -29,7 +29,10 @@
       survey and GUI bitmap resource lookup saved. Item/Interaction edits remain disabled pending
       their schema/owner/final-save guards. Resume details: `notes/gameplay-base-review.md`.
       Step 1 done (2026-10-23): strict Item/Interaction root + nested schemas, all corpus sets
-      pass, fixture refusals. Next: step 2, Item template requirements in the final merged save.
+      pass, fixture refusals. Step 2 done: Item-template class requirements for Recipe and
+      ItemInventory targets at plan time and in the final merged save; fail-closed isolation
+      guard for Item removal (end-to-end test pending until the profile exists). Next: step 3,
+      owner/peer policies, layer/template flags, IconImage requirements.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

@@ -14,6 +14,8 @@
 
 - 17:16 — OpenSpec 2.2, шаг 1 Item/Interaction: строгие схемы gCItem_PS (57, 20+2 поля, 7 байт с сохранением bool 99) и gCInteraction_PS (86–88, 24+1 поле, точные вложенные gCInteraction v1, guard legacy FocusPriority 0..2, без хвоста) + read-only check_base_schema. Корпус: 3165 Item и 8748 Interaction проходят, 3092 файла побайтны; 380 workspace тестов (3 новых на отказы). Правки Item/Interaction по-прежнему выключены; дальше шаг 2 (требования Item у шаблонов при финальном сохранении).
 
+- 17:27 — Шаг 1 закоммичен (a319b5a). Шаг 2 Item/Interaction: цели Recipe (ингредиенты/результат) и Item.ItemInventory обязаны быть шаблонами с gCItem_PS при планировании и в итоговом объединённом сохранении (SaveGuard::require_classes); для будущего удаления Item — fail-closed guard без входящих GUID/имён. 381 workspace тест, новый тест атомарного отказа; 471 реальный владелец без изменений. Guard удаления Item ещё без сквозного теста (профиль не включён).
+
 ## 2026-10-22
 
 - 08:29 — Добавлена диагностика parent/creator: отдельные project/template candidates до/после и общий saved-ID индекс с record/removed matches, null и дублями. 342 tests, 28 диагнозов на 7 сейвах / 277824 parent/creator comparisons, независимый Python совпал; исходные SHA256 и mounted baseline прежние. Release audit собран, игра не менялась. Evidence savegame-target-development; далее saved property-set payloads и runtime load order.

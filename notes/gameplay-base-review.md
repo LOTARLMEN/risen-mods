@@ -86,8 +86,17 @@ Reports and workspace log: `build/tests/gameplay-base-development/`.
    must be 0..2 (corpus: only 0/1 in 243 legacy sets). Corpus: all 3165 Item and 8748
    Interaction sets pass (`survey-schema.json`); fixture refusals in `gameplay_tests.rs`.
    Not yet called by `prepare`/`edit_entries`: wire it when the profiles are enabled.
-2. Semantic Item template requirements carried through the **final merged** document save,
-   including incoming dependencies and creator/class compatibility on Item removal.
+2. Done 2026-10-23: `gameplay::item_template_targets` (Recipe CraftIngredients/ResultItem,
+   Item.ItemInventory) must resolve to templates with gCItem_PS at plan time
+   (`Report::required_item_templates`) and in the final merged graph
+   (`SaveGuard::require_classes`; a merged edit stripping Item from the target refuses the
+   save atomically - test `recipe_targets_must_be_item_templates_...`). Existing Recipe edits
+   now carry this guard; 471 real owners unchanged (`gameplay-sets-development/corpus-item-targets.json`).
+   Item removal: `Report::removed_item` -> `SaveGuard::require_isolated` (fail-closed: no
+   incoming GUID refs incl. creator/self and no incoming names, before and after the
+   transaction; no project snapshot = refusal). Not reachable until the Item profile is
+   enabled, so it has no end-to-end test yet: add one in step 4. Item.ItemWorld/Spell
+   targets have no corpus values; decide their policy with the profile (refuse non-null).
 3. Owner/peer policies, layer flags and template flags; wire IconImage requirements.
 4. Enable the profiles only after those guards; real-owner no-op/change/remove/add cycles,
    workspace tests and native byte checks. Then Lock/Inventory/StateGraph and other gameplay.

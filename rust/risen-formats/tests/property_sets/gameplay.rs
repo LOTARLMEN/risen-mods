@@ -423,3 +423,87 @@ fn recipe_self_template_target_remains_the_donor_template_and_is_guarded() {
     assert_eq!(std::fs::read(target_path).unwrap(), target.write());
     assert_eq!(std::fs::read(source_path).unwrap(), source.write());
 }
+
+fn recipe_targeting(target: PropertyId) -> Lrent {
+    let mut source = owner(false);
+    metadata(&mut source, "gCRecipe_PS", "");
+    let sets = &mut source.context_mut().unwrap().entities[1].property_sets;
+    let body = sets.last_mut().unwrap().object.body.as_mut().unwrap();
+    body.props.list.last_mut().unwrap().value = proxy_bytes(target);
+    source
+}
+
+#[test]
+fn recipe_targets_must_be_item_templates_and_merged_item_removal_blocks_saving() {
+    let game = ReferenceGame::new();
+    let directory = game.0.join("data/common/templates");
+    std::fs::create_dir_all(&directory).unwrap();
+    let item = template(&owner(false));
+    let mut plain = template(&owner(false));
+    plain.entities[1].id.guid = new_guid();
+    let strings = plain.strings().to_vec();
+    plain.entities[1]
+        .sets
+        .retain(|s| s.object.class(&strings) != "gCItem_PS");
+    let target = template(&owner(false));
+    let item_path = directory.join("item.tple");
+    let target_path = directory.join("target.tple");
+    std::fs::write(&item_path, item.write()).unwrap();
+    std::fs::write(directory.join("plain.tple"), plain.write()).unwrap();
+    std::fs::write(&target_path, target.write()).unwrap();
+    let vfs = GameVfs::open(&game.0).unwrap();
+    let refs = risen_formats::references::Index::from_vfs(&vfs, "data/common/projects").unwrap();
+    let plan = |id: PropertyId| {
+        let donor = Donor::from_layer(&recipe_targeting(id), 1, "gCRecipe_PS").unwrap();
+        ps::plan_template_with_name_dependencies(
+            &target,
+            &[Edit::Add(donor)],
+            &mut Assets::default(),
+            &refs,
+            "data/common/templates/target.tple",
+        )
+    };
+    let error = plan(plain.entities[1].id).unwrap_err();
+    assert!(error.contains("has no gCItem_PS"), "{error}");
+
+    let p = plan(item.entities[1].id).unwrap();
+    assert!(
+        p.report()
+            .required_item_templates
+            .contains(&item.entities[1].id.guid)
+    );
+    let save = |change: Option<Tple>| {
+        let mut save = p
+            .save_plan(&Target::file(&vfs, &target_path, &target.write()), None)
+            .unwrap();
+        if let Some(changed) = change {
+            save.merge(
+                risen_formats::document::Plan::write(
+                    &game.0,
+                    &item_path,
+                    Some(item.write()),
+                    changed.write(),
+                    false,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        }
+        save
+    };
+    // The GUID survives, but the class the recipe depends on does not.
+    let mut stripped = item.clone();
+    stripped.entities[1]
+        .sets
+        .retain(|s| s.object.class(item.strings()) != "gCItem_PS");
+    let error = save(Some(stripped)).apply().unwrap_err();
+    assert!(
+        error.to_string().contains("removes required gCItem_PS"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(&target_path).unwrap(), target.write());
+    assert_eq!(std::fs::read(&item_path).unwrap(), item.write());
+
+    save(None).apply().unwrap();
+    assert_eq!(std::fs::read(&target_path).unwrap(), p.after_bytes());
+}

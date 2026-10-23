@@ -133,9 +133,11 @@ fn item_schema_accepts_stock_shapes_and_refuses_changed_fields_or_layout() {
 
     let mut o = base.clone();
     remove_field(&mut strings, &mut o, "IconImage");
-    assert!(check(&strings, &o)
-        .unwrap_err()
-        .contains("missing IconImage"));
+    assert!(
+        check(&strings, &o)
+            .unwrap_err()
+            .contains("missing IconImage")
+    );
     let mut o = base.clone();
     let extra = properties(&mut strings, &[("Unreviewed", "long")]);
     o.body.as_mut().unwrap().props.list.extend(extra);
@@ -147,9 +149,11 @@ fn item_schema_accepts_stock_shapes_and_refuses_changed_fields_or_layout() {
     let p = body.props.list.iter_mut().find(|p| p.name == name).unwrap();
     p.ty = ty;
     p.value = intern(&mut strings, "").0.to_le_bytes().to_vec();
-    assert!(check(&strings, &o)
-        .unwrap_err()
-        .contains("Amount: expected long"));
+    assert!(
+        check(&strings, &o)
+            .unwrap_err()
+            .contains("Amount: expected long")
+    );
     for (i, byte) in [(0, 56), (2, 1), (5, 1)] {
         let mut o = base.clone();
         raw(&mut o)[i] = byte;
@@ -170,7 +174,7 @@ fn interaction_schema_checks_versions_legacy_focus_and_exact_nested_accessors() 
         let o = interaction(&mut strings, version, &[accessor.clone(), accessor.clone()]);
         check(&strings, &o).unwrap();
     }
-    let mut o = interaction(&mut strings, 88, &[accessor.clone()]);
+    let mut o = interaction(&mut strings, 88, std::slice::from_ref(&accessor));
     remove_field(&mut strings, &mut o, "RoomChangedScript");
     check(&strings, &o).unwrap();
     for version in [85, 89] {
@@ -195,7 +199,7 @@ fn interaction_schema_checks_versions_legacy_focus_and_exact_nested_accessors() 
     let mut o = interaction(&mut strings, 88, &[]);
     raw(&mut o)[2] = 1;
     assert!(check(&strings, &o).unwrap_err().contains("count"));
-    let mut o = interaction(&mut strings, 88, &[accessor.clone()]);
+    let mut o = interaction(&mut strings, 88, std::slice::from_ref(&accessor));
     raw(&mut o).push(0);
     assert!(check(&strings, &o).unwrap_err().contains("trailing"));
 
@@ -212,9 +216,11 @@ fn interaction_schema_checks_versions_legacy_focus_and_exact_nested_accessors() 
     let mut missing = accessor.clone();
     remove_field(&mut strings, &mut missing, "Type");
     let o = interaction(&mut strings, 88, &[missing]);
-    assert!(check(&strings, &o)
-        .unwrap_err()
-        .contains("gCInteraction: missing Type"));
+    assert!(
+        check(&strings, &o)
+            .unwrap_err()
+            .contains("gCInteraction: missing Type")
+    );
     let mut empty = accessor.clone();
     empty.body = None;
     let o = interaction(&mut strings, 88, &[empty]);
@@ -225,7 +231,9 @@ fn interaction_schema_checks_versions_legacy_focus_and_exact_nested_accessors() 
 fn base_schema_rejects_other_classes() {
     let mut strings = Vec::new();
     let o = object(&mut strings, "gCBook_PS", 1, vec![], vec![1, 0]);
-    assert!(check(&strings, &o)
-        .unwrap_err()
-        .contains("not a gameplay base set"));
+    assert!(
+        check(&strings, &o)
+            .unwrap_err()
+            .contains("not a gameplay base set")
+    );
 }
