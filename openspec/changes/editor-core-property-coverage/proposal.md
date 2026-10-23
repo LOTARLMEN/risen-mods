@@ -44,6 +44,6 @@ Item/Interaction themselves, then Lock/Inventory/StateGraph and remaining gamepl
 physics/navigation/bounds tasks remain open. See `notes/gameplay-property-sets.md` and
 `notes/property-set-inventory.md`; the full objective is unchanged.
 
-User requested a break after this checkpoint. Item/Interaction investigation and dependency
-groundwork are saved in `notes/gameplay-base-review.md`; these two edit profiles remain disabled.
-Resume their schema/owner/final-transaction dependency guards before enabling add/remove/replace.
+Update 2026-10-23 evening: Item/Interaction edit profiles are enabled and corpus-checked
+(all real owners, zero byte mismatches; `notes/gameplay-base-review.md`). Continue 2.2 with
+Lock/Inventory/StateGraph.

@@ -33,9 +33,10 @@
       ItemInventory targets at plan time and in the final merged save; fail-closed isolation
       guard for Item removal (end-to-end test pending until the profile exists). Step 3 done:
       Item/Interaction profiles enabled with owner, flag, save-relevance and icon guards;
-      census `build/tests/gameplay-base-development/base-check.json`. Next (step 4): real-owner
-      add/remove cycles, an end-to-end project test of the Item-removal isolation guard, then
-      Lock/Inventory/StateGraph.
+      census `build/tests/gameplay-base-development/base-check.json`. Step 4 done: every real
+      owner (11913) passes no-op; 2677 removals, 6964 changed replacements and 160 add cycles
+      match the expected bytes, all other attempts are policy refusals (`cycles.json`);
+      end-to-end merged-save isolation test; 384 workspace tests. Next: Lock/Inventory/StateGraph.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

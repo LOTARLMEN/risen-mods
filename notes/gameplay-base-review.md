@@ -1,7 +1,7 @@
 # Item / Interaction implementation checkpoint — Rev.2045
 
-This is unfinished task 2.2 work. Item/Interaction are **not editable profiles yet**.
-Resume here after the user-requested break; do not restart the completed leaf work.
+Task 2.2 Item/Interaction checkpoint. The profiles are enabled and corpus-checked (steps 1-4
+below); the historical text below describes how they were reached.
 The new raw-reference rebinder is gated to these two classes, so existing visual
 profiles still refuse raw GUID transfer. The GUI bitmap resource resolver is available
 separately; Item.IconImage is not wired into editable donor requirements yet.
@@ -109,8 +109,21 @@ Reports and workspace log: `build/tests/gameplay-base-development/`.
    (60 attempts per operation, `base-check.json`): 240/240 no-ops exact, 58 layer Item removals,
    36 Interaction additions; template Item removals blocked by creator/incoming references;
    other refusals are unreviewed peers (lights, StateGraph, Mover, BodyPart, Animation, ...).
-4. Remaining: real-owner no-op/change/remove/add cycles,
-   workspace tests and native byte checks. Then Lock/Inventory/StateGraph and other gameplay.
+4. Done 2026-10-23: `examples/gameplay_base_check GAME [LIMIT]` (release, ~37 min) runs every
+   real owner (layer 2452 Item / 7427 Interaction, template 713 / 1321): no-op must keep the
+   bytes, removal must equal the document minus that set, a changed replacement (2 layer +
+   2 template donors) must differ only inside the set; 40 additions per kind/class undo exactly
+   (Interaction by a real removal plan; Item by hand, because removal needs a project snapshot
+   of the changed document, with only the reviewed layer geometry flag allowed to differ).
+   Result `cycles.json`: all 11913 no-ops, 2677 removals, 6964 replacements, 160 add cycles
+   pass; zero byte mismatches. Every refusal is a policy refusal (unreviewed peers such as
+   Animation/FreePoint/BodyPart/StateGraph/Mover/Lock, Interaction under Item/NavOffset/leaves,
+   leaves under Item, 351 template Items with incoming GUID refs, unsaved layer owners).
+   No sampled layer Item addition needed to raise the geometry flag (fixture test covers it).
+   End-to-end isolation test `item_removal_requires_an_isolated_owner_before_and_after_the_merged_save`:
+   isolated template removal saves; a merged layer edit adding a creator reference refuses the
+   whole transaction with both files unchanged; an existing reference refuses the plan.
+   384 workspace tests pass. Next: Lock/Inventory/StateGraph, then other gameplay classes.
 
 Leaf manual cases remain separately staged, uninstalled and unconfirmed. See
 `notes/gameplay-property-sets.md`. Physics/navigation/bounds tasks remain in scope.

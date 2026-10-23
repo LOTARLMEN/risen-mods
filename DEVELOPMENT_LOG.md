@@ -18,6 +18,8 @@
 
 - 18:05 — Шаг 2 закоммичен (513efb9). Шаг 3: профили Item/Interaction включены — неизменные просмотренные peers, владелец без Interaction не держит Item/leaf/Dialog/NavOffset/Damage, IconImage обязательный GUI-ресурс, добавление Item в слой требует SaveGameRelevant=1 и ставит unknown_b3=1, в шаблон — флаги Item-шаблона, ссылки ItemWorld/Spell/Owner только пустые. 383 теста; leaf-проверка корпуса не изменилась; выборка 60/операцию: 240 точных no-op, 58 удалений Item в слоях. Осталось: циклы add/remove на реальных владельцах, сквозной тест guard удаления Item.
 
+- 20:35 — Шаг 4 Item/Interaction: сквозной тест guard'а изоляции (слитая правка с новой creator-ссылкой атомарно блокирует сохранение удаления Item) и прогон по корпусу всех реальных владельцев. 11913 no-op, 2677 удалений, 6964 замен и 160 циклов add/remove совпали побайтно, остальное — осознанные отказы; 384 workspace tests. Игра не менялась; далее Lock/Inventory/StateGraph.
+
 ## 2026-10-22
 
 - 08:29 — Добавлена диагностика parent/creator: отдельные project/template candidates до/после и общий saved-ID индекс с record/removed matches, null и дублями. 342 tests, 28 диагнозов на 7 сейвах / 277824 parent/creator comparisons, независимый Python совпал; исходные SHA256 и mounted baseline прежние. Release audit собран, игра не менялась. Evidence savegame-target-development; далее saved property-set payloads и runtime load order.

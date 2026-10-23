@@ -638,6 +638,76 @@ fn item_add_requires_reviewed_owner_state_and_gui_icon() {
     assert_eq!(changed.write(), bare.write());
 }
 
+#[test]
+fn item_removal_requires_an_isolated_owner_before_and_after_the_merged_save() {
+    let game = ReferenceGame::new();
+    let directory = game.0.join("data/common/templates");
+    std::fs::create_dir_all(&directory).unwrap();
+    let item = template(&base_owner(&["gCInteraction_PS", "gCItem_PS"], ""));
+    let item_path = directory.join("item.tple");
+    std::fs::write(&item_path, item.write()).unwrap();
+    let user = owner(false);
+    let user_path = game.write("user", &user);
+    let mut spawned = user.clone();
+    spawned.context_mut().unwrap().entities[3].creator = Creator::Proxy(EntityProxy {
+        version: 1,
+        id: Some(item.entities[1].id),
+    });
+    let plan = |vfs: &mut GameVfs| {
+        let refs =
+            risen_formats::references::Index::from_vfs(vfs, "data/common/projects").unwrap();
+        ps::plan_template_with_name_dependencies(
+            &item,
+            &[Edit::Remove("gCItem_PS".into())],
+            &mut Assets::default(),
+            &refs,
+            "data/common/templates/item.tple",
+        )
+    };
+    let mut vfs = GameVfs::open(&game.0).unwrap();
+    let p = plan(&mut vfs).unwrap();
+    assert!(p.report().removed_item);
+    let save = |merge: bool| {
+        let mut save = p
+            .save_plan(&Target::file(&vfs, &item_path, &item.write()), None)
+            .unwrap();
+        if merge {
+            save.merge(
+                risen_formats::document::Plan::write(
+                    &game.0,
+                    &user_path,
+                    Some(user.write()),
+                    spawned.write(),
+                    false,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        }
+        save
+    };
+    // A merged edit that starts referencing the stripped template is refused atomically.
+    let error = save(true).apply().unwrap_err();
+    assert!(error.to_string().contains("block the class removal"), "{error}");
+    assert_eq!(std::fs::read(&item_path).unwrap(), item.write());
+    assert_eq!(std::fs::read(&user_path).unwrap(), user.write());
+
+    save(false).apply().unwrap();
+    assert_eq!(std::fs::read(&item_path).unwrap(), p.after_bytes());
+    let mut expected = item.clone();
+    expected.entities[1]
+        .sets
+        .retain(|s| s.object.class(item.strings()) != "gCItem_PS");
+    assert_eq!(p.after_bytes(), expected.write());
+
+    // An existing incoming reference already refuses the plan.
+    std::fs::write(&item_path, item.write()).unwrap();
+    game.write("user", &spawned);
+    let mut vfs = GameVfs::open(&game.0).unwrap();
+    let error = plan(&mut vfs).unwrap_err();
+    assert!(error.contains("1 incoming GUID"), "{error}");
+}
+
 fn donor_of(l: &Lrent, class: &str) -> Donor {
     Donor::from_layer(l, 1, class).unwrap()
 }
