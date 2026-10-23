@@ -15,6 +15,8 @@ use risen_formats::{
 mod names;
 #[path = "property_sets/coverage.rs"]
 mod coverage;
+#[path = "property_sets/gameplay.rs"]
+mod gameplay;
 
 fn intern(strings: &mut Vec<String>, s: &str) -> StrRef {
     if let Some(i) = strings.iter().position(|v| v == s) {

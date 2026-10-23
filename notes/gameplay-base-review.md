@@ -1,0 +1,89 @@
+# Item / Interaction implementation checkpoint — Rev.2045
+
+This is unfinished task 2.2 work. Item/Interaction are **not editable profiles yet**.
+Resume here after the user-requested break; do not restart the completed leaf work.
+The new raw-reference rebinder is gated to these two classes, so existing visual
+profiles still refuse raw GUID transfer. The GUI bitmap resource resolver is available
+separately; Item.IconImage is not wired into editable donor requirements yet.
+
+## Read-only corpus evidence
+
+`examples/gameplay_base_survey` reads the mounted VFS and verifies all 3092 LRENT/TPLE
+round trips. Output: `build/tests/gameplay-base-development/survey.json`. It inventories
+Item/Interaction owners, nested interaction fields, icon dependencies and template targets.
+
+- 3165 Item sets: class version 57, seven raw bytes: u16(57), u32(0), one cached bool.
+  Bool values include 61 historical payloads with 99. Preserve these bytes; do not
+  silently canonicalize them or infer that the whole payload is a seven-byte zero tail.
+- 8748 Interaction sets: versions 86/87/88; u16(version), u32(count), accessors.
+  All 18739 nested accessors are `gCInteraction`, class version 1, raw `[1,0]`.
+  Exact fields: CanInteractScript/PostInteractScript eCScriptProxyScript;
+  InteractScript/PreInteractScript gCScriptProxyAIFunction; Type gEInteractionType.
+- 37 non-null ItemInventory references and 627 Recipe ingredient/result references
+  resolve to template records with Item. GUID existence alone does not preserve this
+  class requirement when another merged edit removes Item from the same template.
+
+Root field/type inventories remain in `notes/property-set-inventory.md` and its JSON.
+Item optional fields: CombatHitRangeOffset, IsDangerousWeapon. Interaction optional:
+RoomChangedScript. Required/optional donor schemas still need implementation/tests.
+
+## Native findings to turn into guards
+
+Game.dll Item OnRead 0x8c5850 / OnWrite 0x8c5800: u16 + u32 + bool; PostInit 0x8c5c70;
+GetDependencies 0x8c56f0 does not make IconImage a standalone file dependency.
+Vtable 0xf2ed20 uses inherited nonvisual/nonphysical/invalid-bound/no-op transform slots.
+GetSaveGameRelevance 0x8c5c60 returns 2.
+
+Interaction OnRead 0x8b95d0 / OnWrite 0x8b9530:
+
+- Versions below 88 map FocusPriority through unchecked `{0,3,4}` indexing at
+  0x8b9609–0x8b9625. Guard legacy donor values 0..2 before accepting them.
+- Nested accessor cast result is dereferenced without a null check at 0x8b96b8.
+  A readable arbitrary accessor is insufficient: require exact gCInteraction schema.
+- Vtable 0xf2b5e8: IsVisual 0x8ba150 returns true, GetBoundary inherited invalid box,
+  IsPhysicRelevant inherited false; OnUpdatedWorldMatrix 0x8b9fd0 clears cached proxy.
+  OnListenEntityEvent 0x8ba160 interacts with native attachment/navigation registration.
+  Peer/owner and add/remove policies must account for this before enabling edits.
+
+Engine.dll eCEntity OnRead 0x6a2ee0 reads explicit SaveGameRelevant from version 216,
+then rebuilds property sets. Invalidate 0x6a4340 defaults that flag true for older
+entities; absence is not false. IsSaveGameRelevant 0x6a5830 reads bit 19, setter
+0x6a35c0 writes it. Do not clear authored save relevance on removal. Review template
+flags separately. Item presence also affects the existing offline geometry flag;
+do not couple its update solely to `report.bounds`.
+
+## GUI dependency reader
+
+`property_sets/gui.rs` reads only actual ImageName properties, not every string-table
+entry. It keeps duplicates ambiguous and requires a unique mounted compiled atlas.
+Native path: eCGuiBitmapProxy2::Resolve 0x52ef80 -> QueryBitmapA 0x517720 ->
+0x52c550 (PathGetFileName, lowercase key). Loader 0x52cc60 reads
+compiled_imagelists.bin through eCDocArchive::ReadBinary 0x725b20:
+V001, bool, count, count*(two timestamp words + string title), count accessors.
+Collection OnRead 0x5313a0: count + lists + base tail; list OnRead 0x532ff0:
+base u16 + count + images. Corpus: 7 collections, 67 lists, 640 Image2,
+127 SplitImage2, one LayeredImage2; all class versions 1.
+
+Layered lookup is explicitly refused until its BackgroundImage/OverlayImage dependencies
+are reviewed; its presence does not prevent ordinary icon lookups. Raw XML import
+also refuses instead of assuming the compiled library has precedence. Missing old icons
+must remain explicit; existing unchanged-resource retention is not proof of availability.
+This read-only dependency work is not an in-game rendering result.
+
+Checkpoint verification: 377 workspace tests passed (including six GUI dependency fixtures),
+3092 corpus files round-trip exactly. Of 417 distinct nonempty Item icon names, 413 resolve;
+`ic_it_head_gyrger` and `ic_it_heart_ashbeast` are duplicated, `ic_it_torch_burning` and
+`icon_missing` are absent. They refuse explicitly; no stock payload was repaired.
+Reports and workspace log: `build/tests/gameplay-base-development/`.
+
+## Next actions
+
+1. Strict Item/Interaction root and nested schemas; fixture guards including legacy fields.
+2. Semantic Item template requirements carried through the **final merged** document save,
+   including incoming dependencies and creator/class compatibility on Item removal.
+3. Owner/peer policies, layer flags and template flags; wire IconImage requirements.
+4. Enable the profiles only after those guards; real-owner no-op/change/remove/add cycles,
+   workspace tests and native byte checks. Then Lock/Inventory/StateGraph and other gameplay.
+
+Leaf manual cases remain separately staged, uninstalled and unconfirmed. See
+`notes/gameplay-property-sets.md`. Physics/navigation/bounds tasks remain in scope.

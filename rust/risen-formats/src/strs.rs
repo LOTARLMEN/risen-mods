@@ -173,6 +173,15 @@ pub(crate) fn class_layout(strings: &[String], class: &str, props: &Properties, 
     Ok(sites)
 }
 
+/// Complete value layout, without exposing a partially collected result on failure.
+pub(crate) fn whole_value_layout(strings: &[String], ty: &str, data: &[u8])
+    -> std::result::Result<Vec<LayoutSite>, String>
+{
+    let mut sites = Vec::new();
+    whole_value_sites(strings, ty, data, &mut sites)?;
+    Ok(sites)
+}
+
 /// Collects the offsets of the string indices of one value of type `ty` read from `r`.
 /// Layouts from the Risen Editor (GENOME_Base.cs getObject and the value classes).
 fn value_sites(strings: &[String], ty: &str, r: &mut Reader, out: &mut Vec<LayoutSite>) -> Sites {

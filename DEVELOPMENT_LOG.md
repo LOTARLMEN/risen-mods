@@ -8,6 +8,10 @@
 
 - 07:19 — Пользователь принял сохранение старых enum без новых подписей; закрыты OpenSpec 1.1 и обзор 2.1. Mounted census: 3092 файла побайтны, 188762 набора / 70 классов, 69 native ID, 0 пробелов ссылок; 51 Rust + 9 generator tests прошли. Clippy: 25 прежних library warnings, новых у примеров нет. Подготовлена локальная фиксация по просьбе пользователя; далее 2.2 — Item/Interaction и первый игровой профиль. Игра не менялась.
 
+- 07:51 — OpenSpec 2.2, первый профиль: add/remove/replace Book/Letter/Recipe/CastInfo с сохранением peers и габаритов, guard имени цели руны и абсолютных self-template ссылок рецепта. 371 workspace test, native 25 слотов/2 lookup, 471×3 операции и 32 цикла на 3092 побайтных файлах прошли; Clippy — 25 прежних warnings. Четыре тестовых TPLE подготовлены в build/tests/gameplay-sets-development, не установлены; время ручной проверки запрошено. Далее Item/Interaction; 2.2 открыт.
+
+- 08:24 — По просьбе пользователя сохранена контрольная точка перед отдыхом: первый игровой профиль и незавершённая подготовка Item/Interaction, resume в notes/gameplay-base-review.md. 377 workspace tests, native check и OpenSpec strict прошли; 3092 файла побайтны, 413 имён иконок разрешены, 2 дубля и 2 отсутствующих явно отклонены. Item/Interaction edits ещё выключены; игровые тесты не подтверждены. Goal поставлен на паузу по просьбе пользователя.
+
 ## 2026-10-22
 
 - 08:29 — Добавлена диагностика parent/creator: отдельные project/template candidates до/после и общий saved-ID индекс с record/removed matches, null и дублями. 342 tests, 28 диагнозов на 7 сейвах / 277824 parent/creator comparisons, независимый Python совпал; исходные SHA256 и mounted baseline прежние. Release audit собран, игра не менялась. Evidence savegame-target-development; далее saved property-set payloads и runtime load order.

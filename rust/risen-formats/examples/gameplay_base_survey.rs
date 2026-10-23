@@ -1,0 +1,205 @@
+//! Read-only Item/Interaction prerequisites and template-target shapes in the mounted corpus.
+use risen_formats::{
+    bin_io::Reader,
+    lrent::Lrent,
+    property_sets::{ResourceKind, ResourceRef, Resources},
+    props::{ClassData, PropertyObject},
+    references::{self, Resolution},
+    tple::Tple,
+    value::Value,
+    vfs::GameVfs,
+};
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+#[derive(Default, Serialize)]
+struct Survey {
+    files: usize,
+    owners: BTreeMap<String, usize>,
+    item_icons: BTreeMap<String, usize>,
+    item_state: BTreeMap<String, usize>,
+    icon_resources: BTreeMap<String, usize>,
+    icon_refusals: BTreeMap<String, String>,
+    interactions: BTreeMap<String, usize>,
+    interaction_fields: BTreeMap<String, BTreeMap<String, usize>>,
+    template_targets: BTreeMap<String, usize>,
+    non_item_target_samples: BTreeMap<String, String>,
+}
+impl Survey {
+    fn owner(
+        &mut self,
+        objects: &[&PropertyObject],
+        strings: &[String],
+        saved: Option<u8>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let get = |class: &str, field: &str| {
+            objects
+                .iter()
+                .find(|o| o.class(strings) == class)
+                .and_then(|o| o.body.as_ref())
+                .and_then(|b| b.props.typed(strings, field).ok())
+        };
+        let item = objects.iter().any(|o| o.class(strings) == "gCItem_PS");
+        if let Some(interaction) = objects
+            .iter()
+            .find(|o| o.class(strings) == "gCInteraction_PS")
+        {
+            let key = format!(
+                "Item={item} NPC={} Inventory={} UseType={:?} ItemUse={:?}",
+                objects.iter().any(|o| o.class(strings) == "gCNPC_PS"),
+                objects.iter().any(|o| o.class(strings) == "gCInventory_PS"),
+                get("gCInteraction_PS", "UseType"),
+                get("gCItem_PS", "UseType")
+            );
+            *self.owners.entry(key).or_default() += 1;
+            let body = interaction.body.as_ref().unwrap();
+            let ClassData::Raw(raw) = &body.data else {
+                return Err("non-raw interaction".into());
+            };
+            let mut reader = Reader::new(raw);
+            let version = reader.u16()?;
+            let count = reader.u32()?;
+            for _ in 0..count {
+                let object = PropertyObject::read(&mut reader, strings)?;
+                let nested = object.body.as_ref().ok_or("empty nested interaction")?;
+                let data = match &nested.data {
+                    ClassData::Raw(raw) => raw,
+                    _ => return Err("non-raw nested interaction".into()),
+                };
+                *self
+                    .interactions
+                    .entry(format!(
+                        "owner={version}, class={}, version={}, data={data:?}",
+                        object.class(strings),
+                        nested.class_version
+                    ))
+                    .or_default() += 1;
+                for p in &nested.props.list {
+                    *self
+                        .interaction_fields
+                        .entry(strings[p.name.0 as usize].clone())
+                        .or_default()
+                        .entry(strings[p.ty.0 as usize].clone())
+                        .or_default() += 1;
+                }
+            }
+            assert_eq!(reader.remaining(), 0);
+        }
+        if item {
+            if let Some(Value::String(icon)) = get("gCItem_PS", "IconImage") {
+                *self.item_icons.entry(icon).or_default() += 1;
+            }
+            let body = objects
+                .iter()
+                .find(|o| o.class(strings) == "gCItem_PS")
+                .unwrap()
+                .body
+                .as_ref()
+                .unwrap();
+            let ClassData::Raw(raw) = &body.data else {
+                unreachable!()
+            };
+            *self
+                .item_state
+                .entry(format!(
+                    "version={} data={raw:?} saved={saved:?}",
+                    body.class_version
+                ))
+                .or_default() += 1;
+        }
+        Ok(())
+    }
+}
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let game = std::env::args().nth(1).ok_or("gameplay_base_survey GAME")?;
+    let mut vfs = GameVfs::open(&game)?;
+    let mut survey = Survey::default();
+    for entry in vfs
+        .files("data/common/projects", ".lrent")
+        .chain(vfs.files("data/common/templates", ".tple"))
+    {
+        let bytes = vfs.read(entry)?;
+        let written = if entry.path.to_ascii_lowercase().ends_with(".lrent") {
+            let l = Lrent::read(&bytes)?;
+            for e in l.entities() {
+                survey.owner(
+                    &e.property_sets
+                        .iter()
+                        .map(|s| &s.object)
+                        .collect::<Vec<_>>(),
+                    l.strings(),
+                    e.save_game_relevant,
+                )?;
+            }
+            l.write()
+        } else {
+            let t = Tple::read(&bytes)?;
+            for e in &t.entities {
+                survey.owner(
+                    &e.sets.iter().map(|s| &s.object).collect::<Vec<_>>(),
+                    t.strings(),
+                    None,
+                )?;
+            }
+            t.write()
+        };
+        assert_eq!(written, bytes, "{}", entry.path);
+        survey.files += 1;
+    }
+    for (icon, owners) in &survey.item_icons {
+        if icon.is_empty() {
+            continue;
+        }
+        let reference = ResourceRef {
+            class_name: "gCItem_PS".into(),
+            field: "IconImage".into(),
+            kind: ResourceKind::GuiBitmap,
+            name: icon.clone(),
+        };
+        match vfs.resource(&reference) {
+            Ok(resource) => {
+                *survey.icon_resources.entry(resource).or_default() += owners;
+            }
+            Err(error) => {
+                survey.icon_refusals.insert(icon.clone(), error);
+            }
+        }
+    }
+    let index = references::Index::from_vfs(&vfs, "data/common/projects")?;
+    for reference in index.references().iter().filter(|r| {
+        r.source.field.contains("/gCItem_PS/") || r.source.field.contains("/gCRecipe_PS/")
+    }) {
+        let field = reference
+            .source
+            .field
+            .split('/')
+            .find(|p| p.starts_with("properties["))
+            .unwrap_or("raw");
+        let (class, sample) = match index.resolve(reference.target) {
+            Resolution::Unique(node) if node.classes.iter().any(|c| c == "gCItem_PS") => {
+                ("Item", None)
+            }
+            Resolution::Unique(node) => (
+                "NoItem",
+                Some(format!(
+                    "{}#{} {:?}",
+                    node.document, node.entity, node.classes
+                )),
+            ),
+            Resolution::Missing => ("Missing", None),
+            Resolution::Ambiguous(_) => ("Ambiguous", None),
+        };
+        *survey
+            .template_targets
+            .entry(format!("{field} -> {class}"))
+            .or_default() += 1;
+        if let Some(sample) = sample {
+            survey
+                .non_item_target_samples
+                .entry(field.into())
+                .or_insert(sample);
+        }
+    }
+    println!("{}", serde_json::to_string_pretty(&survey)?);
+    Ok(())
+}

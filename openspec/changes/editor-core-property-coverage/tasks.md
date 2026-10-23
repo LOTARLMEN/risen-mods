@@ -18,8 +18,16 @@
       Layout/peer/ref/refusal report: `examples/property_set_inventory`,
       `notes/property-set-inventory.md`, `build/tests/property-set-inventory-development/`.
 - [ ] 2.2 Gameplay classes: donor add/remove/replace with guards. Check: real-owner add/remove cycles, corpus round trip.
-      Resume: native Item/Interaction peer policies and Book/Letter/Recipe/CastInfo first;
-      then Lock/Inventory/StateGraph and remaining gameplay classes. Inventory grants no new edit profiles.
+      Partial (2026-10-23): Book/Letter/Recipe/CastInfo edits implemented with unchanged-peer,
+      layout, owner and reference guards. Native: 25 lifecycle slots and absolute recipe template
+      lookups. All 471 real owners pass no-op/remove/changed replace; 32 cross-document add/remove
+      cycles and 3092 exact round trips. Evidence: `build/tests/gameplay-sets-development/`,
+      `notes/gameplay-property-sets.md`. Manual checks prepared separately, not yet passed.
+      Resume: editing Item/Interaction themselves, then Lock/Inventory/StateGraph and remaining
+      gameplay classes. The whole 2.2 checkbox stays open until those groups are implemented.
+      Break checkpoint (2026-10-23): raw-reference transfer groundwork, read-only Item/Interaction
+      survey and GUI bitmap resource lookup saved. Item/Interaction edits remain disabled pending
+      their schema/owner/final-save guards. Resume details: `notes/gameplay-base-review.md`.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

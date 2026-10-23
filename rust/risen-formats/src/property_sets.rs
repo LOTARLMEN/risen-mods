@@ -1,5 +1,5 @@
-//! Donor-based, atomic structural edits of reviewed static property sets.
-//! Runtime gameplay/physics/navigation dependencies remain explicitly refused by this profile.
+//! Donor-based, atomic structural edits of reviewed visual and gameplay property sets.
+//! Other gameplay/physics/navigation dependencies remain explicitly refused.
 use crate::{
     archive::StrRef,
     bin_io::{Reader, Writer},
@@ -18,6 +18,8 @@ use std::{
     path::Path,
     sync::{Arc, LazyLock},
 };
+mod gameplay;
+mod gui;
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -165,6 +167,8 @@ pub enum ResourceKind {
     Mesh,
     Material,
     ImageOrMaterial,
+    /// A named rectangle in the compiled GUI image collections, rather than an image filename.
+    GuiBitmap,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResourceRef {
@@ -181,6 +185,9 @@ pub trait Resources {
 }
 impl Resources for GameVfs {
     fn resource(&mut self, reference: &ResourceRef) -> Result<String> {
+        if reference.kind == ResourceKind::GuiBitmap {
+            return gui::resolve(self, &reference.name);
+        }
         let base = reference
             .name
             .rsplit(['/', '\\'])
@@ -207,6 +214,7 @@ impl Resources for GameVfs {
                     }
                 }
             }
+            ResourceKind::GuiBitmap => unreachable!(),
         };
         let mut hits = Vec::new();
         for name in names {
@@ -388,11 +396,12 @@ fn profile(class: &str) -> Option<bool> {
     match class {
         "eCMesh_PS" | "eCBillboard_PS" | "eCDecal_PS" | "eCStrip_PS" => Some(true),
         "eCIlluminated_PS" => Some(false),
+        class if gameplay::leaf(class) => Some(false),
         _ => None,
     }
 }
 fn peer(class: &str) -> bool {
-    profile(class).is_some()
+    (profile(class).is_some() && !gameplay::leaf(class))
         || matches!(
             class,
             "eCCollisionShape_PS" | "gCCollisionCircle_PS" | "eCAudioEmitter_PS" | "gCEffect_PS"
@@ -449,6 +458,8 @@ struct Rebind<'a> {
     known: &'a BTreeSet<[u8; 16]>,
     /// Unique template GUIDs of the project; None without a project resolver.
     templates: Option<&'a BTreeSet<[u8; 16]>>,
+    /// Recipe result/ingredient proxies resolve absolute template IDs, even the donor's own ID.
+    allow_template_self: bool,
     count: usize,
     validated: BTreeSet<[u8; 16]>,
     validated_templates: BTreeSet<[u8; 16]>,
@@ -475,13 +486,19 @@ fn rebind_value(value: &mut Value, type_name: &str, r: &mut Rebind<'_>) -> Resul
         Value::EntityProxy(Some(id)) if type_name == "eCEntityProxy" => check(&mut id.guid)?,
         // Engine eCTemplateEntityProxy::GetEntity (0x6b46b0) resolves template records only
         // (notes/project-references.md). Not owner-relative: no self-remap; the target must be
-        // a unique template of the project, and the save guard rechecks it.
+        // a unique template of the project, and the save guard rechecks it. Recipe result and
+        // ingredient proxies also keep an absolute donor-self target (native Script.dll
+        // GetResultItem/GetIngredientItem); other profiles retain the self-target refusal.
         Value::EntityProxy(Some(id)) if type_name == "eCTemplateEntityProxy" => {
             let Some(templates) = r.templates else {
-                return Err(format!("{type_name}: template references need a project resolver"));
+                return Err(format!(
+                    "{type_name}: template references need a project resolver"
+                ));
             };
-            if id.guid == source {
-                return Err(format!("{type_name}: donor-self template reference not reviewed"));
+            if id.guid == source && !r.allow_template_self {
+                return Err(format!(
+                    "{type_name}: donor-self template reference not reviewed"
+                ));
             }
             if !templates.contains(&id.guid) {
                 return Err(format!(
@@ -558,6 +575,43 @@ fn rebind_object(object: &mut ObjectValue, r: &mut Rebind<'_>) -> Result<()> {
     }
     Ok(())
 }
+
+/// Rewrite only GUID sites supplied by a complete reviewed wire layout. Header/presence,
+/// PropertyId.extra, unrelated bytes and lengths remain exact; no GUID-looking byte scans.
+fn rebind_sites(
+    bytes: &mut [u8],
+    sites: &[crate::strs::LayoutSite],
+    r: &mut Rebind<'_>,
+) -> Result<()> {
+    use crate::strs::SiteKind;
+    for site in sites {
+        let ty = match site.kind {
+            SiteKind::Entity => "eCEntityProxy",
+            SiteKind::Template => "eCTemplateEntityProxy",
+            SiteKind::UnclassifiedGuid => {
+                return Err("raw GUID reference schema not reviewed".into());
+            }
+            SiteKind::String | SiteKind::EntityName => continue,
+        };
+        let end = site
+            .offset
+            .checked_add(20)
+            .ok_or("reference site overflow")?;
+        let raw = bytes
+            .get_mut(site.offset..end)
+            .ok_or("reference site exceeds payload")?;
+        let mut value = Value::EntityProxy(Some(PropertyId {
+            guid: raw[..16].try_into().unwrap(),
+            extra: u32::from_le_bytes(raw[16..20].try_into().unwrap()),
+        }));
+        rebind_value(&mut value, ty, r)?;
+        let Value::EntityProxy(Some(id)) = value else {
+            unreachable!()
+        };
+        raw[..16].copy_from_slice(&id.guid);
+    }
+    Ok(())
+}
 fn prepare(
     donor: &Donor,
     strings: &mut Vec<String>,
@@ -571,6 +625,7 @@ fn prepare(
     }
     let mut entry = donor.entry.clone();
     validate_object(&entry.object, &donor.strings)?;
+    gameplay::validate_leaf(&entry, &donor.strings)?;
     if !strings.starts_with(&donor.strings) {
         let mut remap = Remap::new(strings, &donor.strings);
         let mut f = |s: &mut StrRef| remap.remap(s);
@@ -590,11 +645,21 @@ fn prepare(
         target,
         known: scope.known,
         templates: scope.templates,
+        allow_template_self: gameplay::absolute_template_references(name),
         count: 0,
         validated: BTreeSet::new(),
         validated_templates: BTreeSet::new(),
     };
     for property in &mut entry.object.body.as_mut().unwrap().props.list {
+        if gameplay::raw_references(name) {
+            let sites = crate::strs::whole_value_layout(
+                strings,
+                &strings[property.ty.0 as usize],
+                &property.value,
+            )?;
+            rebind_sites(&mut property.value, &sites, &mut rebind)?;
+            continue;
+        }
         let before = property.typed(strings).map_err(|e| e.to_string())?;
         let mut next = before.clone();
         rebind_value(&mut next, &strings[property.ty.0 as usize], &mut rebind)?;
@@ -604,10 +669,7 @@ fn prepare(
                 .map_err(|e| e.to_string())?;
         }
     }
-    report.rebound_references += rebind.count;
-    report.validated_entity_references.extend(rebind.validated);
-    report.validated_template_references.extend(rebind.validated_templates);
-    let body = entry.object.body.as_ref().unwrap();
+    let body = entry.object.body.as_mut().unwrap();
     for property in &body.props.list {
         let mut sites = Vec::new();
         crate::strs::whole_value_sites(
@@ -623,11 +685,13 @@ fn prepare(
             &mut report.validated_name_references,
         )?;
     }
-    let ClassData::Raw(raw) = &body.data else {
+    let ClassData::Raw(raw) = &mut body.data else {
         unreachable!()
     };
     let sites = crate::strs::class_layout(strings, name, &body.props, raw)?;
-    if sites.iter().any(|s| {
+    if gameplay::raw_references(name) {
+        rebind_sites(raw, &sites, &mut rebind)?;
+    } else if sites.iter().any(|s| {
         !matches!(
             s.kind,
             crate::strs::SiteKind::String | crate::strs::SiteKind::EntityName
@@ -635,7 +699,23 @@ fn prepare(
     }) {
         return Err("raw donor GUID dependencies require a reviewed rebind policy".into());
     }
+    report.rebound_references += rebind.count;
+    report.validated_entity_references.extend(rebind.validated);
+    report
+        .validated_template_references
+        .extend(rebind.validated_templates);
     scope.names(raw, sites, strings, &mut report.validated_name_references)?;
+    // Native InventoryUse_Player_Teleport consumes this plain string as an entity name.
+    if name == "gCCastInfo_PS" {
+        let Value::String(target) = body
+            .props
+            .typed(strings, "CastInfo")
+            .map_err(|e| e.to_string())?
+        else {
+            return Err("gCCastInfo_PS.CastInfo: expected string".into());
+        };
+        scope.name(&target, &mut report.validated_name_references)?;
+    }
     Ok(entry)
 }
 
@@ -645,6 +725,24 @@ struct DependencyScope<'a> {
     names: Option<&'a crate::references::Index>,
 }
 impl DependencyScope<'_> {
+    fn name(
+        &self,
+        name: &str,
+        validated: &mut BTreeMap<String, crate::references::Key>,
+    ) -> Result<()> {
+        if name.is_empty() {
+            return Ok(());
+        }
+        let index = self
+            .names
+            .ok_or("entity-name donor dependencies require a reviewed edit/save policy")?;
+        let crate::references::Resolution::Unique(target) = index.resolve_name(name) else {
+            return Err(format!("{name}: missing/ambiguous donor name dependency"));
+        };
+        index.require(target.key)?;
+        validated.insert(name.to_owned(), target.key);
+        Ok(())
+    }
     fn names(
         &self,
         bytes: &[u8],
@@ -660,17 +758,7 @@ impl DependencyScope<'_> {
             let name = strings
                 .get(slot as usize)
                 .ok_or("invalid donor name index")?;
-            if name.is_empty() {
-                continue;
-            }
-            let index = self
-                .names
-                .ok_or("entity-name donor dependencies require a reviewed edit/save policy")?;
-            let crate::references::Resolution::Unique(target) = index.resolve_name(name) else {
-                return Err(format!("{name}: missing/ambiguous donor name dependency"));
-            };
-            index.require(target.key)?;
-            validated.insert(name.clone(), target.key);
+            self.name(name, validated)?;
         }
         Ok(())
     }
@@ -843,11 +931,36 @@ fn edit_entries(
     }
     let after_names = validate_entries(entries, strings)?;
     if !report.changes.is_empty() {
+        let leaf_only = report
+            .changes
+            .iter()
+            .all(|change| gameplay::leaf(&change.class_name));
         for name in before_names.keys().chain(after_names.keys()) {
-            if !peer(name) {
+            if !peer(name)
+                && !(leaf_only && (gameplay::leaf(name) || gameplay::retained_peer(name)))
+            {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
                 ));
+            }
+        }
+        if leaf_only {
+            gameplay::validate_owner(entries, strings)?;
+            // New peers are allowed only unchanged around non-geometric metadata edits.
+            for entry in &before_entries {
+                let name = entry.object.class(strings);
+                if !gameplay::leaf(name) {
+                    validate_object(&entry.object, strings)?;
+                    let after = entries
+                        .iter()
+                        .find(|e| e.object.class(strings) == name)
+                        .ok_or("gameplay metadata edit removed a retained peer")?;
+                    if entry.bytes(template) != after.bytes(template) {
+                        return Err(format!(
+                            "{name}: gameplay metadata edit changed a retained peer"
+                        ));
+                    }
+                }
             }
         }
         if bounds_change {

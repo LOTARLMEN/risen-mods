@@ -36,7 +36,14 @@ Out of scope: non-entity GUID schemas (`editor-core-world-dependencies` 3.1), CL
 
 ## Resume point — 2026-10-23
 
-Tasks 1.1 and 2.1 are complete under the accepted legacy-enum policy. Continue at 2.2:
-review Item/Interaction peer dependencies for the first Book/Letter/Recipe/CastInfo operations,
-then the remaining gameplay groups. `notes/property-set-inventory.md` records the mounted
-70-class census and limits. No new structural edit profiles have been enabled yet.
+Tasks 1.1 and 2.1 are complete under the accepted legacy-enum policy. Task 2.2 now supports
+Book/Letter/Recipe/CastInfo edits with strict retained-peer policies, project references and exact
+layout/owner checks. All 471 real owners and 32 cross-document cycles passed; 371 workspace tests.
+Four manual-test TPLEs are staged, not installed or user-confirmed. Continue 2.2 with editing
+Item/Interaction themselves, then Lock/Inventory/StateGraph and remaining gameplay groups;
+physics/navigation/bounds tasks remain open. See `notes/gameplay-property-sets.md` and
+`notes/property-set-inventory.md`; the full objective is unchanged.
+
+User requested a break after this checkpoint. Item/Interaction investigation and dependency
+groundwork are saved in `notes/gameplay-base-review.md`; these two edit profiles remain disabled.
+Resume their schema/owner/final-transaction dependency guards before enabling add/remove/replace.
