@@ -54,6 +54,11 @@
       `check_inventory_schema`, 3097/3097 corpus sets valid (3 stack layouts, slot v3/v2).
       Slots 10/11/12 are head/body/helmet visuals, unrelated to stack EquipSlot. Not editable;
       next consumers/owner/template policy. `notes/gameplay-inventory-review.md`.
+      Inventory step 2 (2026-10-24): native consumers `tools/check-gameplay-inventory.py`:
+      40 Game.dll lookups, unchecked only in FilterStackIndex and Attach/DetachItemFromSkeleton
+      (an NPC without Inventory can crash); Script.dll accessors and OpenLoot read a missing
+      Inventory as empty; 354 Script_Game consumers. Next: step 3 policy (NPC requires
+      Inventory, container loot scripts, Item targets, save envelope), then enable + cycles.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

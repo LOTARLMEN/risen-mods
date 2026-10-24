@@ -62,11 +62,31 @@ slot v3 = Template only, index 1..14 increasing, non-null; slot v2 = n <= 15 and
 4-field layout with empty Item/CachedItem/Slot. Refuses everything the native reader would
 drop, truncate or overflow. 2 unit tests; 389 workspace tests.
 
+## Native consumers (step 2, `tools/check-gameplay-inventory.py`, `native-check.json`)
+
+- GetPropertySet(0x1f) sites (both `mov edx,1Fh` and `lea edx,[reg+1Fh]` forms): Game.dll 40,
+  Engine.dll none. Game.dll null-checks the result everywhere except three functions:
+  `gCInventoryList::FilterStackIndex` 0x858943 (inventory GUI list of the connected
+  character, dereferences +0x38 directly) and `gCInventorySlot::DetachItemFromSkeleton`
+  0x8cbe97 / `AttachItemToSekelton` 0x8cc190 (character holding items: GetStackFromSlot on the
+  looked-up PS). So a character (NPC) without Inventory can crash in native code.
+- Script.dll: 94 functions — the PSInventory accessors plus PSCastInfo::Consume and
+  GUI2::OpenLoot. A scan found a null-checked lookup in every accessor; OpenLoot checks the
+  loot target's Inventory before GetStackCount (reviewed by hand). Script access to a
+  missing Inventory therefore reads as empty.
+- Script_Game.dll: 354 functions import PSInventory, 103 of them interaction scripts
+  (chests, cupboards, sarcophagi, crafting stations, animals/monsters for plunder, ...).
+  Most read the actor's (player's) inventory; whose inventory each one reads is not
+  separated yet.
+
 ## Next (edit policy, not done)
 
-Native/script consumers of the inventory (Script.dll PSInventory accessors, trade/plunder
-generation, NPC equipment from slots 10..12), owner rules (NPC and container profiles,
-Lock/Interaction scripts that read it), Item-template requirement for stack and slot
-targets at plan time and in the final merged save, save envelope (relevance 2), and
-whether legacy layouts may be donors. Only after that enable the profile and run real-owner
-no-op/replace/add/remove cycles.
+- Owner rule: gCNPC_PS requires gCInventory_PS (all 2696 NPC owners have it; the three
+  unchecked native sites). Container removal: survey the Interaction scripts of the 401
+  non-NPC owners and refuse removal where a loot script uses the target's inventory.
+- Item-template requirement for stack and slot targets at plan time and in the final merged
+  save (extend `item_template_targets` with the parsed class data); missing stock targets
+  refuse as donors, like the missing Lock key.
+- Save envelope (relevance 2) as for Item; whether legacy layouts and slot v2 may be donors;
+  retained peers for Inventory-only edits. Then enable the profile and run real-owner
+  no-op/replace/add/remove cycles.

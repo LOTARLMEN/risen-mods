@@ -5,6 +5,7 @@
 ## 2026-10-24
 
 - 10:18 — Inventory, шаг 1 (OpenSpec 2.2): разобран native gCInventory_PS — u16 212, массив стаков v2 и слоты v3 (индекс + запись; при загрузке сохраняются только 1..14) или старые v2 (позиционные, без проверки n ≤ 15); загрузка выбрасывает стаки с Amount 0 и пустым/удалённым шаблоном; Amount/SelectLimit/Selection — 21-битные поля. Строгая read-only схема check_inventory_schema и пример inventory_survey: 3097/3097 наборов валидны (3 раскладки стаков), слоты 10/11/12 — голова/тело/шлем, не связаны с EquipSlot. 389 workspace tests. Профиль Inventory не включён; далее потребители/владельцы/политика шаблонов. Игра не менялась.
+- 10:52 — Шаг 1 закоммичен (4de2fb3). Inventory, шаг 2: native-потребители, tools/check-gameplay-inventory.py (SHA256 модулей, байты версии/relevance/фильтров загрузки). 40 обращений к Inventory в Game.dll; без проверки на null только FilterStackIndex (GUI-список) и Attach/DetachItemFromSkeleton — NPC без Inventory может уронить игру. Accessor'ы Script.dll и OpenLoot читают отсутствующий Inventory как пустой; 354 потребителя в Script_Game (103 interaction-скрипта). Политика ещё не включена; далее шаг 3 (NPC требует Inventory, loot-скрипты контейнеров, Item-цели, save envelope). Игра не менялась.
 
 ## 2026-10-23
 
