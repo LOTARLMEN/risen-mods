@@ -109,7 +109,7 @@ Reports and workspace log: `build/tests/gameplay-base-development/`.
    (60 attempts per operation, `base-check.json`): 240/240 no-ops exact, 58 layer Item removals,
    36 Interaction additions; template Item removals blocked by creator/incoming references;
    other refusals are unreviewed peers (lights, StateGraph, Mover, BodyPart, Animation, ...).
-4. Done 2026-10-23: `examples/gameplay_base_check GAME [LIMIT]` (release, ~37 min) runs every
+4. Done 2026-10-23: `examples/gameplay_base_check GAME [LIMIT]` (release, ~37 min sequential; parallel since 2026-10-24) runs every
    real owner (layer 2452 Item / 7427 Interaction, template 713 / 1321): no-op must keep the
    bytes, removal must equal the document minus that set, a changed replacement (2 layer +
    2 template donors) must differ only inside the set; 40 additions per kind/class undo exactly

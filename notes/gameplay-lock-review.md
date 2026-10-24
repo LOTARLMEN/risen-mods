@@ -70,7 +70,7 @@ balance for new donors. Corpus: 354/354 schema-valid, 351 consistent. 2 unit tes
 5. Save envelope: adding Lock to a layer entity needs SaveGameRelevant=1 (all 343 owners), to a
    template flags[1], [3], [4] = 1 (all 11); flags and unknown_b3 are never rewritten.
 
-## Corpus census (`examples/gameplay_lock_check`, `cycles.json`, ~1 min)
+## Corpus census (`examples/gameplay_lock_check`, `cycles.json`, ~30 s parallel)
 
 All 354 owners: 350 exact no-ops (refused: 3 inconsistent templates, 1 missing key), 354 changed
 replacements touching only the Lock, 80 add/remove cycles through real plans (40 layer, 40
