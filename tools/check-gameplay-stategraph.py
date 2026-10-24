@@ -71,12 +71,29 @@ def main():
     imports = {rva: n for rva, n in sg.iat.items() if 'PSStateGraph' in n}
     ctor = {rva for rva, n in sg.iat.items() if n.endswith('??0bCString@@QEAA@PEBD@Z')}
     assert len(ctor) == 1, ctor
+    get_entity = {rva for rva, n in sg.iat.items() if n.endswith('?GetEntity@Entity@@SA?AV1@VbCString@@@Z')}
+    assert len(get_entity) == 1, get_entity
 
     def literal(rva):
         off = sg.off(rva)
         return sg.d[off:sg.d.index(b'\0', off)].decode('ascii')
 
+    def argument(calls, i, rva):
+        # A bCString argument built from a literal by the nearest preceding bCString(char const *)
+        # call: `lea rdx,[rip+literal]` within 32 bytes before it (the nearest one).
+        prior = [r for r, t in calls[:i] if t in ctor and rva - r < 48]
+        if prior:
+            start = prior[-1]
+            window = sg.d[sg.off(start - 32):sg.off(start)]
+            for j in range(len(window) - 7, -1, -1):
+                if window[j:j + 3] == b'\x48\x8d\x15':
+                    return literal(start - 32 + j + 7 + struct.unpack_from('<i', window, j + 3)[0])
+        return None
+
     consumers = collections.defaultdict(lambda: collections.defaultdict(set))
+    # Entities the consumers look up by name (Entity::GetEntity(bCString)): quest callbacks
+    # address doors, gates and winches this way, invisible to data references.
+    entities = collections.defaultdict(set)
     unresolved = []
     for name, _, va, rs, ro in sg.secs:
         if not name.startswith(b'.text'):
@@ -86,31 +103,27 @@ def main():
             rva = va + m.start()
             calls.append((rva, rva + 6 + struct.unpack_from('<i', sg.d, ro + m.start() + 2)[0]))
         for i, (rva, target) in enumerate(calls):
-            if target not in imports:
-                continue
             symbol = sg_exports[bisect.bisect_right(sg_keys, rva) - 1][1]
             function = symbol[1:symbol.index('@@')]
+            if target in get_entity:
+                entities[function].add(argument(calls, i, rva))
+                continue
+            if target not in imports:
+                continue
             method = next(m for m in METHODS if f'?{m}@PSStateGraph' in imports[target])
             if method == 'ClearPath':
                 consumers[function][method].add('')
                 continue
-            # The name argument is a bCString built from a literal by the nearest preceding
-            # bCString(char const *) call: `lea rdx,[rip+literal]` within 16 bytes before it.
-            prior = [r for r, t in calls[:i] if t in ctor and rva - r < 48]
-            text = None
-            if prior:
-                start = prior[-1]
-                window = sg.d[sg.off(start - 16):sg.off(start)]
-                for j in range(len(window) - 7, -1, -1):
-                    if window[j:j + 3] == b'\x48\x8d\x15':
-                        text = literal(start - 16 + j + 7 + struct.unpack_from('<i', window, j + 3)[0])
-                        break
+            text = argument(calls, i, rva)
             if text is None:
                 unresolved.append(f'{function}:{method}@{rva:#x}')
             else:
                 consumers[function][method].add(text)
     assert len(consumers) == 59, len(consumers)
     assert not unresolved, unresolved
+    entities = {f: v for f, v in entities.items() if f in consumers}
+    assert all(None not in v for v in entities.values()), entities
+    entity_names = sorted(set().union(*entities.values()))
     names = collections.Counter(n for methods in consumers.values() for v in methods.values() for n in v if n)
     interaction = sorted(c for c in consumers if c.split('_')[0] in ('CanInteract', 'Interact', 'PreInteract', 'Telekinesis'))
     report = dict(
@@ -121,10 +134,13 @@ def main():
         script_game_consumers={f: {m: sorted(v) for m, v in sorted(ms.items())} for f, ms in sorted(consumers.items())},
         script_game_interaction_consumers=interaction,
         state_names=dict(names.most_common()),
+        script_game_entity_lookups={f: sorted(v) for f, v in sorted(entities.items())},
+        entity_names=entity_names,
         summary=f'version 1, save relevance 1; 1 Game.dll lookup (TriggerState, null-checked); '
                 f'{sum(map(len, script_sites.values()))} Script.dll lookups in {len(script_sites)} PSStateGraph accessors, '
                 f'all null-checked; unknown names fail closed; {len(consumers)} Script_Game consumers '
-                f'({len(interaction)} interaction/telekinesis scripts), {len(names)} state names')
+                f'({len(interaction)} interaction/telekinesis scripts), {len(names)} state names, '
+                f'{len(entity_names)} entity names looked up by {len(entities)} consumers')
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(report['summary'])

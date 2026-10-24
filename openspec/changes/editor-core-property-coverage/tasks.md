@@ -85,6 +85,17 @@
       (45 Game.dll lookups, 5 more Script.dll wrappers, all null-checked; policy unchanged).
       Next: step 3 policy (scripted owners require the named states, renames vs saves and
       TriggerState references), then enable + cycles.
+      StateGraph step 3 (2026-10-24): profile enabled. Owner survey
+      `examples/state_graph_owner_survey`; tool now also lists the 100 entity names consumers
+      look up (Entity::GetEntity). Donors: strict schema + fully resolved graph (641/736 stock).
+      TriggerState targets must have a StateGraph (plan + final save); replacement keeps every
+      state name; addition carries the names of 32 owner Interaction scripts, uses the Item save
+      envelope, PlayAni needs eCMover_PS; removal refused for scripted owners, 20 script-looked-up
+      names and any referenced owner (isolation guard). Census `gameplay_state_graph_check`
+      (70 s): 634 no-ops, 616 changed replacements, 137 removals, 80 additions exact, the rest
+      policy refusals; script tables match consumers.json; Lock/Inventory censuses identical.
+      Item/Interaction census not rerun (StateGraph is now a retained peer there).
+      `notes/gameplay-stategraph-review.md`. Next: remaining gameplay classes.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

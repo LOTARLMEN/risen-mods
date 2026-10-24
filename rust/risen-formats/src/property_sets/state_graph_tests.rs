@@ -435,3 +435,109 @@ fn legacy_layouts_read() {
     assert!(data.default_resolves());
     assert_eq!(data.actions().count(), 2);
 }
+
+fn play_ani(strings: &mut Vec<String>) -> PropertyObject {
+    let name = text(strings, "Open");
+    object(
+        strings,
+        "gCStateGraphActionPlayAni",
+        &[
+            ("TimeOffset", "float", 0f32.to_le_bytes().to_vec()),
+            ("Animation", "bCString", name),
+            ("Wait", "bool", vec![1]),
+            ("PauseAnimation", "bool", vec![0]),
+            ("StopAnimation", "bool", vec![0]),
+            ("EventType", EVENT_TYPE.1, event(0)),
+            ("EventFilter", EVENT_FILTER.1, vec![]),
+        ],
+        action_data(&[]),
+    )
+}
+
+/// Fully resolved graph over `names` (each state follows the next, cyclically, and the first
+/// one switches trigger target 0 to "Up"), optionally playing an animation in the first state.
+pub(in crate::property_sets) fn resolved_graph(
+    strings: &mut Vec<String>,
+    names: &[&str],
+    animated: bool,
+) -> PropertyObject {
+    let states: Vec<_> = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let next = names[(i + 1) % names.len()];
+            let mut actions = vec![follow(strings, next, &[])];
+            if i == 0 {
+                actions.push(trigger_state(strings, 0, "Up"));
+                if animated {
+                    actions.push(play_ani(strings));
+                }
+            }
+            state(strings, name, &actions, &[next])
+        })
+        .collect();
+    graph(strings, names[0], &states, &[])
+}
+
+#[test]
+fn donor_policy_refuses_unresolved_stock_shapes() {
+    let mut strings = Vec::new();
+    let o = resolved_graph(&mut strings, &["Closed", "Opened"], true);
+    let data = validate_state_graph_donor(&o, &strings).unwrap();
+    assert_eq!(
+        data.trigger_state_targets().into_iter().collect::<Vec<_>>(),
+        [[7; 16]]
+    );
+    assert!(data.plays_animations());
+    assert_eq!(
+        data.state_names().into_iter().collect::<Vec<_>>(),
+        ["Closed", "Opened"]
+    );
+    // The stock-tolerated door: DefaultState "Wait" and an out-of-range index.
+    let o = door(&mut strings);
+    let error = validate_state_graph_donor(&o, &strings).unwrap_err();
+    assert!(error.contains("DefaultState"), "{error}");
+    let open = follow(&mut strings, "Opened", &[]);
+    let stale = trigger_state(&mut strings, 3, "Up");
+    let closed = state(&mut strings, "Closed", &[open, stale], &[]);
+    let back = follow(&mut strings, "Closed", &[]);
+    let opened = state(&mut strings, "Opened", &[back], &[]);
+    let o = graph(&mut strings, "Closed", &[closed, opened.clone()], &[]);
+    let error = validate_state_graph_donor(&o, &strings).unwrap_err();
+    assert!(error.contains("target index outside"), "{error}");
+    // FollowStateName naming no state, empty TriggerStateName.
+    let lost = follow(&mut strings, "", &[]);
+    let closed = state(&mut strings, "Closed", &[lost], &[]);
+    let o = graph(&mut strings, "Closed", &[closed, opened.clone()], &[]);
+    let error = validate_state_graph_donor(&o, &strings).unwrap_err();
+    assert!(error.contains("FollowStateName"), "{error}");
+    let unnamed = trigger_state(&mut strings, -1, "");
+    let closed = state(&mut strings, "Closed", &[unnamed], &[]);
+    let o = graph(&mut strings, "Closed", &[closed, opened], &[]);
+    let error = validate_state_graph_donor(&o, &strings).unwrap_err();
+    assert!(error.contains("empty TriggerStateName"), "{error}");
+    // A null TriggerTargets entry (valid flag 0).
+    let mut o = resolved_graph(&mut strings, &["A"], false);
+    let p = o
+        .body
+        .as_mut()
+        .unwrap()
+        .props
+        .list
+        .iter_mut()
+        .find(|p| strings[p.name.0 as usize] == "TriggerTargets")
+        .unwrap();
+    p.value = [
+        vec![1],
+        2u32.to_le_bytes().to_vec(),
+        vec![1, 0, 1],
+        vec![7; 16],
+        vec![0; 4],
+        vec![1, 0, 0],
+    ]
+    .concat();
+    let data = check_state_graph_schema(&o, &strings).unwrap();
+    assert_eq!(data.trigger_targets, [Some([7; 16]), None]);
+    let error = validate_state_graph_donor(&o, &strings).unwrap_err();
+    assert!(error.contains("null TriggerTargets"), "{error}");
+}

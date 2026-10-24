@@ -2,8 +2,8 @@
 
 OpenSpec `editor-core-property-coverage` 2.2, StateGraph group. Step 1 (2026-10-24): native
 layout and read-only strict schema `property_sets::state_graph::check_state_graph_schema`.
-Step 2 (2026-10-24): native consumers, `tools/check-gameplay-stategraph.py`. Not editable yet;
-next: the edit policy (step 3).
+Step 2 (2026-10-24): native consumers, `tools/check-gameplay-stategraph.py`. Step 3
+(2026-10-24): edit profile enabled (see "Edit policy").
 
 ## Native (Game.dll)
 
@@ -103,3 +103,51 @@ workspace tests.
 - The 2026-10-24 recheck also found that the Inventory step 2 pattern missed sites with register
   saves between the argument and the call; Inventory is now 45 Game.dll / 99 Script.dll sites,
   all extra ones null-checked (`notes/gameplay-inventory-review.md`). Lock (0x38) had no misses.
+
+## Owner survey (step 3, `examples/state_graph_owner_survey`, `owners.json`)
+
+- Peers of the 736 owners: CollisionShape 527, Illuminated 507, Mover 426, Mesh 326,
+  Interaction 323, RigidBody 263, NavOffset 226, Door 205, NavHelper 178, Billboard 169,
+  Animation 161, CollisionCircle 95, Lock 67, Inventory 21, Decal 21.
+- Interaction scripts of the consumer list against the owner's own states: 32 scripts are used
+  only by owners with a graph, and every owner has all their names except 5 stock levers (Lever
+  scripts, graph without Up/Down). Interact_Magic_Lock is also used by 287 owners without a graph
+  (chests); StartBossFight by 2 (it addresses a converter by name).
+- TriggerState targets: 527 name a state of the target graph, 9 name none, 13 missing/ambiguous
+  targets, 9 null entries, 168 actions without TriggerTargets (natively a no-op); no resolved
+  target lacks a StateGraph.
+- Incoming references to owners: only creator links and other graphs' TriggerTargets (422
+  owners referenced); no entity-name references in data.
+- Of the 100 entity names the consumers look up with Entity::GetEntity, 17 are unique StateGraph
+  owners and 3 more are shared names with an owner among them (quest doors, gates, winches,
+  converters); the rest are NPCs/helpers.
+- PlayAni (eCMover_PS::StartAnimation through a null-checked cast, unknown animation null-checked
+  too): 426 graphs with a Mover, 3 Testlevel graphs without.
+- Donor policy over stock sets: 641 donors; refused 50 null TriggerTargets entry, 32 DefaultState
+  naming no state, 6 empty FollowStateName, 5 out-of-range target index, 2 empty TriggerStateName.
+
+## Edit policy (step 3, enabled 2026-10-24)
+
+- Donors (`state_graph::validate_state_graph_donor`): strict schema plus a fully resolved graph
+  (DefaultState and every FollowStateName name a state, nonempty TriggerStateName, indices inside
+  TriggerTargets, no null target). Stock sets outside it may be replaced or removed, not copied.
+- TriggerTargets are rebound like every eCEntityProxy; every TriggerState target (its index or all
+  entries) must have gCStateGraph_PS at plan time and in the final merged save (guard
+  `required_state_graph_targets`). Whether the target graph has the named state is not checked
+  (natively an unknown name is ignored; 9 stock actions do that).
+- Replacement keeps every state name of the replaced graph (save games restore the current state
+  by name; scripts and other graphs' TriggerState actions name states).
+- Addition: every name the owner's Interaction scripts use (`STATE_GRAPH_SCRIPTS`, 32 scripts,
+  checked against `consumers.json` by the census); the save envelope of Item/Lock/Inventory
+  (layer SaveGameRelevant 1, template flags 1/3/4); PlayAni requires eCMover_PS unless the replaced
+  graph already animated without one.
+- Removal: refused when an owner Interaction script needs the graph, when Script_Game looks the
+  owner up by name (`STATE_GRAPH_SCRIPT_ENTITIES`), and through the isolation guard when anything
+  references the owner (TriggerTargets, creator, names); needs the project snapshot.
+- Peers retained unchanged for StateGraph-only edits: Animation, Mover, Door, NavHelper plus the
+  generic geometry peers and the gameplay/retained classes. StateGraph is now itself a retained
+  gameplay class around Item/Interaction/Lock/Inventory edits; an Interaction edit rechecks that
+  scripted owners keep a graph.
+- Not covered: effect names (StartEffect), animation names (PlayAni) and script names are copied
+  as strings without a resource check. Only the PlayAni lookup is shown null-checked above; the
+  StartEffect and script lookups are not reviewed here. Stock donors only carry stock names.

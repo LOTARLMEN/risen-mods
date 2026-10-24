@@ -33,9 +33,168 @@ pub(super) fn inventory(class: &str) -> bool {
     class == "gCInventory_PS"
 }
 
+pub(super) fn state_graph(class: &str) -> bool {
+    class == "gCStateGraph_PS"
+}
+
 /// Every gameplay class with an enabled edit profile.
 pub(super) fn editable(class: &str) -> bool {
-    leaf(class) || base(class) || lock(class) || inventory(class)
+    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class)
+}
+
+/// Peers of the 736 StateGraph owners outside the generic/gameplay peer lists, retained
+/// unchanged only when every change is the StateGraph itself. The graph drives them by name
+/// (PlayAni -> eCMover_PS::StartAnimation, null-checked) and Game.dll reads no StateGraph from
+/// them (tools/check-gameplay-stategraph.py, notes/gameplay-stategraph-review.md).
+pub(super) fn state_graph_peer(class: &str) -> bool {
+    matches!(
+        class,
+        "eCAnimation_PS" | "eCMover_PS" | "gCDoor_PS" | "gCNavHelper_PS"
+    )
+}
+
+/// Interaction scripts that query or switch the owner's own graph by literal state names
+/// (Script_Game PSStateGraph consumers, `consumers.json` of tools/check-gameplay-stategraph.py).
+/// Every mounted owner using one has a StateGraph; all but 5 stock levers have every name
+/// (examples/state_graph_owner_survey). Without the graph or a name the script silently does
+/// nothing (a lever that never moves, a door that never opens). Interact_Magic_Lock (also used
+/// by 287 owners without a graph) and the quest callbacks that look entities up by name are
+/// not owner rules.
+const STATE_GRAPH_SCRIPTS: &[(&str, &[&str])] = &[
+    ("CanInteract_BlueBarrier", &["Closed"]),
+    ("CanInteract_Magic_WinchSpun", &["Spun"]),
+    ("CanInteract_Player_ChestPirateTreasure", &["Up"]),
+    ("CanInteract_Player_DestructableDoor", &["Destroyed"]),
+    ("CanInteract_Player_Keyhole", &["Locked"]),
+    ("CanInteract_Player_Lever", &["Down", "Up"]),
+    ("CanInteract_Player_PirateTreasure", &["Down"]),
+    ("CanInteract_Player_Sarcophagus_Trap", &["Wait"]),
+    ("CanInteract_Player_SwingDoor", &["Closed", "Opened"]),
+    ("CanInteract_Player_TouchBarrier", &["Closed"]),
+    ("CanInteract_Player_WinchJammed", &["Released"]),
+    ("CanInteract_Player_WinchReleased", &["Released"]),
+    ("CanInteract_Player_WinchSpun", &["Spun"]),
+    ("CanInteract_RedBarrier", &["Closed"]),
+    ("GetFocusDestroyedPriority", &["Destroyed"]),
+    ("Interact_BlueBarrier", &["Destroyed"]),
+    ("Interact_Player_DestructableDoor", &["Destroyed"]),
+    ("Interact_Player_Keyhole", &["Unlocked"]),
+    ("Interact_Player_Lever", &["Down", "Up"]),
+    ("Interact_Player_PirateTreasure", &["Up"]),
+    ("Interact_Player_Sarcophagus_Trap", &["Destroyed"]),
+    ("Interact_Player_SwingDoor", &["Closed", "Opened"]),
+    ("Interact_Player_WinchReleased", &["Spun"]),
+    ("Interact_Player_WinchSpun", &["Released"]),
+    ("Interact_RedBarrier", &["Destroyed"]),
+    ("OnAttachSlot", &["Opened"]),
+    ("OnDetachSlot", &["Closed"]),
+    ("OnIntersectFireDispenser", &["Fire"]),
+    ("OnIntersectsNPCWalkTrigger", &["On"]),
+    ("OnToucheBlades", &["Off", "On"]),
+    ("Telekinesis_Lever", &["Up"]),
+    ("Telekinesis_WinchSpun", &["Released"]),
+];
+
+/// Exposed for the corpus census (examples/gameplay_state_graph_check.rs).
+pub fn state_graph_scripts() -> &'static [(&'static str, &'static [&'static str])] {
+    STATE_GRAPH_SCRIPTS
+}
+
+/// Names of mounted StateGraph owners that Script_Game consumers look up with
+/// Entity::GetEntity before switching or querying their graph (quest doors, gates, winches and
+/// converters; 17 unique names plus 3 shared with other entities). These references are not in
+/// the data, so such an owner keeps its graph.
+const STATE_GRAPH_SCRIPT_ENTITIES: &[&str] = &[
+    "EVT_Converter_Altar_TitanDungeon_MagicBarrier",
+    "EVT_Converter_TitanEntranceDoor",
+    "EVT_Converter_Trigger2Opened_TitanMainDoor",
+    "MainDoor_Monastery",
+    "Obj_EVT_Big_Gate_GregsBigTreasure",
+    "Obj_EVT_Big_Gate_Oldmine",
+    "Obj_EVT_Door_Magic_Red_Small_Cyrus",
+    "Obj_EVT_Door_Monastery_Secret_StoryLibrary",
+    "Obj_EVT_Door_Temple_01_AltarRoom",
+    "Obj_EVT_Door_Temple_01_Drawbridge",
+    "Obj_EVT_Door_Temple_03_HunterParty",
+    "Obj_EVT_Drawbridge_01_Crypt",
+    "Obj_EVT_DungeonTitan_MainGate_LeftSide",
+    "Obj_EVT_Lever_StoryLibrary",
+    "Obj_EVT_Squasher_01_TitanMainGate",
+    "Obj_EVT_Wall_Lizard_01",
+    "Obj_EVT_Winch_State_Crypt",
+    "Obj_EVT_Winch_TitanDungeon_LeftWing",
+    "Obj_EVT_Winch_TitanDungeon_RightWing",
+    "StoryEvent_OldmineEntrance",
+];
+
+/// Exposed for the corpus census.
+pub fn state_graph_script_entities() -> &'static [&'static str] {
+    STATE_GRAPH_SCRIPT_ENTITIES
+}
+
+/// Removing a StateGraph: the owner must not be looked up by name from scripts. Incoming GUID
+/// references (other graphs' TriggerTargets, creator links) are refused by the isolation guard.
+pub(super) fn validate_state_graph_removal(owner_name: &str) -> Result<()> {
+    if STATE_GRAPH_SCRIPT_ENTITIES.contains(&owner_name) {
+        return Err(format!(
+            "gCStateGraph_PS: {owner_name} is switched by name from Script_Game quest scripts"
+        ));
+    }
+    Ok(())
+}
+
+/// Added or replaced StateGraph (`before` = the replaced set, None for an addition):
+/// - a replacement keeps every state name: the save game restores the current state by name
+///   (ReadSaveGame 0x981ba0), and scripts and other graphs' TriggerState actions address states
+///   by name, so a renamed or dropped state silently stops them;
+/// - an addition carries every name the owner's Interaction scripts use;
+/// - PlayAni needs the owner's eCMover_PS (all but 3 Testlevel graphs), unless the replaced
+///   graph already played animations without one.
+pub(super) fn validate_state_graph_change(
+    before: Option<&Entry>,
+    entries: &[Entry],
+    strings: &[String],
+) -> Result<()> {
+    let get = |class: &str| entries.iter().find(|e| e.object.class(strings) == class);
+    let Some(after) = get("gCStateGraph_PS") else {
+        return Ok(());
+    };
+    let data = super::state_graph::check_state_graph_schema(&after.object, strings)?;
+    let names = data.state_names();
+    let old = before
+        .map(|b| super::state_graph::check_state_graph_schema(&b.object, strings))
+        .transpose()?;
+    match &old {
+        Some(old) => {
+            if let Some(name) = old.state_names().into_iter().find(|n| !names.contains(n)) {
+                return Err(format!(
+                    "gCStateGraph_PS: replacement drops state {name:?} (save games, scripts and TriggerState actions name it)"
+                ));
+            }
+        }
+        None => {
+            if let Some(interaction) = get("gCInteraction_PS") {
+                for script in interaction_scripts(interaction, strings)? {
+                    let Some((_, needed)) = STATE_GRAPH_SCRIPTS.iter().find(|(s, _)| *s == script)
+                    else {
+                        continue;
+                    };
+                    if let Some(name) = needed.iter().find(|n| !names.contains(*n)) {
+                        return Err(format!(
+                            "gCInteraction_PS script {script} needs state {name:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if data.plays_animations()
+        && get("eCMover_PS").is_none()
+        && !old.is_some_and(|o| o.plays_animations())
+    {
+        return Err("gCStateGraph_PS: PlayAni requires eCMover_PS".into());
+    }
+    Ok(())
 }
 
 /// Peers of the 2696 NPC and 401 container Inventory owners, retained unchanged only when every
@@ -579,10 +738,31 @@ fn interaction_scripts(entry: &Entry, strings: &[String]) -> Result<Vec<String>>
     Ok(out)
 }
 
+/// Read-only script names of a strictly valid Interaction set, for corpus surveys.
+pub fn interaction_script_names(
+    object: &PropertyObject,
+    strings: &[String],
+) -> Result<Vec<String>> {
+    let body = object.body.as_ref().ok_or("empty property set")?;
+    interaction_scripts(
+        &Entry {
+            version: body.class_version,
+            class: None,
+            object: object.clone(),
+            magic: 0,
+        },
+        strings,
+    )
+}
+
 /// `changed`: classes the edit adds/removes/replaces. When it touches Interaction or the
 /// Lock/Inventory, the script rules are rechecked on the strictly validated Interaction; other
 /// edits keep these sets byte-identical.
-pub(super) fn validate_owner(entries: &[Entry], strings: &[String], changed: &[&str]) -> Result<()> {
+pub(super) fn validate_owner(
+    entries: &[Entry],
+    strings: &[String],
+    changed: &[&str],
+) -> Result<()> {
     let get = |class: &str| entries.iter().find(|e| e.object.class(strings) == class);
     let touched = |class: &str| changed.contains(&class) || changed.contains(&"gCInteraction_PS");
     // Every mounted Item/Lock/Inventory owner has an Interaction; Dialog/NavOffset/Damage only
@@ -612,9 +792,14 @@ pub(super) fn validate_owner(entries: &[Entry], strings: &[String], changed: &[&
     if get("gCInventory_PS").is_some() && get("gCItem_PS").is_some() {
         return Err("gCInventory_PS: owner with gCItem_PS not reviewed".into());
     }
-    for (class, scripts) in [
-        ("gCLock_PS", LOCK_SCRIPTS),
-        ("gCInventory_PS", INVENTORY_SCRIPTS),
+    let state_graph_script = |s: &str| STATE_GRAPH_SCRIPTS.iter().any(|(n, _)| *n == s);
+    for (class, needs) in [
+        (
+            "gCLock_PS",
+            &(|s: &str| LOCK_SCRIPTS.contains(&s)) as &dyn Fn(&str) -> bool,
+        ),
+        ("gCInventory_PS", &|s: &str| INVENTORY_SCRIPTS.contains(&s)),
+        ("gCStateGraph_PS", &state_graph_script),
     ] {
         if get(class).is_some() || !touched(class) {
             continue;
@@ -622,7 +807,7 @@ pub(super) fn validate_owner(entries: &[Entry], strings: &[String], changed: &[&
         if let Some(interaction) = get("gCInteraction_PS") {
             if let Some(script) = interaction_scripts(interaction, strings)?
                 .into_iter()
-                .find(|s| scripts.contains(&s.as_str()))
+                .find(|s| needs(s))
             {
                 return Err(format!("gCInteraction_PS script {script} requires {class}"));
             }

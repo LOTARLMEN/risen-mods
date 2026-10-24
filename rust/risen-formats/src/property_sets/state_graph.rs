@@ -8,7 +8,7 @@ use crate::{
 };
 #[cfg(test)]
 #[path = "state_graph_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -618,4 +618,71 @@ pub fn check_state_graph_schema(
         touch_filters,
         trigger_filters,
     })
+}
+
+impl StateGraphData {
+    pub fn state_names(&self) -> std::collections::BTreeSet<&str> {
+        self.states.iter().map(|s| s.name.as_str()).collect()
+    }
+    /// Entities whose StateGraph a TriggerState action addresses (its index, or every entry for
+    /// a negative index; TriggerState 0x97d950 looks up their gCStateGraph_PS by name).
+    pub fn trigger_state_targets(&self) -> std::collections::BTreeSet<[u8; 16]> {
+        let mut out = std::collections::BTreeSet::new();
+        for action in self
+            .actions()
+            .filter(|a| a.class == "gCStateGraphActionTriggerState")
+        {
+            match action.target_index {
+                Some(i) if i >= 0 => {
+                    out.extend(self.trigger_targets.get(i as usize).copied().flatten())
+                }
+                _ => out.extend(self.trigger_targets.iter().copied().flatten()),
+            }
+        }
+        out
+    }
+    pub fn plays_animations(&self) -> bool {
+        self.actions()
+            .any(|a| a.class == "gCStateGraphActionPlayAni")
+    }
+}
+
+/// Edit donors (notes/gameplay-stategraph-review.md): the strict schema plus a fully resolved
+/// graph — DefaultState, every FollowStateName naming a state of the graph, nonempty
+/// TriggerStateName, target indices inside TriggerTargets and no null TriggerTargets entry.
+/// Natively these are all skipped silently; stock sets with them may still be replaced or
+/// removed, but are not copied.
+pub fn validate_state_graph_donor(
+    object: &PropertyObject,
+    strings: &[String],
+) -> Result<StateGraphData> {
+    let data = check_state_graph_schema(object, strings)?;
+    if !data.default_resolves() {
+        return Err("gCStateGraph_PS: DefaultState names no state (not a reviewed donor)".into());
+    }
+    if data.out_of_range_indices() > 0 {
+        return Err(
+            "gCStateGraph_PS: target index outside TriggerTargets (not a reviewed donor)".into(),
+        );
+    }
+    if data.trigger_targets.iter().any(Option::is_none) {
+        return Err("gCStateGraph_PS: null TriggerTargets entry (not a reviewed donor)".into());
+    }
+    let names = data.state_names();
+    for action in data.actions() {
+        match (action.class.as_str(), action.state_name.as_deref()) {
+            ("gCStateGraphActionFollowState", Some(name)) if !names.contains(name) => {
+                return Err(format!(
+                    "gCStateGraph_PS: FollowStateName {name:?} names no state (not a reviewed donor)"
+                ));
+            }
+            ("gCStateGraphActionTriggerState", Some("")) => {
+                return Err(
+                    "gCStateGraph_PS: empty TriggerStateName (not a reviewed donor)".into(),
+                );
+            }
+            _ => {}
+        }
+    }
+    Ok(data)
 }

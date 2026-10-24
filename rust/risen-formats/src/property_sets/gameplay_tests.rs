@@ -369,3 +369,64 @@ fn inventory_owner_rules_follow_npc_sites_and_inventory_reading_scripts() {
         "{error}"
     );
 }
+
+#[test]
+fn state_graph_owner_rules_keep_names_scripts_and_mover() {
+    use super::super::state_graph::tests::resolved_graph;
+    let mut strings = Vec::new();
+    let mut lever = nested(&mut strings);
+    let script = intern(&mut strings, "Interact_Player_Lever").0;
+    let value = [vec![1, 0, 1], script.to_le_bytes().to_vec()].concat();
+    set_field(&mut strings, &mut lever, "InteractScript", value);
+    let lever = entry(interaction(&mut strings, 88, &[lever]));
+    let accessor = nested(&mut strings);
+    let plain = entry(interaction(&mut strings, 88, &[accessor]));
+    let up_down = entry(resolved_graph(&mut strings, &["Up", "Down"], false));
+    let on_off = entry(resolved_graph(&mut strings, &["On", "Off"], false));
+    let wider = entry(resolved_graph(
+        &mut strings,
+        &["Up", "Down", "Broken"],
+        false,
+    ));
+    let animated = entry(resolved_graph(&mut strings, &["Up", "Down"], true));
+    let mover = entry(object(&mut strings, "eCMover_PS", 1, Vec::new(), vec![]));
+    let changed: &[&str] = &["gCStateGraph_PS"];
+
+    // The lever script switches its own graph: it needs the graph and, when added, both names.
+    validate_owner(&[lever.clone(), up_down.clone()], &strings, changed).unwrap();
+    let error = validate_owner(std::slice::from_ref(&lever), &strings, changed).unwrap_err();
+    assert!(
+        error.contains("Interact_Player_Lever requires gCStateGraph_PS"),
+        "{error}"
+    );
+    validate_owner(std::slice::from_ref(&plain), &strings, changed).unwrap();
+    validate_state_graph_change(None, &[lever.clone(), up_down.clone()], &strings).unwrap();
+    let error =
+        validate_state_graph_change(None, &[lever.clone(), on_off.clone()], &strings).unwrap_err();
+    assert!(
+        error.contains("Interact_Player_Lever needs state"),
+        "{error}"
+    );
+    validate_state_graph_change(None, &[plain.clone(), on_off.clone()], &strings).unwrap();
+    // Replacements keep every state name (saves restore the current state by name).
+    validate_state_graph_change(Some(&up_down), &[plain.clone(), wider.clone()], &strings).unwrap();
+    let error =
+        validate_state_graph_change(Some(&wider), &[plain.clone(), up_down.clone()], &strings)
+            .unwrap_err();
+    assert!(error.contains("drops state \"Broken\""), "{error}");
+    // PlayAni drives eCMover_PS; a graph that already animated without one may stay so.
+    let error = validate_state_graph_change(None, &[plain.clone(), animated.clone()], &strings)
+        .unwrap_err();
+    assert!(error.contains("PlayAni requires eCMover_PS"), "{error}");
+    validate_state_graph_change(None, &[plain.clone(), animated.clone(), mover], &strings).unwrap();
+    validate_state_graph_change(
+        Some(&animated),
+        &[plain.clone(), animated.clone()],
+        &strings,
+    )
+    .unwrap();
+    // Quest scripts switch some owners by entity name.
+    validate_state_graph_removal("Obj_EVT_Lever_Test").unwrap();
+    let error = validate_state_graph_removal("MainDoor_Monastery").unwrap_err();
+    assert!(error.contains("by name"), "{error}");
+}

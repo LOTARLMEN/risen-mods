@@ -22,7 +22,10 @@ mod gameplay;
 mod gui;
 pub mod inventory;
 pub mod state_graph;
-pub use gameplay::{check_base_schema, check_lock_schema, inventory_scripts, lock_combination_count};
+pub use gameplay::{
+    check_base_schema, check_lock_schema, interaction_script_names, inventory_scripts,
+    lock_combination_count, state_graph_script_entities, state_graph_scripts,
+};
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -297,6 +300,11 @@ pub struct Report {
     pub required_item_templates: BTreeSet<[u8; 16]>,
     /// gCItem_PS was removed; saving requires an owner without incoming dependencies.
     pub removed_item: bool,
+    /// Entities a TriggerState action of the new StateGraph switches; they must keep
+    /// gCStateGraph_PS, also in the final merged save.
+    pub required_state_graph_targets: BTreeSet<[u8; 16]>,
+    /// gCStateGraph_PS was removed; saving requires an owner without incoming dependencies.
+    pub removed_state_graph: bool,
     /// Exact name -> target identity dependencies, preserved by the explicit name API.
     pub validated_name_references: BTreeMap<String, crate::references::Key>,
     pub bounds: Option<Bounds>,
@@ -312,9 +320,10 @@ impl Report {
             .iter()
             .any(|c| c.class_name == class && c.before.is_none() && c.after.is_some())
     }
-    /// Item/Lock/Inventory additions need the save envelope every mounted owner of them has.
+    /// Item/Lock/Inventory/StateGraph additions need the save envelope every mounted owner of
+    /// them has.
     fn added_saved(&self) -> Option<&'static str> {
-        ["gCItem_PS", "gCLock_PS", "gCInventory_PS"]
+        ["gCItem_PS", "gCLock_PS", "gCInventory_PS", "gCStateGraph_PS"]
             .into_iter()
             .find(|class| self.added(class))
     }
@@ -664,6 +673,9 @@ fn prepare(
     if gameplay::inventory(name) {
         inventory::validate_inventory_donor(&entry.object, &donor.strings)?;
     }
+    if gameplay::state_graph(name) {
+        state_graph::validate_state_graph_donor(&entry.object, &donor.strings)?;
+    }
     if !strings.starts_with(&donor.strings) {
         let mut remap = Remap::new(strings, &donor.strings);
         let mut f = |s: &mut StrRef| remap.remap(s);
@@ -770,6 +782,27 @@ fn prepare(
             ));
         }
         report.required_item_templates.insert(guid);
+    }
+    if gameplay::state_graph(name) {
+        // TriggerState 0x97d950 switches the target's own graph by name (null-checked, so a
+        // target without one silently does nothing); targets are rebound entity GUIDs here.
+        let data = state_graph::check_state_graph_schema(&entry.object, strings)?;
+        for guid in data.trigger_state_targets() {
+            let key = crate::references::Key {
+                namespace: crate::references::Namespace::Entity,
+                guid,
+            };
+            let index = scope
+                .index
+                .ok_or("TriggerState targets need a project reference snapshot")?;
+            if !index.require(key)?.classes.iter().any(|c| c == "gCStateGraph_PS") {
+                return Err(format!(
+                    "gCStateGraph_PS: TriggerState target {} has no gCStateGraph_PS",
+                    crate::props::format_guid(&guid, true)
+                ));
+            }
+            report.required_state_graph_targets.insert(guid);
+        }
     }
     Ok(entry)
 }
@@ -920,6 +953,8 @@ fn edit_entries(
         validated_template_references: BTreeSet::new(),
         required_item_templates: BTreeSet::new(),
         removed_item: false,
+        required_state_graph_targets: BTreeSet::new(),
+        removed_state_graph: false,
         validated_name_references: BTreeMap::new(),
         bounds: None,
         conservative_aggregate_bounds: false,
@@ -956,6 +991,9 @@ fn edit_entries(
             if gameplay::inventory(name) {
                 inventory::check_inventory_schema(&entries[i].object, strings)?;
             }
+            if gameplay::state_graph(name) {
+                state_graph::check_state_graph_schema(&entries[i].object, strings)?;
+            }
         }
         let before = index.map(|i| entries[i].bytes(template));
         let after = match edit {
@@ -989,6 +1027,7 @@ fn edit_entries(
         if before != after {
             bounds_change |= bound;
             report.removed_item |= name == "gCItem_PS" && after.is_none();
+            report.removed_state_graph |= gameplay::state_graph(name) && after.is_none();
             report.changes.push(SetChange {
                 class_name: name.into(),
                 type_id: class_type(name)
@@ -1007,11 +1046,13 @@ fn edit_entries(
             .all(|change| gameplay_class(&change.class_name));
         let only = |class: fn(&str) -> bool| report.changes.iter().all(|c| class(&c.class_name));
         let (lock_only, inventory_only) = (only(gameplay::lock), only(gameplay::inventory));
+        let state_graph_only = only(gameplay::state_graph);
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
                 && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
                 && !(lock_only && gameplay::lock_peer(name))
                 && !(inventory_only && gameplay::inventory_peer(name))
+                && !(state_graph_only && gameplay::state_graph_peer(name))
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -1021,6 +1062,12 @@ fn edit_entries(
         if leaf_only {
             let changed: Vec<_> = report.changes.iter().map(|c| c.class_name.as_str()).collect();
             gameplay::validate_owner(entries, strings, &changed)?;
+            if changed.iter().any(|c| gameplay::state_graph(c)) {
+                let before = before_entries
+                    .iter()
+                    .find(|e| gameplay::state_graph(e.object.class(strings)));
+                gameplay::validate_state_graph_change(before, entries, strings)?;
+            }
             // New peers are allowed only unchanged around non-geometric metadata edits.
             for entry in &before_entries {
                 let name = entry.object.class(strings);
@@ -1197,6 +1244,13 @@ fn plan_layer_checked(
     if report.removed_item && project.is_none() {
         return Err("gCItem_PS removal requires a project reference snapshot".into());
     }
+    if report.removed_state_graph {
+        if project.is_none() {
+            return Err("gCStateGraph_PS removal requires a project reference snapshot".into());
+        }
+        let name = &after.archive.strings[context.entities[entity].name.0 as usize];
+        gameplay::validate_state_graph_removal(name)?;
+    }
     let mut changed = context.entities[entity].clone();
     changed.property_sets = entries
         .into_iter()
@@ -1283,7 +1337,19 @@ fn semantic_guard(
             )
         }),
     )?;
-    if report.removed_item {
+    guard.require_classes(
+        index,
+        report.required_state_graph_targets.iter().map(|&guid| {
+            (
+                Key {
+                    namespace: Namespace::Entity,
+                    guid,
+                },
+                "gCStateGraph_PS".to_owned(),
+            )
+        }),
+    )?;
+    if report.removed_item || report.removed_state_graph {
         let namespace = if template {
             Namespace::Template
         } else {
@@ -1362,6 +1428,12 @@ fn plan_template_checked(
     )?;
     if report.removed_item && project.is_none() {
         return Err("gCItem_PS removal requires a project reference snapshot".into());
+    }
+    if report.removed_state_graph {
+        if project.is_none() {
+            return Err("gCStateGraph_PS removal requires a project reference snapshot".into());
+        }
+        gameplay::validate_state_graph_removal(&after.archive.strings[entity.name.0 as usize])?;
     }
     // Template flags stay as authored; adding Item/Lock/Inventory needs the envelope every Item,
     // all 11 Lock and all 454 Inventory templates have.
