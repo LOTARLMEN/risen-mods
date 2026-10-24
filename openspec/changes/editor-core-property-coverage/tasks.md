@@ -68,6 +68,15 @@
       Census `gameplay_inventory_check`: 3097 replacements, 2951 no-ops, 80 add/remove cycles
       exact; every removal refused by policy; Lock census unchanged; 391 workspace tests.
       `notes/gameplay-inventory-review.md`. Next: StateGraph, then remaining gameplay classes.
+      StateGraph step 1 (2026-10-24): native tree reviewed (PS -> State -> Action -> Filter,
+      inline transitions). PS and State OnRead cast nested objects unchecked (a wrong class
+      crashes); FindPath dereferences unresolved transition targets unchecked; DefaultState,
+      FollowState/TriggerState names and target indices are checked natively. Read-only strict
+      schema `state_graph::check_state_graph_schema`: 736/736 corpus sets valid (8 action and
+      4 filter classes, legacy Trigger/Wait layouts); tolerated stock shapes reported (32
+      unresolved DefaultState, 8 sets with out-of-range indices, 50 null targets). Not
+      editable; next native consumers (Script.dll/Script_Game, other sets), then policy.
+      `notes/gameplay-stategraph-review.md`.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 
