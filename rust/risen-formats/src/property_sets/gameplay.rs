@@ -29,9 +29,81 @@ pub(super) fn lock(class: &str) -> bool {
     class == "gCLock_PS"
 }
 
+pub(super) fn inventory(class: &str) -> bool {
+    class == "gCInventory_PS"
+}
+
 /// Every gameplay class with an enabled edit profile.
 pub(super) fn editable(class: &str) -> bool {
-    leaf(class) || base(class) || lock(class)
+    leaf(class) || base(class) || lock(class) || inventory(class)
+}
+
+/// Peers of the 2696 NPC and 401 container Inventory owners, retained unchanged only when every
+/// change is the Inventory itself. Their native readers look the Inventory up per call and null-
+/// check it (40 Game.dll sites, except the three NPC-only sites that make it mandatory there);
+/// its contents change at runtime through trade, plunder and pickup anyway
+/// (tools/check-gameplay-inventory.py, notes/gameplay-inventory-review.md).
+pub(super) fn inventory_peer(class: &str) -> bool {
+    matches!(
+        class,
+        "gCNavigation_PS"
+            | "gCDynamicCollisionCircle_PS"
+            | "gCCharacterMovement_PS"
+            | "gCNPC_PS"
+            | "gCScriptRoutine_PS"
+            | "gCParty_PS"
+            | "gCCombatSystem_PS"
+            | "gCSkills_PS"
+            | "gCFocus_PS"
+            | "gCMapInfo_PS"
+            | "eCAnimation_PS"
+            | "gCStateGraph_PS"
+            | "eCMover_PS"
+    )
+}
+
+/// Interaction scripts that read the owner's Inventory: Script_Game PSInventory consumers and
+/// the GUI2::OpenLoot callers (loot screen on the target) that only Inventory owners use in the
+/// mounted corpus. Script.dll accessors read a missing Inventory as empty, so without one these
+/// chests, cupboards, sarcophagi and plunderable animals would silently hold nothing.
+const INVENTORY_SCRIPTS: &[&str] = &[
+    "CanInteract_Player_AshBeast",
+    "CanInteract_Player_Boar",
+    "CanInteract_Player_Brontok",
+    "CanInteract_Player_Chicken",
+    "CanInteract_Player_Cow",
+    "CanInteract_Player_Dragonfly",
+    "CanInteract_Player_Ghul",
+    "CanInteract_Player_GiantBug",
+    "CanInteract_Player_GiantScorpion",
+    "CanInteract_Player_Gnome",
+    "CanInteract_Player_LizardPriest",
+    "CanInteract_Player_LizardScout",
+    "CanInteract_Player_LizardWarrior",
+    "CanInteract_Player_Nautilus",
+    "CanInteract_Player_Ogre",
+    "CanInteract_Player_Pig",
+    "CanInteract_Player_Rotworm",
+    "CanInteract_Player_Skeleton",
+    "CanInteract_Player_Stingrat",
+    "CanInteract_Player_SwampMummy",
+    "CanInteract_Player_Thundertail",
+    "CanInteract_Player_UndeadAshBeast",
+    "CanInteract_Player_Vulture",
+    "CanInteract_Player_Wolf",
+    "Interact_Player_Chest",
+    "Interact_Player_Cupboard",
+    "Interact_Player_PirateTreasure",
+    "Interact_Player_Sarcophagus",
+    "PreInteract_Player_Chest",
+    "PreInteract_Player_Cupboard",
+    "PreInteract_Player_Loot",
+    "PreInteract_Player_Sarcophagus",
+];
+
+/// Exposed for the corpus census (examples/gameplay_inventory_check.rs).
+pub fn inventory_scripts() -> &'static [&'static str] {
+    INVENTORY_SCRIPTS
 }
 
 /// Peers retained unchanged only when every change is the Lock itself. No native code reads
@@ -269,6 +341,9 @@ pub(super) fn item_template_targets(
         "gCItem_PS" => &["ItemInventory"],
         // CanOpenLock/Unlock look the key up in the actor's inventory (PSInventory::HasItems).
         "gCLock_PS" => &["Key"],
+        "gCInventory_PS" => {
+            return super::inventory::item_template_targets(&entry.object, strings);
+        }
         _ => &[],
     };
     let props = &entry.object.body.as_ref().unwrap().props;
@@ -504,20 +579,21 @@ fn interaction_scripts(entry: &Entry, strings: &[String]) -> Result<Vec<String>>
     Ok(out)
 }
 
-/// `lock_change`: the edit adds/removes/replaces Lock or Interaction, so the Lock-script rule is
-/// rechecked on the strictly validated Interaction; other edits keep both sets byte-identical.
-pub(super) fn validate_owner(
-    entries: &[Entry],
-    strings: &[String],
-    lock_change: bool,
-) -> Result<()> {
+/// `changed`: classes the edit adds/removes/replaces. When it touches Interaction or the
+/// Lock/Inventory, the script rules are rechecked on the strictly validated Interaction; other
+/// edits keep these sets byte-identical.
+pub(super) fn validate_owner(entries: &[Entry], strings: &[String], changed: &[&str]) -> Result<()> {
     let get = |class: &str| entries.iter().find(|e| e.object.class(strings) == class);
-    // Every mounted Item/Lock owner has an Interaction; Dialog/NavOffset/Damage only appear next
-    // to one in the corpus (property-set inventory). Removing it from such an owner is refused.
+    let touched = |class: &str| changed.contains(&class) || changed.contains(&"gCInteraction_PS");
+    // Every mounted Item/Lock/Inventory owner has an Interaction; Dialog/NavOffset/Damage only
+    // appear next to one in the corpus (property-set inventory). Removing it is refused.
     if get("gCInteraction_PS").is_none() {
         if let Some(entry) = entries.iter().find(|e| {
             let class = e.object.class(strings);
-            leaf(class) || lock(class) || (retained_peer(class) && class != "eCRigidBody_PS")
+            leaf(class)
+                || lock(class)
+                || inventory(class)
+                || (retained_peer(class) && class != "eCRigidBody_PS")
         }) {
             return Err(format!(
                 "{}: requires gCInteraction_PS",
@@ -525,15 +601,30 @@ pub(super) fn validate_owner(
             ));
         }
     }
-    if let Some(interaction) = get("gCInteraction_PS").filter(|_| lock_change) {
-        if get("gCLock_PS").is_none() {
+    // FilterStackIndex and Attach/DetachItemFromSkeleton dereference an NPC's Inventory
+    // unchecked. 2696 mounted NPC owners have one; the 3 without (Inferno and Tideworm special
+    // monsters, one test-level entity) are not editable owners and may only gain one.
+    if get("gCNPC_PS").is_some() && get("gCInventory_PS").is_none() {
+        return Err("gCNPC_PS: requires gCInventory_PS".into());
+    }
+    // Mounted Inventory owners are NPCs and containers, never Item entities (which inventories
+    // hold by template).
+    if get("gCInventory_PS").is_some() && get("gCItem_PS").is_some() {
+        return Err("gCInventory_PS: owner with gCItem_PS not reviewed".into());
+    }
+    for (class, scripts) in [
+        ("gCLock_PS", LOCK_SCRIPTS),
+        ("gCInventory_PS", INVENTORY_SCRIPTS),
+    ] {
+        if get(class).is_some() || !touched(class) {
+            continue;
+        }
+        if let Some(interaction) = get("gCInteraction_PS") {
             if let Some(script) = interaction_scripts(interaction, strings)?
                 .into_iter()
-                .find(|s| LOCK_SCRIPTS.contains(&s.as_str()))
+                .find(|s| scripts.contains(&s.as_str()))
             {
-                return Err(format!(
-                    "gCInteraction_PS script {script} requires gCLock_PS"
-                ));
+                return Err(format!("gCInteraction_PS script {script} requires {class}"));
             }
         }
     }

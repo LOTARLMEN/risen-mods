@@ -68,18 +68,25 @@ def main():
     outside = sorted(s for s in script_sites if 'PSInventory@@' not in s)
     assert outside == ['?Consume@PSCastInfo@@QEAA_NAEAVEntity@@H@Z', '?OpenLoot@GUI2@@QEAA_NXZ'], outside
     sg = modules['scripts/Script_Game.dll']
-    imports = {rva for rva, n in sg.iat.items() if 'PSInventory' in n}
     sg_exports = sorted(sg.exports.items())
     sg_keys = [k for k, _ in sg_exports]
-    consumers = set()
-    for name, _, va, rs, ro in sg.secs:
-        if not name.startswith(b'.text'):
-            continue
-        for m in re.finditer(rb'\xff\x15', sg.d[ro:ro + rs]):
-            rva = va + m.start()
-            if rva + 6 + struct.unpack_from('<i', sg.d, ro + m.start() + 2)[0] in imports:
-                symbol = sg_exports[bisect.bisect_right(sg_keys, rva) - 1][1]
-                consumers.add(symbol[1:symbol.index('@@')])
+
+    def callers(pattern):
+        imports = {rva for rva, n in sg.iat.items() if pattern in n}
+        out = set()
+        for name, _, va, rs, ro in sg.secs:
+            if not name.startswith(b'.text'):
+                continue
+            for m in re.finditer(rb'\xff\x15', sg.d[ro:ro + rs]):
+                rva = va + m.start()
+                if rva + 6 + struct.unpack_from('<i', sg.d, ro + m.start() + 2)[0] in imports:
+                    symbol = sg_exports[bisect.bisect_right(sg_keys, rva) - 1][1]
+                    out.add(symbol[1:symbol.index('@@')])
+        return out
+
+    consumers = callers('PSInventory')
+    # GUI2::OpenLoot opens the loot screen on the interaction target's Inventory.
+    loot = sorted(callers('OpenLoot@GUI2'))
     assert len(consumers) == 354, len(consumers)
     interaction = sorted(c for c in consumers if c.split('_')[0] in ('CanInteract', 'Interact', 'PreInteract'))
     report = dict(
@@ -90,10 +97,11 @@ def main():
         script_dll_lookup_functions=len(script_sites),
         script_game_consumers=len(consumers),
         script_game_interaction_consumers=interaction,
+        script_game_open_loot=loot,
         summary=f'version 212, save relevance 2; {sum(map(len, game_sites.values()))} Game.dll lookups, '
                 f'3 unchecked (FilterStackIndex, Attach/DetachItemFromSkeleton); {len(script_sites)} Script.dll '
                 f'lookup functions (PSInventory, PSCastInfo::Consume, GUI2::OpenLoot); {len(consumers)} Script_Game consumers '
-                f'({len(interaction)} interaction scripts)')
+                f'({len(interaction)} interaction scripts), {len(loot)} OpenLoot callers')
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(report['summary'])

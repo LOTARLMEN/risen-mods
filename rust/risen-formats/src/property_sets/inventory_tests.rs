@@ -233,3 +233,87 @@ fn inventory_schema_refuses_what_the_native_reader_drops_or_truncates() {
     raw[4] = 0;
     assert!(check(&mut strings, raw).unwrap_err().contains("array flag"));
 }
+
+fn current_stack(strings: &mut Vec<String>, quick: i32, equip: u32, item: u8) -> Vec<u8> {
+    record(
+        strings,
+        &[
+            ("Amount", "int", int(1)),
+            ("Selection", "int", int(0)),
+            ("SelectLimit", "int", int(0)),
+            ("QuickSlot", "int", int(quick)),
+            (
+                "Type",
+                "bTPropertyContainer<enum gEStackType>",
+                enumeration(1),
+            ),
+            (
+                "EquipSlot",
+                "bTPropertyContainer<enum gEEquipSlot>",
+                enumeration(equip),
+            ),
+            ("Template", "eCTemplateEntityProxy", template(item)),
+        ],
+    )
+}
+
+#[test]
+fn inventory_donors_use_the_native_write_layout_and_corpus_values() {
+    let mut strings = Vec::new();
+    let stacks = [
+        current_stack(&mut strings, -1, 0, 7),
+        current_stack(&mut strings, -1, 0, 8),
+    ];
+    let slots = [(10, slot(&mut strings, 9)), (12, slot(&mut strings, 7))];
+    let donor = inventory(&mut strings, data(&stacks, &slots));
+    validate_inventory_donor(&donor, &strings).unwrap();
+    let targets = item_template_targets(&donor, &strings).unwrap();
+    assert_eq!(targets.into_iter().collect::<Vec<_>>(), [[7; 16], [8; 16], [9; 16]]);
+
+    let cases: Vec<(Vec<u8>, &str)> = vec![
+        (data(&[current_stack(&mut strings, 0, 0, 7)], &[]), "quick-slot"),
+        (data(&[current_stack(&mut strings, -1, 3, 7)], &[]), "equipped"),
+        (data(&[stack(&mut strings, 2, 1, 1, 7)], &[]), "selection"),
+    ];
+    for (raw, expected) in cases {
+        let object = inventory(&mut strings, raw);
+        check_inventory_schema(&object, &strings).unwrap();
+        let error = validate_inventory_donor(&object, &strings).unwrap_err();
+        assert!(error.contains(expected), "{expected}: {error}");
+    }
+    let legacy = record(
+        &mut strings,
+        &[
+            ("Amount", "int", int(1)),
+            ("QuickSlot", "int", int(-1)),
+            (
+                "Type",
+                "bTPropertyContainer<enum gEStackType>",
+                enumeration(0),
+            ),
+            ("TransactionCount", "int", int(0)),
+            (
+                "EquipSlot",
+                "bTPropertyContainer<enum gEEquipSlot>",
+                enumeration(0),
+            ),
+            ("Template", "eCTemplateEntityProxy", template(7)),
+        ],
+    );
+    let object = inventory(&mut strings, data(&[legacy], &[]));
+    check_inventory_schema(&object, &strings).unwrap();
+    let error = validate_inventory_donor(&object, &strings).unwrap_err();
+    assert!(error.contains("legacy layout"), "{error}");
+    let mut raw = data(&[], &[]);
+    raw.truncate(9);
+    raw.extend([2, 0, 1, 0, 0, 0, 0]);
+    let object = inventory(&mut strings, raw);
+    check_inventory_schema(&object, &strings).unwrap();
+    let error = validate_inventory_donor(&object, &strings).unwrap_err();
+    assert!(error.contains("v2 slot array"), "{error}");
+    let mut object = inventory(&mut strings, data(&[], &[]));
+    object.body.as_mut().unwrap().props.list[0].value = vec![1];
+    check_inventory_schema(&object, &strings).unwrap();
+    let error = validate_inventory_donor(&object, &strings).unwrap_err();
+    assert!(error.contains("Generated"), "{error}");
+}

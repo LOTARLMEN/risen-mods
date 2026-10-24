@@ -21,7 +21,7 @@ use std::{
 mod gameplay;
 mod gui;
 pub mod inventory;
-pub use gameplay::{check_base_schema, check_lock_schema, lock_combination_count};
+pub use gameplay::{check_base_schema, check_lock_schema, inventory_scripts, lock_combination_count};
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -311,9 +311,9 @@ impl Report {
             .iter()
             .any(|c| c.class_name == class && c.before.is_none() && c.after.is_some())
     }
-    /// Item/Lock additions need the save envelope every mounted owner of them has.
+    /// Item/Lock/Inventory additions need the save envelope every mounted owner of them has.
     fn added_saved(&self) -> Option<&'static str> {
-        ["gCItem_PS", "gCLock_PS"]
+        ["gCItem_PS", "gCLock_PS", "gCInventory_PS"]
             .into_iter()
             .find(|class| self.added(class))
     }
@@ -660,6 +660,9 @@ fn prepare(
         gameplay::validate_lock(&entry, &donor.strings)?;
         gameplay::validate_lock_combination(&entry, &donor.strings)?;
     }
+    if gameplay::inventory(name) {
+        inventory::validate_inventory_donor(&entry.object, &donor.strings)?;
+    }
     if !strings.starts_with(&donor.strings) {
         let mut remap = Remap::new(strings, &donor.strings);
         let mut f = |s: &mut StrRef| remap.remap(s);
@@ -723,7 +726,8 @@ fn prepare(
         unreachable!()
     };
     let sites = crate::strs::class_layout(strings, name, &body.props, raw)?;
-    if gameplay::raw_references(name) {
+    // Inventory stack/slot Template proxies live in class data (inventory::parse_inventory).
+    if gameplay::raw_references(name) || gameplay::inventory(name) {
         rebind_sites(raw, &sites, &mut rebind)?;
     } else if sites.iter().any(|s| {
         !matches!(
@@ -948,6 +952,9 @@ fn edit_entries(
             if gameplay::lock(name) {
                 gameplay::validate_lock(&entries[i], strings)?;
             }
+            if gameplay::inventory(name) {
+                inventory::check_inventory_schema(&entries[i].object, strings)?;
+            }
         }
         let before = index.map(|i| entries[i].bytes(template));
         let after = match edit {
@@ -997,14 +1004,13 @@ fn edit_entries(
             .changes
             .iter()
             .all(|change| gameplay_class(&change.class_name));
-        let lock_only = report
-            .changes
-            .iter()
-            .all(|change| gameplay::lock(&change.class_name));
+        let only = |class: fn(&str) -> bool| report.changes.iter().all(|c| class(&c.class_name));
+        let (lock_only, inventory_only) = (only(gameplay::lock), only(gameplay::inventory));
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
                 && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
                 && !(lock_only && gameplay::lock_peer(name))
+                && !(inventory_only && gameplay::inventory_peer(name))
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -1012,10 +1018,8 @@ fn edit_entries(
             }
         }
         if leaf_only {
-            let lock_change = report.changes.iter().any(|change| {
-                gameplay::lock(&change.class_name) || change.class_name == "gCInteraction_PS"
-            });
-            gameplay::validate_owner(entries, strings, lock_change)?;
+            let changed: Vec<_> = report.changes.iter().map(|c| c.class_name.as_str()).collect();
+            gameplay::validate_owner(entries, strings, &changed)?;
             // New peers are allowed only unchanged around non-geometric metadata edits.
             for entry in &before_entries {
                 let name = entry.object.class(strings);
@@ -1201,7 +1205,8 @@ fn plan_layer_checked(
             magic: e.magic,
         })
         .collect();
-    // All 343 mounted layer Lock owners are explicitly save-relevant too (GetSaveGameRelevance 1).
+    // All 343 mounted layer Lock owners are explicitly save-relevant too (GetSaveGameRelevance 1);
+    // Inventory (relevance 2) additions take the same envelope as Item.
     if let Some(class) = report.added_saved() {
         if changed.save_game_relevant != Some(1) {
             return Err(format!(
@@ -1357,8 +1362,8 @@ fn plan_template_checked(
     if report.removed_item && project.is_none() {
         return Err("gCItem_PS removal requires a project reference snapshot".into());
     }
-    // Template flags stay as authored; adding Item/Lock needs the envelope every Item and all
-    // 11 Lock templates have.
+    // Template flags stay as authored; adding Item/Lock/Inventory needs the envelope every Item,
+    // all 11 Lock and all 454 Inventory templates have.
     let flags = &entity.flags;
     if let Some(class) = report.added_saved() {
         if !(flags.len() >= 8 && flags[1] == 1 && flags[3] == 1 && flags[4] == 1) {

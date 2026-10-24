@@ -2,7 +2,7 @@
 
 OpenSpec `editor-core-property-coverage` 2.2, Inventory group. Step 1 (2026-10-24): native
 layout and read-only strict schema `property_sets::inventory::check_inventory_schema`.
-No edit profile is enabled; Inventory stays a retained-unchanged Lock peer only.
+Step 2: native consumers. Step 3 (2026-10-24): edit profile enabled (policy below).
 
 ## Native (Game.dll)
 
@@ -79,14 +79,38 @@ drop, truncate or overflow. 2 unit tests; 389 workspace tests.
   Most read the actor's (player's) inventory; whose inventory each one reads is not
   separated yet.
 
-## Next (edit policy, not done)
+## Edit policy (step 3, enabled 2026-10-24)
 
-- Owner rule: gCNPC_PS requires gCInventory_PS (all 2696 NPC owners have it; the three
-  unchecked native sites). Container removal: survey the Interaction scripts of the 401
-  non-NPC owners and refuse removal where a loot script uses the target's inventory.
-- Item-template requirement for stack and slot targets at plan time and in the final merged
-  save (extend `item_template_targets` with the parsed class data); missing stock targets
-  refuse as donors, like the missing Lock key.
-- Save envelope (relevance 2) as for Item; whether legacy layouts and slot v2 may be donors;
-  retained peers for Inventory-only edits. Then enable the profile and run real-owner
-  no-op/replace/add/remove cycles.
+- Donors (`inventory::validate_inventory_donor`): strict schema plus the layout the native
+  OnWrite emits today (current stack fields, slot array v3) and the corpus values: QuickSlot -1,
+  Selection/SelectLimit 0, EquipSlot 0, Generated flags false. 124 stock sets are outside
+  (105 slot v2, 19 legacy stacks); they can still be replaced or removed, not copied.
+- Every stack and slot Template must be an Item template at plan time and in the final merged
+  save (`item_template_targets` -> `SaveGuard::require_classes`); class-data Template proxies are
+  checked through the reviewed layout sites, donor-self targets refused. Stock owners with one
+  of the 16 + 36 missing stock targets refuse a no-op replacement (unresolved reference).
+- Owner rules (`gameplay::validate_owner`): Inventory requires Interaction (all 3097 owners have
+  one); gCNPC_PS requires Inventory (three unchecked native sites; the only 3 stock NPCs
+  without one are the Inferno and Tideworm templates and a Testlevel entity, which may only
+  gain one); no Inventory next to gCItem_PS (no stock owner). When Inventory or Interaction
+  changes, an owner without Inventory may not use `INVENTORY_SCRIPTS`: the Script_Game
+  PSInventory interaction consumers and the 4 GUI2::OpenLoot callers
+  (`script_game_open_loot` in native-check.json) that only Inventory owners use in the
+  corpus (`inventory_scripts` in survey.json). Missing Inventory reads as empty there.
+- Peers retained unchanged only for Inventory-only edits: NPC sets (Navigation,
+  DynamicCollisionCircle, CharacterMovement, NPC, ScriptRoutine, Party, CombatSystem, Skills,
+  Focus, MapInfo) and container Animation/StateGraph/Mover; the rest are already reviewed
+  peers. Native readers look the Inventory up per call and null-check it.
+- Additions use the Item save envelope (layer SaveGameRelevant=1; template flags 1/3/4 = 1).
+
+## Corpus census (`examples/gameplay_inventory_check`, `cycles.json`, ~3 min parallel)
+
+3092 files exact. Changed replacements: all 3097 owners (2643 layer + 454 template) touch only
+the Inventory. No-op: 2951 exact; 146 refused (124 legacy donor layouts, 22 unresolved stock
+targets). Removal: refused for every owner (2696 NPC rule, 401 container script rule:
+PreInteract_Player_Chest/Cupboard/Sarcophagus, Interact_Player_PirateTreasure). Add/remove:
+80 cycles exact; add refusals are unreviewed owner peers (Door, AIHelper, Projectile, ...),
+missing save relevance, and 2 NPC templates whose cycle removal the NPC rule refuses. Every
+policy-outside stock donor was refused on every owner (24776). Lock census unchanged after
+the profile; Item/Interaction census: identical operations, refusal texts name StateGraph
+instead of Lock since the Lock profile (same counts).

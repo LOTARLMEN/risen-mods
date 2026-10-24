@@ -1,5 +1,5 @@
-//! gCInventory_PS class data (Game.dll OnRead 0x8c1460 / OnWrite 0x8c14d0). Read-only layout;
-//! no edit profile is enabled (notes/gameplay-inventory-review.md).
+//! gCInventory_PS class data (Game.dll OnRead 0x8c1460 / OnWrite 0x8c14d0): strict layout and
+//! the donor policy of the Inventory edit profile (notes/gameplay-inventory-review.md).
 use crate::{
     bin_io::Reader,
     value::{ObjectValue, Value},
@@ -293,4 +293,55 @@ pub fn check_inventory_schema(
         previous = Some(*index);
     }
     Ok(data)
+}
+
+/// Edit donors (notes/gameplay-inventory-review.md): only the layout the native OnWrite emits
+/// today (current stack fields, slot array v3) and the values every mounted inventory has:
+/// no equipped/quick-slot/selected stack and no Generated plunder/trade flag. Existing sets
+/// that pass `check_inventory_schema` may still be replaced or removed.
+pub fn validate_inventory_donor(
+    object: &crate::props::PropertyObject,
+    strings: &[String],
+) -> Result<()> {
+    let data = check_inventory_schema(object, strings)?;
+    for p in &object.body.as_ref().unwrap().props.list {
+        if !matches!(p.typed(strings), Ok(Value::Bool(false))) {
+            return Err("gCInventory_PS: Generated flags outside the reviewed donor values".into());
+        }
+    }
+    if data.slot_version != 3 {
+        return Err("gCInventory_PS: legacy v2 slot array is not a reviewed donor layout".into());
+    }
+    for stack in &data.stacks {
+        if !same_layout(stack, STACK_FIELDS) {
+            return Err("gCInventoryStack: legacy layout is not a reviewed donor layout".into());
+        }
+        if integer(stack, "QuickSlot")? != -1
+            || integer(stack, "Selection")? != 0
+            || integer(stack, "SelectLimit")? != 0
+            || enumeration(stack, "EquipSlot", "gEEquipSlot", 0).is_err()
+        {
+            return Err(
+                "gCInventoryStack: equipped/quick-slot/selection values not reviewed for donors"
+                    .into(),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Stack and slot Template targets; every one must be an Item template (stock targets are
+/// Item templates, GetDependencies 0x8c1680 loads them as template dependencies).
+pub(super) fn item_template_targets(
+    object: &crate::props::PropertyObject,
+    strings: &[String],
+) -> Result<std::collections::BTreeSet<[u8; 16]>> {
+    let data = check_inventory_schema(object, strings)?;
+    let mut out = std::collections::BTreeSet::new();
+    for record in data.stacks.iter().chain(data.slots.iter().map(|(_, s)| s)) {
+        if let Ok(Value::EntityProxy(Some(id))) = record.get("Template") {
+            out.insert(id.guid);
+        }
+    }
+    Ok(out)
 }

@@ -311,20 +311,61 @@ fn lock_owner_rules_follow_lock_reading_scripts_and_interaction() {
     let plain = entry(interaction(&mut strings, 88, &[accessor]));
     let lock = entry(lock(&mut strings, 1, [1, 0, 0, 1, 0, 0, 0, 0]));
 
-    validate_owner(&[door.clone(), lock.clone()], &strings, true).unwrap();
-    validate_owner(&[plain.clone(), lock.clone()], &strings, true).unwrap();
-    validate_owner(std::slice::from_ref(&plain), &strings, true).unwrap();
+    validate_owner(&[door.clone(), lock.clone()], &strings, &["gCLock_PS"]).unwrap();
+    validate_owner(&[plain.clone(), lock.clone()], &strings, &["gCLock_PS"]).unwrap();
+    validate_owner(std::slice::from_ref(&plain), &strings, &["gCLock_PS"]).unwrap();
     // A missing Lock reads as Locked: the door script could never open it.
-    let error = validate_owner(std::slice::from_ref(&door), &strings, true).unwrap_err();
+    let error = validate_owner(std::slice::from_ref(&door), &strings, &["gCLock_PS"]).unwrap_err();
     // Edits of other sets keep both Lock and Interaction byte-identical.
-    validate_owner(std::slice::from_ref(&door), &strings, false).unwrap();
+    validate_owner(std::slice::from_ref(&door), &strings, &[]).unwrap();
     assert!(
         error.contains("Interact_Player_SwingDoor requires gCLock_PS"),
         "{error}"
     );
-    let error = validate_owner(std::slice::from_ref(&lock), &strings, true).unwrap_err();
+    let error = validate_owner(std::slice::from_ref(&lock), &strings, &["gCLock_PS"]).unwrap_err();
     assert!(
         error.contains("gCLock_PS: requires gCInteraction_PS"),
+        "{error}"
+    );
+}
+
+#[test]
+fn inventory_owner_rules_follow_npc_sites_and_inventory_reading_scripts() {
+    let mut strings = Vec::new();
+    let mut chest = nested(&mut strings);
+    let script = intern(&mut strings, "PreInteract_Player_Chest").0;
+    let value = [vec![1, 0, 1], script.to_le_bytes().to_vec()].concat();
+    set_field(&mut strings, &mut chest, "PreInteractScript", value);
+    let chest = entry(interaction(&mut strings, 88, &[chest]));
+    let accessor = nested(&mut strings);
+    let plain = entry(interaction(&mut strings, 88, &[accessor]));
+    // The owner rules look at class presence only; payloads are checked by their own schemas.
+    let inventory = entry(object(&mut strings, "gCInventory_PS", 212, Vec::new(), vec![]));
+    let npc = entry(object(&mut strings, "gCNPC_PS", 1, Vec::new(), vec![]));
+    let changed: &[&str] = &["gCInventory_PS"];
+
+    validate_owner(&[chest.clone(), inventory.clone()], &strings, changed).unwrap();
+    validate_owner(std::slice::from_ref(&plain), &strings, changed).unwrap();
+    let error = validate_owner(std::slice::from_ref(&chest), &strings, changed).unwrap_err();
+    assert!(
+        error.contains("PreInteract_Player_Chest requires gCInventory_PS"),
+        "{error}"
+    );
+    // Replacing the Interaction rechecks the rule; unrelated edits keep both sets unchanged.
+    let interaction: &[&str] = &["gCInteraction_PS"];
+    assert!(validate_owner(std::slice::from_ref(&chest), &strings, interaction).is_err());
+    validate_owner(std::slice::from_ref(&chest), &strings, &["gCBook_PS"]).unwrap();
+    // Unchecked native NPC sites make the Inventory mandatory for every NPC edit.
+    validate_owner(&[plain.clone(), npc.clone(), inventory.clone()], &strings, changed).unwrap();
+    let error = validate_owner(&[plain.clone(), npc], &strings, &[]).unwrap_err();
+    assert!(error.contains("gCNPC_PS: requires gCInventory_PS"), "{error}");
+    let item = entry(object(&mut strings, "gCItem_PS", 57, Vec::new(), vec![]));
+    let error = validate_owner(&[plain.clone(), item, inventory.clone()], &strings, changed)
+        .unwrap_err();
+    assert!(error.contains("owner with gCItem_PS"), "{error}");
+    let error = validate_owner(std::slice::from_ref(&inventory), &strings, changed).unwrap_err();
+    assert!(
+        error.contains("gCInventory_PS: requires gCInteraction_PS"),
         "{error}"
     );
 }

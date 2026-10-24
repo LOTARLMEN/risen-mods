@@ -44,6 +44,11 @@ struct Survey {
     slot_templates: Counts,
     /// Item Category of stack and slot targets.
     target_category: Counts,
+    /// Interaction script values per owner Inventory presence: script -> [with, without]. Only
+    /// scripts used by at least one Inventory owner (owner rule for removal/Interaction edits).
+    inventory_scripts: BTreeMap<String, [usize; 2]>,
+    /// Owners with gCNPC_PS but no gCInventory_PS (the NPC owner rule refuses removal).
+    npc_without_inventory: Vec<String>,
     samples: BTreeMap<String, String>,
 }
 
@@ -121,11 +126,43 @@ fn field<'a>(o: &'a ObjectValue, name: &str) -> Option<&'a Value> {
         .map(|f| f.value())
 }
 
+/// Script values of the owner's Interaction root fields and nested gCInteraction accessors.
+fn interaction_scripts(
+    interaction: &risen_formats::props::PropertyObject,
+    strings: &[String],
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let body = interaction.body.as_ref().unwrap();
+    let mut out = Vec::new();
+    let mut add =
+        |props: &risen_formats::props::Properties| -> Result<(), Box<dyn std::error::Error>> {
+            for p in &props.list {
+                if let Value::String(text) | Value::StringProxy(Some(text)) = p.typed(strings)?
+                    && !text.is_empty()
+                {
+                    out.push(text);
+                }
+            }
+            Ok(())
+        };
+    add(&body.props)?;
+    let ClassData::Raw(raw) = &body.data else {
+        return Ok(out);
+    };
+    let mut reader = risen_formats::bin_io::Reader::new(raw);
+    reader.u16()?;
+    for _ in 0..reader.u32()? {
+        let nested = risen_formats::props::PropertyObject::read(&mut reader, strings)?;
+        add(&nested.body.as_ref().unwrap().props)?;
+    }
+    Ok(out)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let game = std::env::args().nth(1).ok_or("inventory_survey GAME")?;
     let vfs = GameVfs::open(&game)?;
     let refs = references::Index::from_vfs(&vfs, "data/common/projects")?;
     let mut s = Survey::default();
+    let mut scripts: BTreeMap<String, [usize; 2]> = BTreeMap::new();
     for entry in vfs
         .files("data/common/projects", ".lrent")
         .chain(vfs.files("data/common/templates", ".tple"))
@@ -166,6 +203,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (t.strings().to_vec(), o, saves)
         };
         for (at, objects) in owners.iter().enumerate() {
+            let has = objects.iter().any(|o| o.class(&strings) == "gCInventory_PS");
+            if !has && objects.iter().any(|o| o.class(&strings) == "gCNPC_PS") {
+                s.npc_without_inventory.push(format!("{}#{at}", entry.path));
+            }
+            if let Some(interaction) = objects
+                .iter()
+                .find(|o| o.class(&strings) == "gCInteraction_PS")
+            {
+                let mut names = interaction_scripts(interaction, &strings)?;
+                names.sort();
+                names.dedup();
+                for name in names {
+                    scripts.entry(name).or_default()[usize::from(!has)] += 1;
+                }
+            }
             let Some(inventory) = objects
                 .iter()
                 .find(|o| o.class(&strings) == "gCInventory_PS")
@@ -289,6 +341,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    s.inventory_scripts = scripts.into_iter().filter(|(_, n)| n[0] > 0).collect();
     println!("{}", serde_json::to_string_pretty(&s)?);
     Ok(())
 }

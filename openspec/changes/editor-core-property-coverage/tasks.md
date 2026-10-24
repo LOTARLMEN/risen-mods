@@ -59,6 +59,15 @@
       (an NPC without Inventory can crash); Script.dll accessors and OpenLoot read a missing
       Inventory as empty; 354 Script_Game consumers. Next: step 3 policy (NPC requires
       Inventory, container loot scripts, Item targets, save envelope), then enable + cycles.
+      Inventory step 3 (2026-10-24): profile enabled. Donors: native OnWrite layout (stack
+      fields, slot v3) and corpus values only (124 legacy stock sets replaceable, not copyable);
+      stack/slot Templates must be Item templates (plan + final save). Owner rules: Inventory
+      requires Interaction, NPC requires Inventory, no Inventory next to Item, 32 Inventory-
+      reading scripts (PSInventory consumers + 4 OpenLoot callers) require it; NPC/container
+      peers retained unchanged for Inventory-only edits; Item save envelope for additions.
+      Census `gameplay_inventory_check`: 3097 replacements, 2951 no-ops, 80 add/remove cycles
+      exact; every removal refused by policy; Lock census unchanged; 391 workspace tests.
+      `notes/gameplay-inventory-review.md`. Next: StateGraph, then remaining gameplay classes.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 
