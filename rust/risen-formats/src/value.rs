@@ -417,6 +417,13 @@ fn decode(ty: &str, b: &[u8], strings: &[String]) -> Result<Value> {
     decode_at(ty, b, &DecodeContext::new(strings), 0)
 }
 
+/// Decode one sized object-base record at the start of `b` (class-data streams such as
+/// inventory stacks); returns the value and its wire size.
+pub(crate) fn decode_object_base(ty: &str, b: &[u8], strings: &[String]) -> Result<(Value, usize)> {
+    let len = object::wire_size(ty, b)?;
+    Ok((decode(ty, &b[..len], strings)?, len))
+}
+
 fn decode_at(ty: &str, b: &[u8], context: &DecodeContext<'_>, depth: usize) -> Result<Value> {
     check_depth(ty, depth)?;
     let strings = context.strings;

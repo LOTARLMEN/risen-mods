@@ -20,6 +20,7 @@ use std::{
 };
 mod gameplay;
 mod gui;
+pub mod inventory;
 pub use gameplay::{check_base_schema, check_lock_schema, lock_combination_count};
 
 pub type Result<T> = std::result::Result<T, String>;

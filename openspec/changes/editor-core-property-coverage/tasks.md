@@ -48,6 +48,12 @@
       Item save envelope. Census `gameplay_lock_check`: 350 no-ops, 354 replacements, 80 add/
       remove cycles exact; stock removals refused by the script rule; 387 workspace tests.
       Next: Inventory/StateGraph, then remaining gameplay classes.
+      Inventory step 1 (2026-10-24): native OnRead/OnWrite and stack/slot readers reviewed
+      (load drops Amount 0/null/deleted stack templates, v3 keeps slot indices 1..14 only,
+      v2 slot array unbounded, 21-bit Amount/Selection fields); read-only strict schema
+      `check_inventory_schema`, 3097/3097 corpus sets valid (3 stack layouts, slot v3/v2).
+      Slots 10/11/12 are head/body/helmet visuals, unrelated to stack EquipSlot. Not editable;
+      next consumers/owner/template policy. `notes/gameplay-inventory-review.md`.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 
