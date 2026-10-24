@@ -9,8 +9,9 @@ import re
 import runpy
 import struct
 
-# GetPropertySet(0x1f) through the entity vtable (+0x198), both `mov edx,1Fh` and `lea edx,[reg+1Fh]`.
-GETPS = re.compile(rb'(?:\xba\x1f\x00\x00\x00|\x8d[\x50-\x57]\x1f)(?:\x48\x8b[\xc8-\xcf])?\x41?\xff[\x90-\x97]\x98\x01\x00\x00')
+# GetPropertySet(0x1f) through the entity vtable (+0x198), both `mov edx,1Fh` and `lea edx,[reg+1Fh]`;
+# up to 16 bytes of argument moves / register saves in between.
+GETPS = re.compile(rb'(?:\xba\x1f\x00\x00\x00|\x8d[\x50-\x57]\x1f)(?:(?!\xba).){0,16}?\x41?\xff[\x90-\x97]\x98\x01\x00\x00', re.S)
 # Game.dll functions that dereference the looked-up Inventory without a null check.
 UNCHECKED = {
     0x858943: ('gCInventoryList::FilterStackIndex', '85ff78113b78387d'),  # cmp edi,[rax+38h]
@@ -57,16 +58,25 @@ def main():
         return out
 
     game_sites = lookups(game)
-    assert sum(map(len, game_sites.values())) == 40, game_sites
+    assert sum(map(len, game_sites.values())) == 45, game_sites
     for end, (function, code) in UNCHECKED.items():
         assert any(end in sites and function.split('::')[1] in symbol for symbol, sites in game_sites.items()), function
         assert game.d[game.off(end):game.off(end) + len(code) // 2] == bytes.fromhex(code), function
     assert not lookups(modules['Engine.dll'])
     script_sites = lookups(modules['Script.dll'])
-    # Script.dll: PSInventory accessors plus PSCastInfo::Consume and GUI2::OpenLoot. A scan showed
+    # Script.dll: PSInventory accessors plus PSCastInfo::Consume, GUI2::OpenLoot and five lookups
+    # inside other wrappers (body part, combat pose/mode, player stack/quick slot use). A scan showed
     # a null-checked lookup in every accessor and OpenLoot was reviewed by hand; not proven here.
+    # The other wrappers test the result (`test rax,rax`, after an optional `mov reg,rax`).
     outside = sorted(s for s in script_sites if 'PSInventory@@' not in s)
-    assert outside == ['?Consume@PSCastInfo@@QEAA_NAEAVEntity@@H@Z', '?OpenLoot@GUI2@@QEAA_NXZ'], outside
+    assert outside == ['?Consume@PSCastInfo@@QEAA_NAEAVEntity@@H@Z', '?GetBodyPart@PSAnimation@@AEAAPEAVeCBodyPart_PS@@W4gESlot@@@Z',
+                       '?GetCombatMode@PSCombatSystem@@QEBA?AW4gECombatMode@@HH@Z', '?GetCombatPose@PSCombatSystem@@QEBA?AW4gECombatPose@@HH@Z',
+                       '?OpenLoot@GUI2@@QEAA_NXZ', '?PlayerUseQuickSlot@PSInteraction@@QEAA_NH@Z', '?PlayerUseStack@PSInteraction@@QEAA_NH@Z'], outside
+    script = modules['Script.dll']
+    for symbol in outside[1:4] + outside[5:]:
+        for end in script_sites[symbol]:
+            code = script.d[script.off(end):script.off(end) + 6]
+            assert code[:3] == b'\x48\x85\xc0' or code[3:] == b'\x48\x85\xc0', (symbol, hex(end))
     sg = modules['scripts/Script_Game.dll']
     sg_exports = sorted(sg.exports.items())
     sg_keys = [k for k, _ in sg_exports]
@@ -100,7 +110,7 @@ def main():
         script_game_open_loot=loot,
         summary=f'version 212, save relevance 2; {sum(map(len, game_sites.values()))} Game.dll lookups, '
                 f'3 unchecked (FilterStackIndex, Attach/DetachItemFromSkeleton); {len(script_sites)} Script.dll '
-                f'lookup functions (PSInventory, PSCastInfo::Consume, GUI2::OpenLoot); {len(consumers)} Script_Game consumers '
+                f'lookup functions (PSInventory, PSCastInfo::Consume, GUI2::OpenLoot, 5 other wrappers); {len(consumers)} Script_Game consumers '
                 f'({len(interaction)} interaction scripts), {len(loot)} OpenLoot callers')
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

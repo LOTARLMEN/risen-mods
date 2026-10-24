@@ -40,7 +40,7 @@ pub(super) fn editable(class: &str) -> bool {
 
 /// Peers of the 2696 NPC and 401 container Inventory owners, retained unchanged only when every
 /// change is the Inventory itself. Their native readers look the Inventory up per call and null-
-/// check it (40 Game.dll sites, except the three NPC-only sites that make it mandatory there);
+/// check it (45 Game.dll sites, except the three NPC-only sites that make it mandatory there);
 /// its contents change at runtime through trade, plunder and pickup anyway
 /// (tools/check-gameplay-inventory.py, notes/gameplay-inventory-review.md).
 pub(super) fn inventory_peer(class: &str) -> bool {

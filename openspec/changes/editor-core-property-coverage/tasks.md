@@ -77,6 +77,14 @@
       unresolved DefaultState, 8 sets with out-of-range indices, 50 null targets). Not
       editable; next native consumers (Script.dll/Script_Game, other sets), then policy.
       `notes/gameplay-stategraph-review.md`.
+      StateGraph step 2 (2026-10-24): native consumers `tools/check-gameplay-stategraph.py`:
+      one Game.dll lookup (TriggerState on its target, null-checked); 5 Script.dll accessors
+      null-checked; unknown state names fail closed (no crash). 59 Script_Game consumers with
+      literal state names (14 names; 28 interaction/telekinesis scripts) - removing the set or a
+      named state silently breaks those interactions/quests. Recheck fixed the Inventory count
+      (45 Game.dll lookups, 5 more Script.dll wrappers, all null-checked; policy unchanged).
+      Next: step 3 policy (scripted owners require the named states, renames vs saves and
+      TriggerState references), then enable + cycles.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

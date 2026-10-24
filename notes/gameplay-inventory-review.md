@@ -64,14 +64,19 @@ drop, truncate or overflow. 2 unit tests; 389 workspace tests.
 
 ## Native consumers (step 2, `tools/check-gameplay-inventory.py`, `native-check.json`)
 
-- GetPropertySet(0x1f) sites (both `mov edx,1Fh` and `lea edx,[reg+1Fh]` forms): Game.dll 40,
-  Engine.dll none. Game.dll null-checks the result everywhere except three functions:
+- GetPropertySet(0x1f) sites (both `mov edx,1Fh` and `lea edx,[reg+1Fh]` forms): Game.dll 45,
+  Engine.dll none. (Step 2 counted 40: its pattern missed 5 sites with register saves between
+  the argument and the call; rechecked 2026-10-24 — UpdateInvItemList, the gCInventoryList and
+  gCDialog_PS internals, gCInfoCommandGive::Execute, gCRuntimeInfo::AssureItems — all null-checked,
+  two through a dynamic cast.) Game.dll null-checks the result everywhere except three functions:
   `gCInventoryList::FilterStackIndex` 0x858943 (inventory GUI list of the connected
   character, dereferences +0x38 directly) and `gCInventorySlot::DetachItemFromSkeleton`
   0x8cbe97 / `AttachItemToSekelton` 0x8cc190 (character holding items: GetStackFromSlot on the
   looked-up PS). So a character (NPC) without Inventory can crash in native code.
-- Script.dll: 94 functions — the PSInventory accessors plus PSCastInfo::Consume and
-  GUI2::OpenLoot. A scan found a null-checked lookup in every accessor; OpenLoot checks the
+- Script.dll: 99 functions — the PSInventory accessors plus PSCastInfo::Consume,
+  GUI2::OpenLoot and (found by the 2026-10-24 recheck) PSAnimation::GetBodyPart,
+  PSCombatSystem::GetCombatMode/GetCombatPose and PSInteraction::PlayerUseStack/
+  PlayerUseQuickSlot, which test the looked-up Inventory before use. A scan found a null-checked lookup in every accessor; OpenLoot checks the
   loot target's Inventory before GetStackCount (reviewed by hand). Script access to a
   missing Inventory therefore reads as empty.
 - Script_Game.dll: 354 functions import PSInventory, 103 of them interaction scripts

@@ -2,7 +2,8 @@
 
 OpenSpec `editor-core-property-coverage` 2.2, StateGraph group. Step 1 (2026-10-24): native
 layout and read-only strict schema `property_sets::state_graph::check_state_graph_schema`.
-Not editable yet; next: native consumers (scripts, other property sets), then the edit policy.
+Step 2 (2026-10-24): native consumers, `tools/check-gameplay-stategraph.py`. Not editable yet;
+next: the edit policy (step 3).
 
 ## Native (Game.dll)
 
@@ -76,3 +77,29 @@ naming a state of the graph; no trailing bytes anywhere. Tolerated and reported 
 `StateGraphData`: DefaultState naming no state (32 sets), out-of-range target indices
 (8 sets), null TriggerTargets entries (50). Corpus: 736/736 valid. 4 unit tests; 395
 workspace tests.
+
+## Native consumers (step 2, `tools/check-gameplay-stategraph.py`, `consumers.json`)
+
+- GetPropertySet(0x50): Game.dll has exactly one site, `gCStateGraphActionTriggerState::
+  TriggerState` 0x97d976 on the TriggerTargets entity (null-checked; an unknown
+  TriggerStateName is skipped). Engine.dll none. The graph otherwise works on itself
+  (FollowState, OnProcess, save game). No other property set reads it.
+- Unknown names fail closed: `IsInState` compares with the current state (none -> false);
+  `CanGoToState`, `GoToState(name)` and `GetStateByName` return false/null when GetStateIndex
+  finds no state. No crash, the request is simply ignored.
+- Script.dll: 11 lookups in the 5 PSStateGraph accessors (IsValid, IsInState, CanGoToState,
+  GoToState, ClearPath), each null-checked: a missing StateGraph reads as "not in the state" and
+  refuses every transition.
+- Script_Game.dll: 59 functions import PSStateGraph; every name argument is a literal (14
+  names: Opened 19, Closed 12, Up 9, Destroyed 7, Released 7, Spun 6, Down 5, Off 3, On 2,
+  Fire/Wait/Locked/Unlocked/Step4 1). 28 are interaction/telekinesis scripts (levers, swing
+  doors, winches, barriers, keyholes, destructible doors, sarcophagus trap, pirate treasure);
+  the rest are quest/trigger callbacks that address other entities by name.
+- Consequence for edits: removing a StateGraph, removing or renaming a state a script names,
+  or changing transitions so a scripted target is unreachable silently breaks that interaction
+  or quest step (a lever that never moves, a gate that never opens). It is a gameplay break, not
+  a native crash. Renamed states also change save restore (step 1: the save stores the current
+  state's name) and break other graphs' TriggerState actions naming them.
+- The 2026-10-24 recheck also found that the Inventory step 2 pattern missed sites with register
+  saves between the argument and the call; Inventory is now 45 Game.dll / 99 Script.dll sites,
+  all extra ones null-checked (`notes/gameplay-inventory-review.md`). Lock (0x38) had no misses.
