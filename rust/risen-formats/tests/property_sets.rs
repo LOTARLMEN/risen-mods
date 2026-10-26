@@ -17,6 +17,14 @@ mod names;
 mod coverage;
 #[path = "property_sets/gameplay.rs"]
 mod gameplay;
+#[path = "property_sets/npc.rs"]
+mod npc;
+#[path = "property_sets/dialog.rs"]
+mod dialog;
+#[path = "property_sets/damage_door.rs"]
+mod damage_door;
+#[path = "property_sets/character_movement.rs"]
+mod character_movement;
 
 fn intern(strings: &mut Vec<String>, s: &str) -> StrRef {
     if let Some(i) = strings.iter().position(|v| v == s) {
@@ -882,7 +890,7 @@ fn protected_dependencies_duplicate_intents_and_late_failures_do_not_change_inpu
     );
     refusal(
         &layer(&[]),
-        &[Edit::Remove("gCNPC_PS".into())],
+        &[Edit::Remove("gCSkills_PS".into())],
         "not reviewed",
         &mut Assets::default(),
     );

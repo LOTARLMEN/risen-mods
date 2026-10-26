@@ -36,3 +36,263 @@ last bounds source unless a reviewed rule covers it.
 #### Scenario: Removing the only mesh set
 - **WHEN** a remove targets the only set that provides an entity's bounds
 - **THEN** the operation is refused
+
+### Requirement: NPC edits preserve reviewed character bindings
+NPC donor operations SHALL accept only a reviewed complete field list with known enum values,
+null transient/guard entity proxies and fresh authored combat state. Historical NPC lists SHALL
+remain readable without becoming editable donors. A replacement SHALL preserve the recipient's
+species, gender, voice, animation/effect bindings and damage calculation type, and SHALL leave
+all retained peers, bounds and poses unchanged.
+
+#### Scenario: Replacing bravery without changing the actor
+- **WHEN** a compatible NPC donor changes bravery while the recipient retains its character peers
+- **THEN** only the NPC set changes and all unrelated bytes are preserved
+
+#### Scenario: Donor changes the voice binding
+- **WHEN** a replacement would change the recipient's voice binding
+- **THEN** the plan is refused and the document stays unchanged
+
+### Requirement: NPC presence changes require a checked metadata owner
+NPC additions/removals SHALL refuse retained character systems whose presence transition is
+unreviewed. Additions SHALL require the reviewed save envelope and pre-existing Inventory and
+Interaction.
+
+#### Scenario: Removing NPC from an animated character
+- **WHEN** NPC removal leaves a retained character system such as Animation or CharacterMovement
+- **THEN** the operation is refused
+
+### Requirement: NPC removal keeps unindexed script targets protected
+NPC removals SHALL require an unnamed owner with no incoming GUID/name dependencies.
+
+#### Scenario: Removing a named NPC metadata set
+- **WHEN** a named owner would otherwise qualify for NPC removal
+- **THEN** the plan is refused because native Info/quest lookups may address that name
+
+### Requirement: Final NPC saves retain semantic conditions
+Every changed NPC plan SHALL use a mounted project snapshot. The final composed save SHALL
+retain required peers and absence/name/isolation conditions, refusing atomically before
+backups or writes if a condition no longer holds.
+
+#### Scenario: A merged document starts referring to a stripped NPC owner
+- **WHEN** an otherwise valid NPC removal is composed with an incoming entity reference
+- **THEN** saving is refused before any backup or document write
+
+#### Scenario: A late final state names an unnamed removal owner
+- **WHEN** the final transaction names the owner whose NPC was removed
+- **THEN** its name condition refuses the save atomically
+
+### Requirement: Dialog donors preserve reviewed authored state
+Dialog operations SHALL accept complete current-list donors with reviewed trade coefficients,
+known and distinct teaching skills and reviewed ranges. Runtime dialogue/trade/crime state SHALL
+be refused. A replacement SHALL preserve party/mob/slavery bindings and all retained peers.
+Historical lists SHALL remain readable without becoming donors or aliases of current fields.
+
+#### Scenario: Historical TradeCategory donor
+- **WHEN** a caller copies a historical Dialog list containing TradeCategory
+- **THEN** the donor is refused without modifying the document
+
+#### Scenario: Replace teaching settings on an existing NPC
+- **WHEN** a valid Dialog donor changes teaching settings on a compatible NPC owner
+- **THEN** only Dialog changes and every retained peer, pose and bound stays unchanged
+
+### Requirement: Dialog presence changes require neutral metadata owners
+Dialog additions/removals SHALL require unnamed owners with scriptless Interaction and no
+unreviewed character systems. Additions SHALL require the reviewed save envelope without
+changing geometry flags. Removals SHALL refuse incoming GUID/name dependencies.
+
+#### Scenario: Remove Dialog from an actor or scripted furniture
+- **WHEN** removal leaves an actor system or a nonempty Interaction script binding
+- **THEN** the operation is refused
+
+### Requirement: Final Dialog saves recheck authored conditions
+Changed Dialog plans SHALL require a mounted snapshot. The final composed save SHALL retain
+Dialog presence, reviewed values, capabilities, names, scripts, required peers and their values,
+party bindings, addition save flags and removal isolation, refusing before backups or writes.
+
+#### Scenario: Late script or save-flag edit
+- **WHEN** a final transaction adds an Interaction script or disables the required save flag around a Dialog addition
+- **THEN** saving is refused atomically
+
+#### Scenario: Late incoming link to a stripped Dialog owner
+- **WHEN** another merged document references the owner whose Dialog was removed
+- **THEN** saving is refused before any document is written
+
+#### Scenario: Standalone Dialog output
+- **WHEN** a changed Dialog document is saved to a standalone output
+- **THEN** the reference checks assess that output as the final virtual source and leave installed inputs unchanged
+
+#### Scenario: Merged staged dependency
+- **WHEN** another standalone output introduces an incoming link to an owner whose Dialog was removed
+- **THEN** the combined save is refused before any output is written
+
+#### Scenario: Conflicting staged sources
+- **WHEN** two outputs in one transaction claim the same virtual source
+- **THEN** the transaction refuses instead of choosing a final document by output order
+
+### Requirement: Damage donors preserve combat bindings
+Damage operations SHALL accept current v78 donors with known stock-authored DamageType values
+0..6, null Agressor, zero DamageBonus, unit DamageMultiplier and DamageAmount within 0..200.
+Historical v77 sets SHALL remain readable and replaceable without becoming donors. Replacement
+SHALL retain DamageType and DamageScript identity and every retained peer; system-owner changes
+SHALL be refused. These authored limits SHALL NOT enlarge the general enum edit domains.
+
+#### Scenario: Change a weapon's authored amount
+- **WHEN** a compatible current donor changes DamageAmount within the reviewed envelope
+- **THEN** the plan changes only Damage and retains the recipient's type, script and peer bytes
+
+#### Scenario: A donor changes the attack script or carries runtime damage
+- **WHEN** a donor changes DamageScript identity or carries Agressor, Bonus or Multiplier runtime state
+- **THEN** the operation is refused without modifying the recipient
+
+### Requirement: Damage and Door presence changes protect active owners
+Damage/Door additions and removals SHALL require unnamed isolated metadata owners with scriptless
+Interaction and only reviewed visual peers. Retained actor, weapon, projectile, collision,
+navigation, graph and system sets SHALL be refused. Damage presence changes SHALL require neutral
+authored values; Door presence changes SHALL require Closed.
+
+#### Scenario: Strip Damage from a combat owner or Door from a physical door
+- **WHEN** removal would leave a weapon/actor/projectile system or a door's collision/navigation peers
+- **THEN** the plan is refused even if native missing-set accessors check null
+
+### Requirement: Metadata transitions protect hierarchy-based Door discovery
+Neutral Damage/Door owners SHALL be direct children of empty roots without children of their
+own or template indirection. Planning and final saving SHALL check this independently of GUID
+reference isolation.
+
+#### Scenario: A late hierarchy change nests a metadata Door
+- **WHEN** the final transaction reparents a metadata Door under another entity or gives it children
+- **THEN** saving is refused even if the GUID reference graph is unchanged
+
+### Requirement: Damage and Door additions respect native save relevance
+Door additions SHALL require the reviewed relevance2 save envelope without changing geometry
+flags. Damage relevance0 SHALL NOT require or manufacture that envelope. Removals SHALL retain
+existing geometry and save flags.
+
+#### Scenario: Add Damage to an unsaved metadata owner
+- **WHEN** an otherwise eligible metadata owner has SaveGameRelevant=0
+- **THEN** neutral Damage addition succeeds without changing that flag, while Door addition refuses
+
+### Requirement: Door status edits preserve physical bindings
+Door donors SHALL accept only native Open/Closed values. A change to Status SHALL require the
+same unnamed isolated scriptless metadata owner policy as presence changes. Existing physical
+doors SHALL retain Status, graph, navigation, collision and pose through donor operations.
+
+#### Scenario: Set Open on a physical door without coordinating its graph
+- **WHEN** a donor changes Status while the owner retains collision, mover or navigation systems
+- **THEN** the operation is refused
+
+### Requirement: Final Damage and Door saves recheck semantic and wire conditions
+Changed Damage/Door plans SHALL require a mounted snapshot. The final composed save, including
+standalone outputs, SHALL retain presence, reviewed values, type/script or planned Status bindings,
+unchanged peer frames and string meanings, consistent outer class/version headers, neutral-owner
+conditions, isolation and required save flags, refusing before backups or writes.
+
+#### Scenario: A late edit changes a wrapper or peer's opaque magic
+- **WHEN** a composed save changes an outer class/version header or a retained peer's wrapper bytes
+- **THEN** saving is refused atomically
+
+#### Scenario: A merged reference targets a stripped Damage/Door owner
+- **WHEN** a merged document introduces an incoming GUID/name dependency to that owner
+- **THEN** the entire save is refused before writing any document
+
+### Requirement: CharacterMovement inspection preserves observed version and list distinctions
+CharacterMovement inspection SHALL recognize only the four reviewed v79 property lists with
+exact headers, types, order and scalar encodings. Historical AniVelocityInertia SHALL remain
+distinct from current fields; absent levitation/fall-damping properties SHALL remain absent.
+Schema acceptance SHALL NOT by itself authorize donor edits or define numeric edit domains.
+
+#### Scenario: Inspect a historical movement list
+- **WHEN** a v79 CharacterMovement set contains the reviewed historical AniVelocityInertia list
+- **THEN** inspection reports that layout and unchanged writing preserves its field and missing newer fields
+
+### Requirement: Movement schema refusals preserve original data
+Unreviewed movement headers, lists and scalar encodings SHALL produce a schema refusal without
+rewriting the object. Signed finite floats SHALL remain readable; nonfinite values SHALL be
+refused by typed validation while their original property bytes remain unchanged.
+
+#### Scenario: Negative stock fall deceleration
+- **WHEN** a reviewed movement list contains FallXZDecceleration=-2000
+- **THEN** inspection accepts its finite encoding without treating its sign as an edit-policy violation
+
+#### Scenario: Invalid scalar or header
+- **WHEN** a movement field has a malformed encoding, nonfinite float or unreviewed header
+- **THEN** schema inspection refuses and retains the input bytes
+
+### Requirement: Movement donors use complete reviewed tuning profiles
+Changed CharacterMovement replacements SHALL use complete current/fresh donors from the exact
+reviewed 22-profile catalogue. Recipients SHALL use current profiles or the separately reviewed
+missing-field upgrade below. Individual field observations SHALL NOT form independent numeric
+ranges. Historical donors, arbitrary mixtures and experimental scaling SHALL remain refused
+without changing their readable bytes.
+
+#### Scenario: Scale a stock forward maximum by an experimental factor
+- **WHEN** a donor changes only ForwardSpeedMax to 0.75 times its original value
+- **THEN** the changed donor is refused unless its entire authored profile is explicitly reviewed
+
+### Requirement: Movement replacements retain actor tuning and bindings
+A changed current-list Movement operation SHALL replace that class alone, preserve all 55 non-speed fields,
+the forward maximum's exact bits, and its complete wrapper/header. The selected complete tuple's
+maxima SHALL be positive and not exceed the retained forward cap. Required actor peers SHALL remain
+present, other owner classes SHALL be reviewed, and all retained peer frames, poses and bounds
+SHALL remain unchanged. These offline authoring checks SHALL NOT imply runtime compatibility.
+
+#### Scenario: Transfer a correlated side/back speed tuple
+- **WHEN** two complete reviewed current profiles differ only in eligible side/back maxima
+- **THEN** replacement may change those maxima while retaining the recipient's body, animations,
+  voice, acceleration, jump/climb/water/slope settings and every unrelated byte
+
+#### Scenario: Donor changes the Movement wrapper
+- **WHEN** the donor changes an outer magic or header in addition to its eligible speed tuple
+- **THEN** the replacement is refused atomically
+
+### Requirement: Movement missing-field upgrades preserve initialized state
+Upgrades from the exact WithoutFallDampingAndLevitation and WithoutLevitationModifier lists
+SHALL retain every existing property and wrapper byte and add only omitted fields with their
+native PostInitializeProperties bits. The complete result SHALL belong to the reviewed
+22-profile catalogue. The same actor peer and final composed-save guards SHALL apply.
+
+#### Scenario: Fill an omitted levitation modifier
+- **WHEN** a reviewed recipient lacks only LevitationModifier and the unchanged common fields
+  plus the exact native default match a complete approved donor
+- **THEN** replacement adds only LevitationModifier=0.75 (raw little-endian 0000403f),
+  retaining existing fields, peers, wrappers and envelopes
+
+#### Scenario: Fill the omitted damping pair and levitation modifier
+- **WHEN** the reviewed recipient also lacks FallXZDecceleration and FallXZDeccelerationWarmUpTime
+- **THEN** upgrade adds only the three native defaults: LevitationModifier=0.75 (0000403f),
+  FallXZDecceleration=-2000 (0000fac4) and warm-up=0.2 (cdcc4c3e), with all existing fields unchanged
+
+#### Scenario: Historical animation inertia or simultaneous tuning change
+- **WHEN** migration would drop AniVelocityInertia or also change an existing speed or other property
+- **THEN** the operation refuses atomically and preserves the historical document
+
+### Requirement: Movement presence and other legacy transitions need separate review
+The profile SHALL refuse Movement additions/removals, mixed set edits, AniVelocityInertia
+migrations and every historical transition outside the two checked missing-field upgrades.
+Replacement/upgrade evidence SHALL NOT be counted as successful actor construction, removal
+or presence cycles. Co-occurrence of the thirteen actor peers SHALL NOT alone authorize addition.
+
+#### Scenario: Remove Movement from an actor
+- **WHEN** removal is requested for an existing movement owner
+- **THEN** the current profile refuses instead of leaving unchecked native actor consumers behind
+
+### Requirement: Final Movement saves retain exact authored conditions
+Changed Movement plans SHALL require a mounted snapshot. Before backups or writes, the final
+composed save SHALL retain planned set frames and string meanings, the owner and ancestor
+envelopes, hierarchy/context metadata, and uniquely resolved acyclic creator/template binding
+chains with their exact frames, envelopes and string meanings. Standalone outputs SHALL be
+assessed as their opened virtual source.
+
+#### Scenario: A merged edit changes the creator template
+- **WHEN** another document in the transaction changes a retained creator's tuning, peers,
+  wrappers, pose, name, strings or hierarchy
+- **THEN** the complete save is refused before any backup or document write
+
+#### Scenario: Missing creator behind a scalar candidate
+- **WHEN** the recipient's numbers match an eligible replacement but its creator cannot resolve
+- **THEN** the changed operation refuses instead of dropping the creator guard
+
+#### Scenario: Late owner or ancestor edit
+- **WHEN** the final composed state changes planned tuning, wrappers, flags, pose, names,
+  ancestry, template indirection or retained string meanings
+- **THEN** the Movement guard refuses the final save atomically

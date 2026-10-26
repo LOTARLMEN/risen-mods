@@ -37,9 +37,31 @@ pub(super) fn state_graph(class: &str) -> bool {
     class == "gCStateGraph_PS"
 }
 
+pub(super) fn npc(class: &str) -> bool {
+    class == "gCNPC_PS"
+}
+pub(super) fn dialog(class: &str) -> bool {
+    class == "gCDialog_PS"
+}
+pub(super) fn damage_door(class: &str) -> bool {
+    matches!(class, "gCDamage_PS" | "gCDoor_PS")
+}
+pub(super) fn movement(class: &str) -> bool {
+    class == "gCCharacterMovement_PS"
+}
+
 /// Every gameplay class with an enabled edit profile.
 pub(super) fn editable(class: &str) -> bool {
-    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class)
+    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class)
+}
+pub(super) fn dialog_peer(class: &str) -> bool {
+    super::dialog::CHARACTER_PEERS.contains(&class)
+}
+
+/// Character peers are retained only around an NPC-only edit; their own edit profiles and
+/// resource/physics/navigation transitions are not enabled here.
+pub(super) fn npc_peer(class: &str) -> bool {
+    super::npc::CHARACTER_PEERS.contains(&class)
 }
 
 /// Peers of the 736 StateGraph owners outside the generic/gameplay peer lists, retained

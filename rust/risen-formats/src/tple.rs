@@ -113,7 +113,7 @@ impl TemplateEntity {
         })
     }
 
-    fn write(&self, w: &mut Writer) {
+    pub(crate) fn write(&self, w: &mut Writer) {
         w.u16(self.version);
         self.id.write(w);
         w.bytes(&self.flags);

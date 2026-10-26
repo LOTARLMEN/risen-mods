@@ -559,7 +559,7 @@ fn base_set(strings: &mut Vec<String>, class: &str, icon: &str) -> EntityPropert
     }
 }
 /// Mesh owner with schema-complete base sets.
-fn base_owner(classes: &[&str], icon: &str) -> Lrent {
+pub(super) fn base_owner(classes: &[&str], icon: &str) -> Lrent {
     let mut l = layer(&["eCMesh_PS"]);
     for class in classes {
         let set = base_set(&mut l.archive.strings, class, icon);

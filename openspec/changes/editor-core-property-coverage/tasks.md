@@ -96,6 +96,189 @@
       policy refusals; script tables match consumers.json; Lock/Inventory censuses identical.
       Item/Interaction census not rerun (StateGraph is now a retained peer there).
       `notes/gameplay-stategraph-review.md`. Next: remaining gameplay classes.
+      NPC step 1 (2026-10-24): native u16-only class payload (v80), type30, save relevance1,
+      7 vtable slots and all 32 field accessors checked (`tools/check-gameplay-npc.py`).
+      Read-only `npc::check_npc_schema`: 2699/2699 sets valid, 8 exact property lists with
+      reviewed v78/79/80 combinations; 398 historical enum fields retained raw without aliases.
+      `npc_survey`: 3092 byte-identical documents, peer/reference/value census (GuardPoint:
+      9 FreePoint targets, 1 stock-missing; all other NPC proxies null). 402 workspace tests
+      pass (5 new); Clippy has no warnings in new code. NPC edits remain disabled.
+      Evidence: `notes/gameplay-npc-review.md`, `build/tests/gameplay-npc-development/`.
+      Next: NPC native consumers/peer requirements, then owner/donor/final-save policy + cycles.
+      NPC step 2 (2026-10-24): consumer proof `tools/check-gameplay-npc-consumers.py`.
+      Bounded scan: 45 Game.dll lookups (8 field uses without local null checks; voice/Info
+      have concrete null-dereference paths, animation has earlier selection guards), 114
+      Script.dll lookups in 86 functions with first-lookup null tests (78 PSNpc), 584 PSNpc
+      calls / 257 Script_Game exports / 55 imports. Entity::IsNPC tests Navigation, not NPC;
+      CharacterMovement's cached NPC is rechecked by IsFloorFixed, NPC IsDown/IsDead/GetWeapon
+      check their peers. Five inherited non-geometric callbacks checked; repeated native
+      report exact. No Rust changes or new Cargo run; NPC edits remain disabled.
+      `notes/gameplay-npc-review.md`. Next: NPC owner/donor/final-save policy + cycles.
+      NPC step 3 (2026-10-24): constrained profile enabled. Current 31-field v79/v80 donors
+      only, known enums, fresh transient state and null proxies/GuardPoint; replacement keeps
+      species/gender/voice/animation/effect/damage bindings and all retained peers. Add/remove
+      refuses character systems; additions need pre-existing Inventory/Interaction and save
+      envelope, removals need unnamed isolated owners. Mounted final-save guards recheck
+      required/absent peers, names and incoming refs; 4 native empty-name registration gates
+      checked. Corpus: 2699 owners attempted, 2567 exact no-ops, 1000 real metadata replacements
+      (1598 version-only candidates excluded), all removals refused; 3092 exact inputs, no
+      eligible stock metadata-add owners. Successful LRENT/TPLE fixture save cycles and atomic
+      late incoming-ref/name/peer failures; 407 workspace tests pass (1 existing ignored),
+      no new Clippy warnings. Evidence: `build/tests/gameplay-npc-development/npc-check.json`,
+      `notes/gameplay-npc-review.md`. Next: remaining gameplay classes; whole 2.2 stays open.
+      Dialog steps 1-2 (2026-10-24): strict read-only schema of current/legacy TradeCategory
+      lists and embedded gCSkillRange; 1501/1501 sets, 443 ranges, 16448 exact typed no-ops,
+      3092 exact documents. Native wire proof checks 7 slots/11 accessors/base range codec;
+      relevance2 matches the existing Object save profile. Consumer proof: 23 Game/34 Script
+      lookups, 27 first-lookup-guarded wrappers, 43 PSDialog IAT calls under 37 export labels;
+      two RuntimeInfo paths use Dialog unchecked. 412 workspace tests pass (1 existing ignored),
+      no new Clippy warnings, repeated native reports identical. Evidence:
+      `notes/gameplay-dialog-review.md`, `build/tests/gameplay-dialog-development/`.
+      Dialog donor edits remain disabled. Next: current/legacy donor and actor/furniture-owner
+      policy, Info/script/name dependencies, relevance2 edit/save conditions, then enable/cycles.
+      Dialog step 3 (2026-10-24): constrained profile enabled. Current fresh-state donors,
+      observed modifiers/44 teaching ranges; replacements preserve party/mob/slavery and peers.
+      Presence changes require unnamed scriptless non-actors; additions use the reviewed save
+      envelope without changing geometry flags, removals need isolation. Final SavePolicy checks
+      authored values, peers/string meanings, names/scripts/classes, bindings and save flags.
+      Census: 1438 exact no-ops, 1499 actual metadata replacements, 6004 outside-policy refusals,
+      3092 exact inputs; all stock removals refused, no stock add candidates. Successful layer/
+      template fixture save cycles restore bytes after dropping unused appended strings; late
+      reference/name/peer/script/value/flag failures are atomic. Standalone --out changes carry
+      their virtual source through composition; staged incoming links and duplicate sources
+      refuse before writing. 419 workspace tests pass (1 existing ignored), including 12 Dialog
+      tests; no new Clippy warnings. Evidence:
+      `notes/gameplay-dialog-review.md`, `build/tests/gameplay-dialog-development/dialog-check.json`.
+      Next: Damage/Door and remaining character/system gameplay classes; whole 2.2 stays open.
+      Damage/Door steps 1-2 (2026-10-24): strict read-only schemas accept all 3030 Damage
+      sets (v77 without multiplier / current v78) and 205 Door v1 sets; 18325 typed no-ops
+      and 3092 document round trips exact. Native proof checks u16 wire, 8 accessors,
+      7 registrations and 26 vtable slots, relevance0/2; old Damage loads multiplier=1,
+      HitBone and Door nav-path proxy are runtime-only. Consumer scan includes virtual and
+      imported GetPropertySet calls: Damage 10 Game/17 Script, 81 Script_Game calls under
+      45 exports; Door 2/3, 6 calls under 6 exports. Reviewed lookups are guarded, with
+      delayed Compare checks/repeated wrapper lookups distinguished. Door registers with
+      navigation; missing Door reads as Open, missing Damage as zero/None/false; removal
+      can break quests/combat without a crash. 423 workspace tests pass (1 existing ignored),
+      regular workspace/new survey Clippy passes without new warnings; --all-targets
+      hits an existing approx_constant error in curved_ground.rs:44. Native reports repeat
+      exactly. Donor edits remain disabled. Evidence: `notes/gameplay-damage-door-review.md`,
+      `build/tests/gameplay-damage-door-development/`. Next: step 3 current/legacy donor,
+      combat/projectile/system and navigation/quest-owner policy, final-save guards + cycles.
+      Damage/Door step 3 (2026-10-26): constrained donor profiles enabled. Current Damage
+      keeps type/script with null aggressor, bonus0, multiplier1, amount0..200 and known
+      observed types0..6; legacy inputs can receive current donors but cannot donate.
+      System-owner changes refuse. Physical Door keeps Status; presence/status transitions
+      require unnamed isolated scriptless metadata owners, direct children of empty roots
+      without children or template indirection. Door addition retains relevance2 flags;
+      Damage relevance0 does not manufacture save/geometry flags. Final composed saves
+      recheck values, bindings, names, hierarchy, links, full peer frames/string meanings
+      and consistent outer class/version headers before backups/writes. LRENT/TPLE save
+      cycles, staged output and atomic late value/script/name/flag/hierarchy/ref/header
+      refusals pass. 429 workspace tests pass (one existing ignored). Stock census evidence:
+      `notes/gameplay-damage-door-review.md`, `build/tests/gameplay-damage-door-development/`.
+      Final census: 3092 byte-identical/re-read documents, 3175 exact no-ops, 292 actual
+      Damage amount replacements and 60 separately counted legacy upgrades; every stock
+      removal refused, no stock add candidates. Add/remove saves and Door status changes
+      are fixture-only evidence. Clippy has no new warnings in changed code; native repeat
+      and OpenSpec strict checks pass. No installation/runtime test.
+      Whole 2.2 remains open: next character movement/combat/skills/party/routine/system
+      classes. Physical Door transitions, broader Damage values/scripts and runtime
+      behaviour remain unverified/refused; metadata fixtures do not close those limits.
+      CharacterMovement step 1 (2026-10-26): strict read-only schemas cover four exact v79
+      lists (58/56/55/57 fields); historical AniVelocityInertia and absent levitation/fall
+      damping stay unchanged. Native checker pins u16-only wire, relevance0, 58 registrations,
+      60 simple accessors, ten vtable slots, PostRead reset transfer and cached body/collider/
+      NPC stores. ApplyGravity/sensors/reports are runtime-only; no donor profile enabled.
+      Four tests cover exact no-ops, list/header/payload refusals, negative finite values
+      and nonfinite refusal without rewriting; 433 workspace tests pass (one existing
+      ignored), Clippy has no new warnings. Corrected old NPC IsDown/IsDead type0x24 label
+      to ScriptRoutine; CharacterMovement is type0x15, NPC native report unchanged.
+      Evidence: `notes/gameplay-character-movement-review.md`,
+      `build/tests/gameplay-character-movement-development/`. Corpus: all 2695 sets valid,
+      156045 exact typed no-ops, canonical bool encodings, 3092 byte-identical documents;
+      current field names/types/order agree with all native registrations. Native repeat
+      and corrected NPC report are byte-identical; no installation/runtime test.
+      Next: bounded consumers and
+      concrete movement lifecycle review, then owner/donor/final-save guards and cycles.
+      CharacterMovement step 2 (2026-10-26): bounded native consumer/lifecycle review done.
+      Type21 calls: 50 Game/210 Script/1 Script_Game; 150 native IAT sites in Script,
+      217 sites/79 Script_Game export labels. Stable windows128/256 include two real
+      register-save cases missed by window16. Distinguishes delayed/first/repeated tests,
+      nullable caches, two unused false IsSneaking stubs and local unchecked combat/sensor/
+      navigation/control uses. Seven concrete lifecycle slots checked; ordinary OnProcess
+      guards RigidBody, fixed-floor matrix path does not; shape setup mutates existing
+      collider material/group state and builds capsules. Consumer repeat, wire and default
+      Damage/Door reports are byte-identical; OpenSpec strict passes. Rust unchanged,
+      Cargo not rerun; no installation/runtime test. Evidence: the same review note and
+      `build/tests/gameplay-character-movement-development/consumers.json`. Next: owner,
+      current/legacy donor, numeric/fresh-state and final-save guards + real-owner cycles;
+      donor operations remain disabled, whole 2.2 stays open.
+      CharacterMovement step 3a (2026-10-26): read-only correlated tuning/owner review.
+      Native 16-mode getter/setter tables differ for raw modes6/15; selected directional
+      speed/geometry/modifier arithmetic pinned. 2695 named actor owners, 2253 layer
+      creators, 2656 incoming-GUID owners / 4 incoming-name owners; no duplicate classes
+      or outer-header mismatches. 2565 current/fresh sets form 20 non-speed families /
+      22 scalar profiles; 297 owners have scalar-only alternative speed candidates, but
+      none shares the full NPC appearance key or separately compared joint kind/full
+      Animation/RigidBody/CollisionShape objects with an alternative tuple. Exact matching
+      is a conservative diagnostic, not a proven necessary invariant or safety verdict.
+      3092 exact round trips/readbacks, 3 comparator tests, no example Clippy warnings;
+      owner/tuning reports repeat exactly, old native reports unchanged. Evidence: same
+      review note, `owner-survey.json` / `tuning-native.json` in the same development dir.
+      Next: native numeric/animation coupling and donor construction that can demonstrate
+      an actual compatible changed operation, then final-save guards and cycles. Do not
+      enable a no-op-only profile or infer numeric domains from marginal stock ranges;
+      no presence/legacy exception accepted, donor operations still disabled; 2.2 open.
+      CharacterMovement step 3b (2026-10-26): selected numeric/animation path checked at
+      34 byte sites, 18 direct edges and 8 imports; desired speed enters motion selection,
+      filename-derived nominal speed divides requested speed, stopping distance uses
+      -2 * MoveDecceleration. Mounted census: 2333 motion names, 2328 tagged / 5 untagged;
+      zero suffixes do not establish a reachable division fault or a numeric edit domain.
+      Self-derived experimental 0.5/0.75 speed probes produce 5130 changed candidates on
+      2565 current/fresh owners (130 historical skipped), 15390 changed fields / 854
+      document variants. Full reparse/restore equality preserves every unrelated byte;
+      3092 inputs round-trip/read back exactly. Four targeted tests and release build pass,
+      no example Clippy warnings; probe/native repeat and old native reports exact.
+      Evidence: same review note, `animation-native.json` / `donor-probe.json`. This is
+      construction evidence, not approved donor/planner/final-save/runtime operations.
+      Next: constrained value/donor policy with reachable animation/numeric dependencies,
+      then mounted final-save guards and real operation cycles; presence/legacy still
+      require review. No edit profile enabled, no game changes; whole 2.2 stays open.
+      CharacterMovement step 3c (2026-10-26): constrained replacements enabled. Donors and
+      recipients use 22 reproducibly frozen complete current/fresh profiles; retain 55
+      non-speed fields, forward cap, Movement wrapper/header and every actor peer. No
+      marginal ranges or experimental factors. Thirteen required actor peers, nineteen
+      permitted classes; mixed edits and add/remove/legacy changes refuse. Mounted final
+      saves retain all frames/string meanings, owner/ancestor envelopes, hierarchy/context
+      and acyclic resolved creator/template chains before backups/writes. All 3092 inputs
+      round-trip/read back exactly: 2565 no-ops, 255 changed replaces (241 LRENT / 14 TPLE),
+      42 scalar candidates blocked by missing creators, every removal refused; one real
+      layer and template pass staged guarded save/readback/restore. Six new tests, 439
+      workspace passes (one existing ignored), no new Clippy warnings; native evidence,
+      catalogue and census reproduce (native summaries updated only). Evidence: same
+      review note, `replacement-check.json` / `replacement-workspace-tests.log`.
+      Next: Movement presence and historical policy, then remaining gameplay groups;
+      no actor construction/removal exception, runtime success or full 2.2 completion claimed.
+      CharacterMovement step 3d (2026-10-26): factory/BindPOType/PostInitializeProperties
+      dispatch and three omitted-field defaults pinned; CreateDependantPSets only caches
+      existing body/collider/NPC peers. Complete read-only missing-set/legacy census:
+      24 missing-only historical tuples match native-initialized approved profiles;
+      105 keep unmapped AniVelocityInertia, one missing-only layer is outside the catalogue.
+      One template without Movement has all thirteen actor peers, a construction-review
+      candidate only; no presence exception enabled. The two missing-only lists can now
+      upgrade only by adding exact native defaults while every old field/wrapper stays
+      exact, with the same mounted owner/ancestor/creator/final-frame guards. All 3092
+      inputs round-trip/re-read exactly: 24 actual template upgrades; 105 inertia and one
+      unmatched layer migration refuse; current 2565 no-ops / 255 changed replacements
+      unchanged. Three stock staged saves/restores (current layer/template, legacy template);
+      layer upgrades remain fixture-only. 441 workspace tests pass (one existing ignored),
+      plus one projection test; release examples/Clippy pass without new warnings; native
+      and survey reports repeat exactly. Evidence: same review note, `transitions-native.json`,
+      `transitions-survey.json`, `upgrade-check.json` / `upgrade-workspace-tests.log`.
+      No installation/runtime success. Next: Movement presence/construction and unmapped
+      historical review, then remaining combat/skills/party/routine/system groups. Whole
+      2.2 remains open; no actor add/remove cycles claimed from upgrades.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

@@ -15,7 +15,10 @@ use std::{
     sync::Arc,
 };
 
+mod movement;
+
 pub type Result<T> = std::result::Result<T, String>;
+type AuthoredOwner = (Vec<PropertyObject>, Vec<String>, bool, Vec<Vec<u8>>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Namespace {
@@ -495,6 +498,54 @@ impl Index {
             )),
         }
     }
+    /// Final semantic guards sometimes need authored values, not only class identities.
+    /// The node index belongs to this exact snapshot (including a composed final snapshot).
+    /// Hierarchy links are not GUID dependencies. A Door child can be selected by
+    /// DetectDoorAsInteractObject on its navigation parent even with no incoming proxies.
+    pub(crate) fn require_metadata_hierarchy(&self, key: Key) -> Result<()> {
+        let node=self.require(key)?;
+        let document=self.documents.get(&document_key(&node.document)?)
+            .ok_or("missing authored owner document")?;
+        let valid=match document.kind {
+            DocumentKind::Layer=> {
+                let l=Lrent::read(&document.baseline).map_err(|e|e.to_string())?;
+                let c=l.context().ok_or("missing authored owner context")?;
+                c.checked_subtree(node.entity)?;
+                c.parent(node.entity)==Some(0) && c.children(node.entity).is_empty()
+                    && c.entities[0].property_sets.is_empty()
+            }
+            DocumentKind::Template=> {
+                let t=Tple::read(&document.baseline).map_err(|e|e.to_string())?;
+                node.entity==1 && t.entities.len()==2 && t.entities[0].sets.is_empty()
+                    && t.hierarchy==[(0,1),(-1,-1)]
+                    && t.entities.iter().all(|e|e.ref_template.is_none())
+            }
+        };
+        if !valid {return Err("neutral hierarchy requires a direct child of an empty root, without children or template indirection".into());}
+        Ok(())
+    }
+    pub(crate) fn authored_owner(&self, key: Key) -> Result<AuthoredOwner> {
+        let node = self.require(key)?;
+        let document = self.documents.get(&document_key(&node.document)?)
+            .ok_or("missing authored owner document")?;
+        match document.kind {
+            DocumentKind::Layer => {
+                let l = Lrent::read(&document.baseline).map_err(|e| e.to_string())?;
+                let e = l.entities().get(node.entity).ok_or("missing authored owner entity")?;
+                Ok((e.property_sets.iter().map(|s| s.object.clone()).collect(),
+                    l.strings().to_vec(), e.save_game_relevant == Some(1),
+                    crate::property_sets::layer_set_frames(&e.property_sets, l.strings())?))
+            }
+            DocumentKind::Template => {
+                let t = Tple::read(&document.baseline).map_err(|e| e.to_string())?;
+                let e = t.entities.get(node.entity).ok_or("missing authored owner template")?;
+                let f = &e.flags;
+                Ok((e.sets.iter().map(|s| s.object.clone()).collect(), t.strings().to_vec(),
+                    f.len() >= 8 && f[1] == 1 && f[3] == 1 && f[4] == 1,
+                    crate::property_sets::template_set_frames(&e.sets, t.strings())?))
+            }
+        }
+    }
     pub fn incoming(&self, key: Key) -> impl Iterator<Item = &Reference> {
         let generic = Key {
             namespace: Namespace::Entity,
@@ -837,6 +888,11 @@ impl Index {
             required_names: required_names.clone(),
             required_classes: BTreeSet::new(),
             isolated: BTreeSet::new(),
+            absent_classes: BTreeSet::new(),
+            unnamed: BTreeSet::new(),
+            dialog_policies: BTreeMap::new(),
+            damage_door_policies: Vec::new(),
+            movement_policies: Vec::new(),
             documents: self
                 .documents
                 .iter()
@@ -866,8 +922,37 @@ pub(crate) struct SaveGuard {
     required_classes: BTreeSet<(Key, String)>,
     /// Owners that may have no incoming GUID or name references in the final merged graph.
     isolated: BTreeSet<Key>,
+    /// Semantic absence requirements, e.g. an NPC metadata addition is not actor construction.
+    absent_classes: BTreeSet<(Key, String)>,
+    /// Removal policies with unindexed script/Info names require the owner to remain unnamed.
+    unnamed: BTreeSet<Key>,
+    /// Dialog conditions include authored values/scripts and cannot be checked by class names alone.
+    dialog_policies: BTreeMap<Key, crate::property_sets::dialog::SavePolicy>,
+    damage_door_policies: Vec<(Key, crate::property_sets::damage_door::SavePolicy)>,
+    movement_policies: Vec<(Key, crate::property_sets::character_movement::SavePolicy)>,
 }
 impl SaveGuard {
+    pub(crate) fn require_movement_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::character_movement::SavePolicy) -> Result<()> {
+        policy.bind_owner(index,key)?;
+        self.required.insert(key);
+        self.movement_policies.push((key,policy));
+        Ok(())
+    }
+    pub(crate) fn require_damage_door_policy(&mut self, index: &Index, key: Key,
+        policy: crate::property_sets::damage_door::SavePolicy) -> Result<()> {
+        index.require(key)?;
+        self.required.insert(key);
+        self.damage_door_policies.push((key, policy));
+        Ok(())
+    }
+    pub(crate) fn require_dialog_policy(&mut self, index: &Index, key: Key,
+        policy: crate::property_sets::dialog::SavePolicy) -> Result<()> {
+        index.require(key)?;
+        self.required.insert(key);
+        self.dialog_policies.insert(key, policy);
+        Ok(())
+    }
     /// Semantic class requirement of a reference target, e.g. an Item template for a recipe
     /// ingredient. GUID existence alone survives another merged edit removing the class.
     pub(crate) fn require_classes(
@@ -895,6 +980,27 @@ impl SaveGuard {
         isolated(index, key)?;
         self.required.insert(key);
         self.isolated.insert(key);
+        Ok(())
+    }
+    pub(crate) fn require_absent_classes(
+        &mut self, index: &Index, key: Key, classes: &[&str],
+    ) -> Result<()> {
+        let node = index.require(key)?;
+        for &class in classes {
+            if node.classes.iter().any(|c| c == class) {
+                return Err(format!("{class}: character peer blocks structural add/remove"));
+            }
+            self.absent_classes.insert((key, class.to_owned()));
+        }
+        self.required.insert(key);
+        Ok(())
+    }
+    pub(crate) fn require_unnamed(&mut self, index: &Index, key: Key) -> Result<()> {
+        if !index.require(key)?.name.is_empty() {
+            return Err("structural metadata edit: named owner may be addressed by native Info/quest scripts".into());
+        }
+        self.required.insert(key);
+        self.unnamed.insert(key);
         Ok(())
     }
     pub(crate) fn validate(&self, changes: &[crate::document::FileChange]) -> Result<()> {
@@ -925,8 +1031,9 @@ impl SaveGuard {
             }
         }
         // Evaluate the final transaction, including merged edits to dependency documents.
+        let mut changed_documents = BTreeSet::new();
         for change in changes {
-            let Some(path) = relative_virtual(&self.root, &change.path) else {
+            let Some(path) = reference_document(&self.root, change) else {
                 continue;
             };
             let in_scope = path.starts_with(&format!("{}/", self.scope))
@@ -934,6 +1041,9 @@ impl SaveGuard {
                 || path.starts_with("data/common/templates/") && path.ends_with(".tple");
             if !in_scope {
                 continue;
+            }
+            if !changed_documents.insert(path.clone()) {
+                return Err(format!("transaction has multiple outputs for reference document {path}"));
             }
             let bytes = effective_after(&vfs, &entries, &path, change)?;
             let mut builder = Builder::new();
@@ -978,11 +1088,16 @@ impl SaveGuard {
         if !self.required_names.is_empty()
             || !self.required_classes.is_empty()
             || !self.isolated.is_empty()
+            || !self.absent_classes.is_empty()
+            || !self.unnamed.is_empty()
+            || !self.dialog_policies.is_empty()
+            || !self.damage_door_policies.is_empty()
+            || !self.movement_policies.is_empty()
         {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
             for change in changes {
-                if let Some(path) = relative_virtual(&self.root, &change.path)
+                if let Some(path) = reference_document(&self.root, change)
                     && (path.starts_with(&format!("{}/", self.scope)) && path.ends_with(".lrent")
                         || path.starts_with("data/common/templates/") && path.ends_with(".tple"))
                 {
@@ -1018,6 +1133,25 @@ impl SaveGuard {
             for key in &self.isolated {
                 isolated(&final_index, *key)?;
             }
+            for (key, class) in &self.absent_classes {
+                if final_index.require(*key)?.classes.contains(class) {
+                    return Err(format!("transaction adds forbidden character peer {class} around structural add/remove"));
+                }
+            }
+            for key in &self.unnamed {
+                if !final_index.require(*key)?.name.is_empty() {
+                    return Err("transaction names an owner required to remain unnamed".into());
+                }
+            }
+            for (key, policy) in &self.dialog_policies {
+                policy.validate(&final_index, *key)?;
+            }
+            for (key, policy) in &self.damage_door_policies {
+                policy.validate(&final_index, *key)?;
+            }
+            for (key, policy) in &self.movement_policies {
+                policy.validate(&final_index, *key)?;
+            }
         }
         Ok(())
     }
@@ -1052,6 +1186,9 @@ fn effective_after(
         .map(|e| vfs.read(e))
         .transpose()
         .map_err(|e| e.to_string())
+}
+fn reference_document(root: &Path, change: &crate::document::FileChange) -> Option<String> {
+    change.reference_document.clone().or_else(|| relative_virtual(root, &change.path))
 }
 fn relative_virtual(root: &Path, path: &Path) -> Option<String> {
     let root = std::fs::canonicalize(root).ok()?;

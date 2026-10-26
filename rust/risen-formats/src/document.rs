@@ -20,6 +20,8 @@ pub struct FileChange {
     /// None removes a loose override, revealing a PAK copy if present; it does not hide a PAK asset.
     pub after: Option<Vec<u8>>,
     create_only: bool,
+    /// Staged property-set output assessed as its opened source in the reference graph.
+    pub(crate) reference_document: Option<String>,
 }
 
 #[derive(Debug)]
@@ -170,6 +172,7 @@ impl Plan {
                 before,
                 after,
                 create_only,
+                reference_document: None,
             }],
         })
     }
@@ -199,6 +202,13 @@ impl Plan {
             );
         }
         self.reference_guards.push(guard);
+        Ok(())
+    }
+    pub(crate) fn stage_reference_document(&mut self, document: &str) -> Result<()> {
+        if self.is_installed() || self.files.len() != 1 || self.files[0].after.is_none() {
+            return Err("reference staging needs one standalone output document".into());
+        }
+        self.files[0].reference_document = Some(document.replace('\\', "/").to_ascii_lowercase());
         Ok(())
     }
 

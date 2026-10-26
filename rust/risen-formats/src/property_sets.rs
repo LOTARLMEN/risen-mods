@@ -18,9 +18,13 @@ use std::{
     path::Path,
     sync::{Arc, LazyLock},
 };
+pub mod character_movement;
+pub mod damage_door;
+pub mod dialog;
 mod gameplay;
 mod gui;
 pub mod inventory;
+pub mod npc;
 pub mod state_graph;
 pub use gameplay::{
     check_base_schema, check_lock_schema, interaction_script_names, inventory_scripts,
@@ -305,6 +309,13 @@ pub struct Report {
     pub required_state_graph_targets: BTreeSet<[u8; 16]>,
     /// gCStateGraph_PS was removed; saving requires an owner without incoming dependencies.
     pub removed_state_graph: bool,
+    /// Removed NPC: final owner must remain unnamed, isolated and without character systems.
+    pub removed_npc: bool,
+    /// Removed Dialog: final owner remains unnamed, scriptless and without actor systems.
+    pub removed_dialog: bool,
+    dialog_policy: Option<dialog::SavePolicy>,
+    damage_door_policies: Vec<damage_door::SavePolicy>,
+    movement_policy: Option<character_movement::SavePolicy>,
     /// Exact name -> target identity dependencies, preserved by the explicit name API.
     pub validated_name_references: BTreeMap<String, crate::references::Key>,
     pub bounds: Option<Bounds>,
@@ -323,7 +334,7 @@ impl Report {
     /// Item/Lock/Inventory/StateGraph additions need the save envelope every mounted owner of
     /// them has.
     fn added_saved(&self) -> Option<&'static str> {
-        ["gCItem_PS", "gCLock_PS", "gCInventory_PS", "gCStateGraph_PS"]
+        ["gCItem_PS", "gCLock_PS", "gCInventory_PS", "gCStateGraph_PS", "gCNPC_PS", "gCDialog_PS", "gCDoor_PS"]
             .into_iter()
             .find(|class| self.added(class))
     }
@@ -340,6 +351,7 @@ pub struct Plan {
     after: Vec<u8>,
     report: Report,
     reference_guard: Option<crate::references::SaveGuard>,
+    reference_document: Option<String>,
 }
 impl Plan {
     pub fn before_bytes(&self) -> &[u8] {
@@ -374,6 +386,9 @@ impl Plan {
     ) -> document::Result<document::Plan> {
         let mut plan = target.plan_from(&self.before, self.after.clone(), out)?;
         if let Some(guard) = &self.reference_guard {
+            if !plan.is_installed() {
+                plan.stage_reference_document(self.reference_document.as_deref().ok_or("missing reference source document")?)?;
+            }
             plan.guard_references(guard.clone())?;
         }
         Ok(plan)
@@ -399,6 +414,14 @@ fn template_entries(sets: &[TemplateSet]) -> Vec<Entry> {
             magic: s.magic,
         })
         .collect()
+}
+pub(crate) fn layer_set_frames(sets: &[EntityPropertySet], strings: &[String]) -> Result<Vec<Vec<u8>>> {
+    let entries = layer_entries(sets);
+    entries.iter().map(|e| { e.class_name(strings)?; Ok(e.bytes(false)) }).collect()
+}
+pub(crate) fn template_set_frames(sets: &[TemplateSet], strings: &[String]) -> Result<Vec<Vec<u8>>> {
+    let entries = template_entries(sets);
+    entries.iter().map(|e| { e.class_name(strings)?; Ok(e.bytes(true)) }).collect()
 }
 fn validate_entries(entries: &[Entry], strings: &[String]) -> Result<BTreeMap<String, usize>> {
     if strings.len() > 65536 || entries.len() > 254 {
@@ -676,6 +699,21 @@ fn prepare(
     if gameplay::state_graph(name) {
         state_graph::validate_state_graph_donor(&entry.object, &donor.strings)?;
     }
+    if gameplay::npc(name) {
+        npc::validate_npc_donor(&entry.object, &donor.strings)?;
+    }
+    if gameplay::dialog(name) {
+        dialog::validate_dialog_donor(&entry.object, &donor.strings)?;
+    }
+    if name == "gCDamage_PS" {
+        damage_door::validate_damage_donor(&entry.object, &donor.strings)?;
+    }
+    if name == "gCDoor_PS" {
+        damage_door::validate_door_donor(&entry.object, &donor.strings)?;
+    }
+    if gameplay::movement(name) {
+        character_movement::validate_character_movement_donor(&entry.object, &donor.strings)?;
+    }
     if !strings.starts_with(&donor.strings) {
         let mut remap = Remap::new(strings, &donor.strings);
         let mut f = |s: &mut StrRef| remap.remap(s);
@@ -942,6 +980,12 @@ fn edit_entries(
     let before_table = strings.len();
     let before_entries = entries.clone();
     let before_names = validate_entries(entries, strings)?;
+    if edits.len() != 1 && edits.iter().any(|edit| match edit {
+        Edit::Add(d) | Edit::Replace(d) => gameplay::movement(d.class_name()),
+        Edit::Remove(c) => gameplay::movement(c),
+    }) {
+        return Err("CharacterMovement changes cannot be mixed with other set edits".into());
+    }
     let mut requested = BTreeSet::new();
     let mut report = Report {
         changes: Vec::new(),
@@ -955,6 +999,11 @@ fn edit_entries(
         removed_item: false,
         required_state_graph_targets: BTreeSet::new(),
         removed_state_graph: false,
+        removed_npc: false,
+        removed_dialog: false,
+        dialog_policy: None,
+        damage_door_policies: Vec::new(),
+        movement_policy: None,
         validated_name_references: BTreeMap::new(),
         bounds: None,
         conservative_aggregate_bounds: false,
@@ -994,6 +1043,21 @@ fn edit_entries(
             if gameplay::state_graph(name) {
                 state_graph::check_state_graph_schema(&entries[i].object, strings)?;
             }
+            if gameplay::npc(name) {
+                npc::check_npc_schema(&entries[i].object, strings)?;
+            }
+            if gameplay::dialog(name) {
+                dialog::check_dialog_schema(&entries[i].object, strings)?;
+            }
+            if name == "gCDamage_PS" {
+                damage_door::check_damage_schema(&entries[i].object, strings)?;
+            }
+            if name == "gCDoor_PS" {
+                damage_door::check_door_schema(&entries[i].object, strings)?;
+            }
+            if gameplay::movement(name) {
+                character_movement::check_character_movement_schema(&entries[i].object, strings)?;
+            }
         }
         let before = index.map(|i| entries[i].bytes(template));
         let after = match edit {
@@ -1028,6 +1092,8 @@ fn edit_entries(
             bounds_change |= bound;
             report.removed_item |= name == "gCItem_PS" && after.is_none();
             report.removed_state_graph |= gameplay::state_graph(name) && after.is_none();
+            report.removed_npc |= gameplay::npc(name) && after.is_none();
+            report.removed_dialog |= gameplay::dialog(name) && after.is_none();
             report.changes.push(SetChange {
                 class_name: name.into(),
                 type_id: class_type(name)
@@ -1047,12 +1113,22 @@ fn edit_entries(
         let only = |class: fn(&str) -> bool| report.changes.iter().all(|c| class(&c.class_name));
         let (lock_only, inventory_only) = (only(gameplay::lock), only(gameplay::inventory));
         let state_graph_only = only(gameplay::state_graph);
+        let npc_only = only(gameplay::npc);
+        let dialog_only = only(gameplay::dialog);
+        let damage_only = only(|c| c == "gCDamage_PS");
+        let door_only = only(|c| c == "gCDoor_PS");
+        let movement_only = only(gameplay::movement);
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
                 && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
                 && !(lock_only && gameplay::lock_peer(name))
                 && !(inventory_only && gameplay::inventory_peer(name))
                 && !(state_graph_only && gameplay::state_graph_peer(name))
+                && !(npc_only && gameplay::npc_peer(name))
+                && !(dialog_only && gameplay::dialog_peer(name))
+                && !(damage_only && damage_door::DAMAGE_PEERS.contains(&name.as_str()))
+                && !(door_only && damage_door::DOOR_PEERS.contains(&name.as_str()))
+                && !(movement_only && character_movement::PEERS.contains(&name.as_str()))
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -1061,7 +1137,31 @@ fn edit_entries(
         }
         if leaf_only {
             let changed: Vec<_> = report.changes.iter().map(|c| c.class_name.as_str()).collect();
-            gameplay::validate_owner(entries, strings, &changed)?;
+            // Damage includes projectile/system owners without Interaction. Most Doors have
+            // no Interaction either. Use their own policy, not unrelated Item/NPC rules.
+            if !only(gameplay::damage_door) && !movement_only {
+                gameplay::validate_owner(entries, strings, &changed)?;
+            }
+            if changed.iter().any(|c| gameplay::movement(c)) {
+                if !movement_only {
+                    return Err("CharacterMovement changes cannot be mixed with other set edits".into());
+                }
+                let before = before_entries.iter().find(|e| gameplay::movement(e.object.class(strings)));
+                report.movement_policy = Some(character_movement::SavePolicy::new(before, entries, strings, template)?);
+            }
+            for class in changed.iter().copied().filter(|c| gameplay::damage_door(c)) {
+                let before = before_entries.iter().find(|e| e.object.class(strings) == class);
+                report.damage_door_policies.push(damage_door::SavePolicy::new(class, before, entries, strings, template)?);
+            }
+            if changed.iter().any(|c| gameplay::npc(c)) {
+                let before = before_entries.iter().find(|e| gameplay::npc(e.object.class(strings)));
+                npc::validate_change(before, entries, strings)?;
+            }
+            if changed.iter().any(|c| gameplay::dialog(c)) {
+                let before = before_entries.iter().find(|e| gameplay::dialog(e.object.class(strings)));
+                dialog::validate_change(before, entries, strings)?;
+                report.dialog_policy = Some(dialog::SavePolicy::new(before, entries, strings, report.removed_dialog)?);
+            }
             if changed.iter().any(|c| gameplay::state_graph(c)) {
                 let before = before_entries
                     .iter()
@@ -1241,6 +1341,18 @@ fn plan_layer_checked(
         false,
         resources,
     )?;
+    if report.changes.iter().any(|c| gameplay::npc(&c.class_name)) && project.is_none() {
+        return Err("gCNPC_PS edits require a project reference snapshot".into());
+    }
+    if report.changes.iter().any(|c| gameplay::dialog(&c.class_name)) && project.is_none() {
+        return Err("gCDialog_PS edits require a project reference snapshot".into());
+    }
+    if !report.damage_door_policies.is_empty() && project.is_none() {
+        return Err("Damage/Door edits require a project reference snapshot".into());
+    }
+    if report.movement_policy.is_some() && project.is_none() {
+        return Err("CharacterMovement edits require a project reference snapshot".into());
+    }
     if report.removed_item && project.is_none() {
         return Err("gCItem_PS removal requires a project reference snapshot".into());
     }
@@ -1269,7 +1381,7 @@ fn plan_layer_checked(
             ));
         }
     }
-    if report.added_item() {
+    if report.added_item() || report.added("gCNPC_PS") {
         // All 2452 mounted layer Item owners are explicitly save-relevant with geometry flag 1.
         // Removal keeps both: flag 1 without an offline-policy class is common in stock data,
         // and authored save relevance is never cleared (notes/gameplay-base-review.md).
@@ -1310,6 +1422,7 @@ fn plan_layer_checked(
         after: bytes,
         report,
         reference_guard,
+        reference_document: project.map(|(_, path, _)| path.to_owned()),
     })
 }
 
@@ -1349,7 +1462,43 @@ fn semantic_guard(
             )
         }),
     )?;
-    if report.removed_item || report.removed_state_graph {
+    let owner_key = Key {
+        namespace: if template { Namespace::Template } else { Namespace::Entity },
+        guid: owner,
+    };
+    if let Some(policy) = &report.movement_policy {
+        guard.require_movement_policy(index, owner_key, policy.clone())?;
+    }
+    for policy in &report.damage_door_policies {
+        if policy.neutral_owner {
+            index.require_metadata_hierarchy(owner_key)?;
+            guard.require_unnamed(index, owner_key)?;
+            guard.require_isolated(index, owner_key)?;
+        }
+        guard.require_damage_door_policy(index, owner_key, policy.clone())?;
+    }
+    if report.changes.iter().any(|c| gameplay::dialog(&c.class_name)) {
+        let added = report.added("gCDialog_PS");
+        if added || report.removed_dialog {
+            guard.require_absent_classes(index, owner_key, dialog::CHARACTER_PEERS)?;
+            guard.require_unnamed(index, owner_key)?;
+        }
+        guard.require_dialog_policy(index, owner_key,
+            report.dialog_policy.clone().ok_or("missing Dialog save policy")?)?;
+    }
+    if report.changes.iter().any(|c| gameplay::npc(&c.class_name)) {
+        if !report.removed_npc {
+            guard.require_classes(index, ["gCInventory_PS", "gCInteraction_PS"].into_iter()
+                .map(|c| (owner_key, c.to_owned())))?;
+        }
+        if report.added("gCNPC_PS") || report.removed_npc {
+            guard.require_absent_classes(index, owner_key, npc::CHARACTER_PEERS)?;
+        }
+        if report.removed_npc {
+            guard.require_unnamed(index, owner_key)?;
+        }
+    }
+    if report.removed_item || report.removed_state_graph || report.removed_npc || report.removed_dialog {
         let namespace = if template {
             Namespace::Template
         } else {
@@ -1426,6 +1575,18 @@ fn plan_template_checked(
         true,
         resources,
     )?;
+    if report.changes.iter().any(|c| gameplay::npc(&c.class_name)) && project.is_none() {
+        return Err("gCNPC_PS edits require a project reference snapshot".into());
+    }
+    if report.changes.iter().any(|c| gameplay::dialog(&c.class_name)) && project.is_none() {
+        return Err("gCDialog_PS edits require a project reference snapshot".into());
+    }
+    if !report.damage_door_policies.is_empty() && project.is_none() {
+        return Err("Damage/Door edits require a project reference snapshot".into());
+    }
+    if report.movement_policy.is_some() && project.is_none() {
+        return Err("CharacterMovement edits require a project reference snapshot".into());
+    }
     if report.removed_item && project.is_none() {
         return Err("gCItem_PS removal requires a project reference snapshot".into());
     }
@@ -1468,5 +1629,6 @@ fn plan_template_checked(
         after: bytes,
         report,
         reference_guard,
+        reference_document: project.map(|(_, path)| path.to_owned()),
     })
 }
