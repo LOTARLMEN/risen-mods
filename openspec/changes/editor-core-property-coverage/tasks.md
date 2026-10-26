@@ -296,6 +296,20 @@
       all 2695 removals and all four additions to NPC owners without Movement refuse, operations
       unchanged; 441 workspace tests, no new Clippy warnings. Movement in 2.2 = replacements and
       upgrades only, no add/remove cycles. Next: remaining combat/skills/party/routine/system groups.
+  - [ ] 2.2a gCCombatSystem_PS (type 96, 2715 actor sets): native wire/schema, consumers, edit policy.
+        Step 1 (2026-10-26): base eCEntityPropertySet wire (u16 2 + RenderingEnabled), 6 native
+        registrations/accessors, species cache and lower-cased gCCombatAdmin lookup pinned
+        (`tools/check-gameplay-combat-system.py`); strict read-only schema, all 2715 sets valid; generic
+        `gameplay_set_survey` example. Next: consumers, then edit policy. `notes/gameplay-combat-system-review.md`.
+  - [ ] 2.2b gCSkills_PS (type 86, 2715 actor sets, 138-byte class data, versions 1/4).
+  - [ ] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
+  - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
+  - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
+  - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
+  - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
+  - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).
+  - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).
+  - [ ] 2.2j Legacy gCFocus_PS (35 sets, no native ID): read-only schema, no edit profile.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

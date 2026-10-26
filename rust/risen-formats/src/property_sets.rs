@@ -19,6 +19,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 pub mod character_movement;
+pub mod combat_system;
 pub mod damage_door;
 pub mod dialog;
 mod gameplay;
