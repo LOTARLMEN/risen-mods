@@ -317,11 +317,22 @@ impl SavePolicy {
         strings: &[String],
         template: bool,
     ) -> Result<Self> {
-        let before = before.ok_or_else(|| format!("{CLASS}: adding movement is not reviewed"))?;
+        // Presence is refused by policy (user decision 2026-10-26, step 3f). CreateDependantPSets
+        // only caches existing body/collider/NPC peers (Game+0x8e9cc0), so adding a set does
+        // not assemble an actor: actors come from whole-entity/template copies. Combat, sensor
+        // and navigation consumers use the type21 lookup without a local null test
+        // (tools/check-gameplay-character-movement-consumers.py), so no actor may lose it.
+        let before = before.ok_or_else(|| {
+            format!(
+                "{CLASS}: adding movement is refused; copy a whole actor entity/template instead"
+            )
+        })?;
         let after = entries
             .iter()
             .find(|e| e.object.class(strings) == CLASS)
-            .ok_or_else(|| format!("{CLASS}: removing movement is not reviewed"))?;
+            .ok_or_else(|| {
+                format!("{CLASS}: removing movement is refused; native actor consumers require it")
+            })?;
         let layout = check_character_movement_schema(&before.object, strings)?;
         validate_character_movement_donor(&after.object, strings)?;
         if layout == MovementLayout::Current {

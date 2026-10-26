@@ -273,7 +273,7 @@ fn movement_presence_changed_legacy_missing_peer_and_mixed_edits_refuse_without_
     assert!(
         plan(&l, &[Edit::Remove(CLASS.into())], &game)
             .unwrap_err()
-            .contains("removing movement")
+            .contains("removing movement is refused")
     );
     assert!(
         plan(
@@ -296,7 +296,12 @@ fn movement_presence_changed_legacy_missing_peer_and_mixed_edits_refuse_without_
         } else {
             Edit::Replace(d.clone())
         };
-        assert!(plan(&stripped, &[edit], &game).is_err(), "{missing}");
+        let err = plan(&stripped, &[edit], &game).unwrap_err();
+        // Every other actor peer is present, so the refusal is the presence policy itself.
+        assert!(
+            missing != CLASS || err.contains("adding movement is refused"),
+            "{err}"
+        );
         assert_eq!(std::fs::read(&path).unwrap(), stripped.write());
     }
     let mut legacy = l.clone();

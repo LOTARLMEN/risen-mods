@@ -190,6 +190,19 @@ fn owners(
             check.record(format!("{kind}/legacy_upgrade"), result, &sample);
         }
     }
+    // Presence policy (step 3f): NPC owners without Movement, including the all-peer
+    // construction candidate, must refuse an addition from an approved current donor.
+    let donor = &pool.values().next().expect("approved donor")[0].1;
+    for at in d.owners().filter(|&at| {
+        let classes = d.classes(at);
+        classes.iter().any(|c| c == "gCNPC_PS") && !classes.iter().any(|c| c == CLASS)
+    }) {
+        let added = d
+            .plan(at, &[Edit::Add(donor.clone())], vfs, Some((refs, path)))
+            .map(|_| ());
+        assert!(added.is_err(), "movement addition accepted");
+        check.record(format!("{}/add", d.kind()), added, &format!("{path}#{at}"));
+    }
     Ok(check)
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {

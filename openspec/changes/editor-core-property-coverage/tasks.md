@@ -290,6 +290,12 @@
       replacements unchanged; stock layer and template upgrades pass staged save/restore.
       No installation/runtime success. Next: Movement presence/construction review, then
       remaining combat/skills/party/routine/system groups; whole 2.2 stays open.
+      CharacterMovement step 3f (2026-10-26): presence closed by policy (user decision): add/remove
+      refused - CreateDependantPSets constructs no peers, native consumers use the lookup unchecked;
+      actors come from whole-entity/template copies. Census `presence-check.json` (repeat identical):
+      all 2695 removals and all four additions to NPC owners without Movement refuse, operations
+      unchanged; 441 workspace tests, no new Clippy warnings. Movement in 2.2 = replacements and
+      upgrades only, no add/remove cycles. Next: remaining combat/skills/party/routine/system groups.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

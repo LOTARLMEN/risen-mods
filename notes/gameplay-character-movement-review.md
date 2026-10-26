@@ -3,7 +3,8 @@
 Task 2.2 of `editor-core-property-coverage`: schema/native-wire, bounded consumer/lifecycle
 and correlated tuning/owner plus selected numeric/animation review complete. Step 3c
 enables constrained current/fresh donor replacements and mounted final-save guards.
-Add/remove, historical migration and arbitrary/scaled tuning remain refused. The earlier
+Steps 3d/3e add exact missing-field upgrades; step 3f refuses add/remove by policy.
+Arbitrary/scaled tuning remains refused. The earlier
 owner census and self-derived probes are separate evidence, not replacement operations.
 No game installation or runtime test is claimed.
 
@@ -544,3 +545,33 @@ the template upgrade. Tests: the library upgrade test covers all three historica
 and a dropped registered field; the integration test saves/restores the inertia variant in
 both formats. No game installation or runtime test. Next: Movement presence/construction
 review, then the remaining combat/skills/party/routine/system groups; 2.2 stays open.
+
+## Presence policy: add/remove refused — 2026-10-26 (step 3f)
+
+User decision 2026-10-26: Movement add/remove is **refused by policy**, mirroring the NPC rule
+that metadata edits never assemble or dismantle an actor. Reasons, all already pinned by the
+native checkers: `CreateDependantPSets` (+0x8e9cc0) only caches existing RigidBody/
+CollisionShape/NPC peers and constructs none (step 3d); thirteen combat sites, the
+CharacterSensor inertia read, free-navigation StepHeight, navigation goto and NPC-control
+paths use the type21 lookup without a local null test (consumer review); OnUpdatedWorldMatrix
+and CreateDependantShapes mutate body/collider state. New actors come from the existing
+whole-entity/template copy APIs, not from adding this set. The construction candidate
+`Inq_Novize_V01(2).tple#1` is therefore not pursued; no runtime test is planned for it.
+
+`SavePolicy::new` now reports the decision instead of "not reviewed": "adding movement is
+refused; copy a whole actor entity/template instead" and "removing movement is refused;
+native actor consumers require it". The final-save guard keeps refusing a removed set.
+`gameplay_character_movement_check` additionally attempts an addition from an approved
+current donor on every owner with NPC but without Movement and asserts refusal.
+
+Census `presence-check.json` (74 s, repeat `presence-check-repeat.json`): 3092 inputs;
+operations unchanged from step 3e (2565 no-ops, 255 changed replacements, 128 legacy
+upgrades, four staged save/restores); all 2695 removals and all four additions (one layer,
+three templates, including the candidate) refuse with the policy messages; other refusals
+are identical. The integration test now requires the addition refusal for an all-peer
+fixture owner. Workspace 441 tests pass (one existing ignored); Clippy (lib/bin, as before)
+keeps the 29 library + 3 CLI warnings, the example has none. `--all-targets` Clippy fails
+on the pre-existing `approx_constant` deny in `tests/curved_ground.rs:44`, unrelated.
+CharacterMovement edits in 2.2 are thus constrained replacements and missing-field
+upgrades only; actor add/remove cycles are out of scope for this class. No game change.
+Next: remaining combat/skills/party/routine/system groups.
