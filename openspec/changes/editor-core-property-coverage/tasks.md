@@ -301,6 +301,16 @@
         registrations/accessors, species cache and lower-cased gCCombatAdmin lookup pinned
         (`tools/check-gameplay-combat-system.py`); strict read-only schema, all 2715 sets valid; generic
         `gameplay_set_survey` example. Next: consumers, then edit policy. `notes/gameplay-combat-system-review.md`.
+        Step 2 (2026-10-26): consumers `tools/check-gameplay-combat-system-consumers.py`: 25 Game / 104 Script
+        lookups all guarded (3 delayed tests), 53 guarded Script groups, 78 Script / 256 Script_Game IAT sites.
+        GetSpecies (lower-cased doc file key): 35 callers, 10 dereference it unchecked in active-move code
+        (incl. the other combatant) -> unresolved species = possible crash. GetCurrentFightAI resolves
+        Active/Passive (mode 0/else, empty -> style default) case-insensitively in the species FightAI list;
+        all 9 callers null-safe. GetEffectMaterial needs an NPC peer (19 Item owners lack it).
+        `combat_resolution_survey`: 21 species parsed exactly; 2714 species resolve via lower-cased key,
+        1 empty (test level); 2 FightAIs unresolved (test templates Erni/Bert). Repeats identical, Rust
+        library unchanged, no new Clippy warnings. Next: step 3 edit policy (resolving replacements, NPC
+        owners only, presence refused, final-save recheck).
   - [ ] 2.2b gCSkills_PS (type 86, 2715 actor sets, 138-byte class data, versions 1/4).
   - [ ] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
