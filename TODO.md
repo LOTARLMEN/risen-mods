@@ -415,6 +415,14 @@ Menu, all mod pages and the installer in EN / RU / DE / PL.
 - [ ] READMEs: keep RU + EN (DE/PL optional)
 
 ## Maybe later
+- [ ] **Status indicators (speed x4, autoloot) in the native HUD near the hotbar/health bar (user's idea 2026-10-26).**
+      Today they are drawn by our ImGui overlay through `shared/d3d9_hook` (Present). With kirides/rvk
+      (Vulkan `d3d9.dll`, github.com/kirides/rvk) the hook sees no Present: rvk answers `eCGfxAdmin` from Vulkan
+      and never calls `Direct3DCreate9`, so the F10 menu overlay, status icons and `risen live frame` are gone
+      (native "Моды" tab and gameplay mods work). Native HUD widgets would work with rvk, ReShade or neither.
+      Also: rvk uses F10 for its A/B toggle and F11 for its overlay (ui_lab DumpKey=F11).
+      rvk nightly a81d14f was tested 2026-10-26 and removed (fps drops, artifacts; user: re-check on later
+      builds); files + caches/settings kept in `backup/rvk-20261026/`.
 - [ ] **Переработка прогрессии: «Система классов» (рабочее название, название мода не выбрано; вдохновение — No Rest for the Wicked).**
       Убрать прокачку силы/ловкости/мудрости и чёткие классовые ограничения: оружие не требует характеристик,
       учителя больше не обучают силе, ловкости, мане и т. п., а урон оружия масштабируется от развития соответствующего класса.
