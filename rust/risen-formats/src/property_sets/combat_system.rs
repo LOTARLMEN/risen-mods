@@ -1,5 +1,13 @@
-//! gCCombatSystem_PS read-only schema. See notes/gameplay-combat-system-review.md.
-use crate::props::{ClassData, PropertyObject};
+//! gCCombatSystem_PS read-only schema and combat library name resolution.
+//! See notes/gameplay-combat-system-review.md.
+use crate::{
+    archive::Archive,
+    bin_io::Reader,
+    props::{ClassData, PropertyObject},
+    value::Value,
+    vfs::GameVfs,
+};
+use std::collections::BTreeMap;
 
 pub type Result<T> = std::result::Result<T, String>;
 pub const CLASS: &str = "gCCombatSystem_PS";
@@ -57,6 +65,186 @@ pub fn check_combat_system_schema(object: &PropertyObject, strings: &[String]) -
             .map_err(|e| format!("{CLASS}: invalid {}: {e}", strings[p.name.0 as usize]))?;
     }
     super::validate_object(object, strings)
+}
+
+/// gCCombatAdmin::LoadSpecieses source in the mounted VFS.
+pub const LIBRARY_SCOPE: &str = "data/compiled/library";
+pub const LIBRARY_FILE: &str = "compiled_combatspecies.bin";
+
+/// One gCCombatSpecies document: the style, move and FightAI lists of gCCombatSpecies::OnRead.
+#[derive(Debug, Clone)]
+pub struct CombatSpecies {
+    pub title: String,
+    pub styles: Vec<String>,
+    pub moves: usize,
+    pub fight_ais: Vec<String>,
+}
+
+impl CombatSpecies {
+    /// GetCurrentFightAI compares names with bCString::CompareNoCase.
+    pub fn has_fight_ai(&self, name: &str) -> bool {
+        self.fight_ais.iter().any(|a| a.eq_ignore_ascii_case(name))
+    }
+}
+
+/// Species keyed like gCCombatAdmin: the lower-cased document file title without `.xcs`.
+/// Only ASCII names are accepted, so the key never depends on native locale lower-casing.
+#[derive(Debug, Clone)]
+pub struct CombatLibrary {
+    species: BTreeMap<String, CombatSpecies>,
+}
+
+fn ascii_key(name: &str) -> Result<String> {
+    if !name.is_ascii() {
+        return Err(format!("non-ASCII combat name {name:?}"));
+    }
+    Ok(name.to_ascii_lowercase())
+}
+
+fn object_name(object: &PropertyObject, strings: &[String]) -> Result<String> {
+    let p = object
+        .body
+        .as_ref()
+        .and_then(|b| b.props.get(strings, "Name"))
+        .ok_or("combat library object without Name")?;
+    match p.typed(strings).map_err(|e| e.to_string())? {
+        Value::String(name) if !name.is_empty() => Ok(name),
+        _ => Err("combat library object Name is not a nonempty bCString".into()),
+    }
+}
+
+impl CombatLibrary {
+    pub fn parse(data: &[u8]) -> Result<Self> {
+        let archive = Archive::read(data).map_err(|e| e.to_string())?;
+        let strings = &archive.strings;
+        let err = |e: crate::bin_io::ParseError| format!("combat library: {e}");
+        let mut r = Reader::new(&archive.body);
+        if r.bytes(4).map_err(err)? != b"V001" || r.u8().map_err(err)? != 1 {
+            return Err("combat library: unexpected archive header".into());
+        }
+        let count = r.u32().map_err(err)? as usize;
+        let mut titles = Vec::new();
+        for _ in 0..count {
+            r.bytes(8).map_err(err)?;
+            let index = r.u16().map_err(err)? as usize;
+            titles.push(
+                strings
+                    .get(index)
+                    .ok_or("combat library: title index")?
+                    .clone(),
+            );
+        }
+        let mut species = BTreeMap::new();
+        for title in titles {
+            let o = PropertyObject::read(&mut r, strings).map_err(err)?;
+            if o.class(strings) != "gCCombatSpecies" {
+                return Err(format!("combat library: {title} is not a gCCombatSpecies"));
+            }
+            let Some(ClassData::Raw(data)) = o.body.as_ref().map(|b| &b.data) else {
+                return Err(format!("combat library: {title} has no class data"));
+            };
+            // u16 version, then styles, moves and FightAIs, each u32 count + objects.
+            let mut c = Reader::new(data);
+            if c.u16().map_err(err)? != 1 {
+                return Err(format!(
+                    "combat library: {title} unreviewed species data version"
+                ));
+            }
+            let mut lists = Vec::new();
+            for _ in 0..3 {
+                let n = c.u32().map_err(err)?;
+                let mut names = Vec::new();
+                for _ in 0..n {
+                    let item = PropertyObject::read(&mut c, strings).map_err(err)?;
+                    names.push(object_name(&item, strings).map_err(|e| format!("{title}: {e}"))?);
+                }
+                lists.push(names);
+            }
+            if c.remaining() != 0 {
+                return Err(format!("combat library: {title} has trailing class data"));
+            }
+            let stem = title
+                .strip_suffix(".xcs")
+                .ok_or_else(|| format!("combat library: title {title:?} without .xcs"))?;
+            let key = ascii_key(stem)?;
+            for ai in &lists[2] {
+                ascii_key(ai)?;
+            }
+            let fight_ais = lists.pop().unwrap();
+            let moves = lists.pop().unwrap().len();
+            let entry = CombatSpecies {
+                title: title.clone(),
+                styles: lists.pop().unwrap(),
+                moves,
+                fight_ais,
+            };
+            if key.is_empty() || species.insert(key, entry).is_some() {
+                return Err(format!(
+                    "combat library: empty or duplicate species key {title:?}"
+                ));
+            }
+        }
+        if r.remaining() != 0 {
+            return Err("combat library: trailing archive body bytes".into());
+        }
+        Ok(Self { species })
+    }
+
+    pub fn load(vfs: &GameVfs) -> Result<Self> {
+        let entry = vfs
+            .find(LIBRARY_SCOPE, LIBRARY_FILE)
+            .map_err(|e| e.to_string())?;
+        Self::parse(&vfs.read(entry).map_err(|e| e.to_string())?)
+    }
+
+    /// gCCombatSystem_PS::GetSpecies: lower-cased lookup; empty and non-ASCII names do not resolve.
+    pub fn get(&self, name: &str) -> Option<&CombatSpecies> {
+        self.species.get(&ascii_key(name).ok()?)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &CombatSpecies)> {
+        self.species.iter()
+    }
+}
+
+/// Names a changed set must resolve: a nonempty species in `library` and Active/PassiveFightAI
+/// empty (current style default) or in that species' FightAI list. Ten native GetSpecies
+/// callers dereference the result unchecked; an unresolved FightAI silently disables the AI.
+pub fn check_combat_names(
+    object: &PropertyObject,
+    strings: &[String],
+    library: &CombatLibrary,
+) -> Result<()> {
+    let b = object
+        .body
+        .as_ref()
+        .ok_or_else(|| format!("{CLASS}: empty property set"))?;
+    let name = |field: &str| -> Result<String> {
+        let p = b
+            .props
+            .get(strings, field)
+            .ok_or_else(|| format!("{CLASS}: missing {field}"))?;
+        match p
+            .typed(strings)
+            .map_err(|e| format!("{CLASS}: {field}: {e}"))?
+        {
+            Value::String(s) => Ok(s),
+            _ => Err(format!("{CLASS}: {field} is not a bCString")),
+        }
+    };
+    let species_name = name("CombatSpecies")?;
+    let species = library.get(&species_name).ok_or_else(|| {
+        format!("{CLASS}: CombatSpecies {species_name:?} does not resolve in {LIBRARY_FILE}")
+    })?;
+    for field in ["ActiveFightAI", "PassiveFightAI"] {
+        let ai = name(field)?;
+        if !ai.is_empty() && !species.has_fight_ai(&ai) {
+            return Err(format!(
+                "{CLASS}: {field} {ai:?} is not a FightAI of species {species_name:?}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

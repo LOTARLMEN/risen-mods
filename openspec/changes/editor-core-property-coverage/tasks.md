@@ -311,6 +311,19 @@
         1 empty (test level); 2 FightAIs unresolved (test templates Erni/Bert). Repeats identical, Rust
         library unchanged, no new Clippy warnings. Next: step 3 edit policy (resolving replacements, NPC
         owners only, presence refused, final-save recheck).
+    - [x] 3a Library: combat species/FightAI loader in risen-formats (lower-cased key, exact class-data
+          parse, refusals) and a name-resolution check; survey example switched to it. Check: unit tests
+          on synthetic archives, mounted census unchanged.
+          Done (2026-10-26): `CombatLibrary` (ASCII lower-cased title key, exact OnRead lists, 8 refusal
+          cases) + `check_combat_names`; census fields unchanged, check accepts exactly 2712 resolved
+          sets / refuses 3 test sets, repeat identical; 445 workspace tests (1 existing ignored), no new
+          Clippy warnings. No edit profile enabled.
+    - [ ] 3b Replacement profile: only CombatSpecies (nonempty, resolving) and Active/PassiveFightAI
+          (empty or in the target species list) change; other fields/header/class data exact; NPC owners
+          only, Item owners and presence (add/remove) refused. Check: plan-time unit tests and refusals.
+    - [ ] 3c Mounted final-save guard: recheck resolution against the mounted library, retained peers and
+          frames before backups/writes. Check: LRENT/TPLE fixture save cycles, atomic late refusals.
+    - [ ] 3d Corpus census: no-ops, changed replacements, refusals, repeat; spec/notes update.
   - [ ] 2.2b gCSkills_PS (type 86, 2715 actor sets, 138-byte class data, versions 1/4).
   - [ ] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).

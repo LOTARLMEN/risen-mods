@@ -4,10 +4,9 @@
 #[path = "census/mod.rs"]
 mod census;
 use risen_formats::{
-    archive::Archive,
-    bin_io::Reader,
-    property_sets::combat_system,
-    props::{ClassData, PropertyObject},
+    property_sets::combat_system::{self, CombatLibrary},
+    props::PropertyObject,
+    value::Value,
     vfs::GameVfs,
 };
 use serde::Serialize;
@@ -31,73 +30,15 @@ struct Survey {
     fight_ai_resolution: Counts,
     owners_by_species: BTreeMap<String, Counts>,
     unresolved: BTreeMap<String, Vec<String>>,
+    name_check: Counts,
 }
 
 fn string_prop(o: &PropertyObject, strings: &[String], name: &str) -> Option<String> {
     let p = o.body.as_ref()?.props.get(strings, name)?;
-    match p.value[..] {
-        [a, b] if strings[p.ty.0 as usize] == "bCString" => {
-            Some(strings[u16::from_le_bytes([a, b]) as usize].clone())
-        }
+    match p.typed(strings).ok()? {
+        Value::String(s) => Some(s),
         _ => None,
     }
-}
-
-/// Species documents keyed like gCCombatAdmin: lower-cased file title without `.xcs`.
-fn library(vfs: &GameVfs) -> Result<BTreeMap<String, Species>, Box<dyn std::error::Error>> {
-    let entry = vfs.find("data/compiled/library", "compiled_combatspecies.bin")?;
-    let archive = Archive::read(&vfs.read(entry)?)?;
-    let strings = &archive.strings;
-    let mut r = Reader::new(&archive.body);
-    if r.bytes(4)? != b"V001" || r.u8()? != 1 {
-        return Err("unexpected species archive header".into());
-    }
-    let n = r.u32()? as usize;
-    let mut titles = Vec::new();
-    for _ in 0..n {
-        r.bytes(8)?;
-        titles.push(strings[r.u16()? as usize].clone());
-    }
-    let mut out = BTreeMap::new();
-    for title in titles {
-        let o = PropertyObject::read(&mut r, strings)?;
-        if o.class(strings) != "gCCombatSpecies" {
-            return Err(format!("{title}: not a species").into());
-        }
-        let Some(ClassData::Raw(data)) = o.body.as_ref().map(|b| &b.data) else {
-            return Err(format!("{title}: species class data").into());
-        };
-        // gCCombatSpecies::OnRead: u16 version, then styles, moves and FightAIs (u32 + objects).
-        let mut c = Reader::new(data);
-        c.u16()?;
-        let mut lists = Vec::new();
-        for _ in 0..3 {
-            let count = c.u32()?;
-            let mut names = Vec::new();
-            for _ in 0..count {
-                let item = PropertyObject::read(&mut c, strings)?;
-                names.push(string_prop(&item, strings, "Name").ok_or("unnamed combat object")?);
-            }
-            lists.push(names);
-        }
-        if c.remaining() != 0 {
-            return Err(format!("{title}: {} class bytes left", c.remaining()).into());
-        }
-        let stem = title.strip_suffix(".xcs").ok_or("species title without .xcs")?;
-        let species = Species {
-            title: title.clone(),
-            styles: lists[0].len(),
-            moves: lists[1].len(),
-            fight_ais: lists.pop().unwrap(),
-        };
-        if out.insert(stem.to_lowercase(), species).is_some() {
-            return Err(format!("duplicate species key {stem}").into());
-        }
-    }
-    if r.remaining() != 0 {
-        return Err("species archive has trailing bytes".into());
-    }
-    Ok(out)
 }
 
 fn bump(counts: &mut Counts, key: impl Into<String>) {
@@ -109,8 +50,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .ok_or("combat_resolution_survey GAME")?;
     let vfs = GameVfs::open(&game)?;
+    let library = CombatLibrary::load(&vfs)?;
     let mut s = Survey {
-        species: library(&vfs)?,
+        species: library
+            .iter()
+            .map(|(key, sp)| {
+                let species = Species {
+                    title: sp.title.clone(),
+                    styles: sp.styles.len(),
+                    moves: sp.moves,
+                    fight_ais: sp.fight_ais.clone(),
+                };
+                (key.clone(), species)
+            })
+            .collect(),
         ..Survey::default()
     };
     for (path, d) in census::documents(&vfs)? {
@@ -132,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "other"
             };
             let species_name = name("CombatSpecies")?;
-            let found = s.species.get(&species_name.to_lowercase());
+            let found = library.get(&species_name);
             let resolution = match (species_name.is_empty(), found) {
                 (true, _) => "empty",
                 (false, Some(_)) if s.species.contains_key(&species_name) => "exact key",
@@ -150,24 +103,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .or_default()
                     .push(sample.clone());
             }
+            let mut resolves = found.is_some();
             for field in ["ActiveFightAI", "PassiveFightAI"] {
                 let ai = name(field)?;
                 let result = match found {
                     _ if ai.is_empty() => "empty (current style default)",
                     None => "species unresolved",
-                    Some(sp) if sp.fight_ais.iter().any(|a| a.eq_ignore_ascii_case(&ai)) => {
-                        "resolved"
-                    }
+                    Some(sp) if sp.has_fight_ai(&ai) => "resolved",
                     Some(_) => "not in species list",
                 };
                 bump(&mut s.fight_ai_resolution, format!("{field} {result}"));
                 if result == "not in species list" {
+                    resolves = false;
                     s.unresolved
                         .entry(format!("{field} {ai:?} in {species_name}"))
                         .or_default()
                         .push(sample.clone());
                 }
             }
+            // The library policy check must accept exactly the sets resolved above.
+            let checked = combat_system::check_combat_names(&o, strings, &library);
+            assert_eq!(checked.is_ok(), resolves, "{sample}: {checked:?}");
+            bump(
+                &mut s.name_check,
+                if resolves { "accepted" } else { "refused" },
+            );
         }
         assert_eq!(
             vfs.read(vfs.find("data/common", &path)?)?,

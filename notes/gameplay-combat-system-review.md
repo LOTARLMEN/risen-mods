@@ -113,6 +113,17 @@ an empty species. FightAI: 2667 empty pairs (style default), 46 Active / 48 Pass
 Human's 26 FightAIs. Five species (chicken, cow, nautilus, pig, titan) have no styles or
 FightAIs. Repeat is byte-identical; every input is re-read unchanged.
 
+## Library and name check (step 3a)
+
+`property_sets::combat_system::CombatLibrary` loads `data/compiled/library/compiled_combatspecies.bin`
+from the mounted VFS: V001 header, every species' class data consumed exactly (version 1, styles,
+moves, FightAIs), every object named, keys = ASCII-lower-cased title without `.xcs`; non-ASCII
+names, duplicate keys, other classes and trailing bytes refuse. `check_combat_names` accepts a
+set only when its species resolves and each FightAI is empty or in that species' list
+(case-insensitive). `combat_resolution_survey` now uses both and asserts that the check accepts
+exactly the resolved sets: 2712 accepted, 3 refused (the empty test species and Erni/Bert).
+Two unit tests cover synthetic libraries and eight refusals. Nothing is enabled for editing yet.
+
 ## Next
 
 Step 3 edit policy: likely constrained replacements of CombatSpecies (must resolve in the
