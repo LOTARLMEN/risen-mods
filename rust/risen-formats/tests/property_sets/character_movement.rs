@@ -324,15 +324,23 @@ fn movement_presence_changed_legacy_missing_peer_and_mixed_edits_refuse_without_
 }
 
 #[test]
-fn movement_missing_only_legacy_upgrades_keep_existing_bytes_and_save_restore_both_formats() {
+fn movement_legacy_upgrades_keep_existing_bytes_and_save_restore_both_formats() {
     let (a, b) = pair();
-    for missing_damping in [false, true] {
+    for variant in ["levitation", "damping", "inertia"] {
+        let missing_damping = variant != "levitation";
         for is_template in [false, true] {
             let game = ReferenceGame::new();
-            let complete = owner(a);
+            let mut complete = owner(a);
+            // Interned up front so both documents share one string table.
+            let inertia = prop(
+                &mut complete.archive.strings,
+                "AniVelocityInertia",
+                "float",
+                5f32.to_le_bytes().to_vec(),
+            );
             let mut legacy = complete.clone();
             let strings = legacy.strings().to_vec();
-            legacy.context_mut().unwrap().entities[1]
+            let list = &mut legacy.context_mut().unwrap().entities[1]
                 .property_sets
                 .last_mut()
                 .unwrap()
@@ -341,16 +349,33 @@ fn movement_missing_only_legacy_upgrades_keep_existing_bytes_and_save_restore_bo
                 .as_mut()
                 .unwrap()
                 .props
-                .list
-                .retain(|p| {
-                    let name = strings[p.name.0 as usize].as_str();
-                    name != "LevitationModifier"
-                        && !(missing_damping
-                            && matches!(
-                                name,
-                                "FallXZDecceleration" | "FallXZDeccelerationWarmUpTime"
-                            ))
-                });
+                .list;
+            list.retain(|p| {
+                let name = strings[p.name.0 as usize].as_str();
+                name != "LevitationModifier"
+                    && !(missing_damping
+                        && matches!(
+                            name,
+                            "FallXZDecceleration" | "FallXZDeccelerationWarmUpTime"
+                        ))
+            });
+            if variant == "inertia" {
+                let at = list
+                    .iter()
+                    .position(|p| strings[p.name.0 as usize] == "GroundSlopeTransInertia")
+                    .unwrap();
+                list.insert(at + 1, inertia);
+                assert_eq!(
+                    movement::check_character_movement_schema(
+                        legacy.entities()[1]
+                            .property_set(legacy.strings(), CLASS)
+                            .unwrap(),
+                        legacy.strings()
+                    )
+                    .unwrap(),
+                    movement::MovementLayout::LegacyAnimationInertia
+                );
+            }
             let legacy_bytes = legacy.write();
             assert!(
                 movement::validate_character_movement_donor(

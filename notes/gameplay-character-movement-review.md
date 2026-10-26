@@ -510,3 +510,37 @@ The final census, including all three staged saves/restores, repeats byte-identi
 Neither incomplete run is counted as a pass. No game data installation or runtime
 success is claimed. Task 2.2 stays open, including Movement presence/construction review,
 unmapped historical policy and the remaining combat/skills/party/routine/system groups.
+
+## Native skip of AniVelocityInertia and inertia upgrades — 2026-10-26 (step 3e)
+
+`check-gameplay-character-movement-transitions.py` now also pins the unregistered-name path.
+`bCObjectBase::ReadData` (SharedBase+0x7bc80) first tries the next registered name; after a
+miss it resolves by name through `bCAccessorProperty::ResolveProperty` (+0x7bfab). A null
+result (+0x7bfeb -> +0x7c078) logs "Invalid property" and calls
+`bCPropertyTypeBase::PropertyReadSkip` (+0x7c0d8 -> +0xa8000). Later properties keep
+resolving by name, so the skip shifts no other field. PropertyReadSkip reads the u16
+version and u32 size (+0xa801d/+0xa8039), calls the class slot 0xa8 when it differs from
+the base address (+0xa8058) — Movement's slot is the Game.dll import thunk to the base
+handler, which returns false — and then reads exactly `size` payload bytes into a
+temporary buffer and frees it (+0xa80cc, +0xa813d -> +0xa8072).
+
+Therefore a LegacyAnimationInertia set loads as: PostInitializeProperties defaults
+(step 3d), then its 56 registered fields; AniVelocityInertia is discarded. That state
+equals the current 58-field list with the same values plus the three native defaults.
+The upgrade may now drop **only** AniVelocityInertia; its value is not transferred or
+aliased, every other registered field and wrapper stays exact, the result must be one of
+the 22 profiles, and all owner/peer/final-save guards are unchanged. Dropping any
+registered field still refuses. `document-restore` backups keep the original bytes.
+
+Census `inertia-upgrade-check.json` (67 s; repeat identical, see `-repeat`): 3092 exact
+inputs; 2565 no-ops and 255 changed replacements unchanged; legacy upgrades 128 (35 layer /
+93 template) instead of 24: 104 of 105 inertia sets now pass. One inertia layer refuses on
+its missing creator template (the same creator guard as the 42 replacement refusals), the
+unmatched `Testlevel_Plane_Philipp_01.lrent#1` still refuses, every removal refuses. The
+census restores each upgrade by removing added fields and reinserting the dropped field at
+its position, recovering the original document exactly. A stock layer upgrade
+(`Testlevel_Stefan.lrent#1`) now also passes staged guarded save/readback/restore, next to
+the template upgrade. Tests: the library upgrade test covers all three historical lists
+and a dropped registered field; the integration test saves/restores the inertia variant in
+both formats. No game installation or runtime test. Next: Movement presence/construction
+review, then the remaining combat/skills/party/routine/system groups; 2.2 stays open.

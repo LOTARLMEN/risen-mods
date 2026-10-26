@@ -246,10 +246,11 @@ SHALL remain unchanged. These offline authoring checks SHALL NOT imply runtime c
 - **THEN** the replacement is refused atomically
 
 ### Requirement: Movement missing-field upgrades preserve initialized state
-Upgrades from the exact WithoutFallDampingAndLevitation and WithoutLevitationModifier lists
-SHALL retain every existing property and wrapper byte and add only omitted fields with their
-native PostInitializeProperties bits. The complete result SHALL belong to the reviewed
-22-profile catalogue. The same actor peer and final composed-save guards SHALL apply.
+Upgrades from the exact WithoutFallDampingAndLevitation, WithoutLevitationModifier and
+LegacyAnimationInertia lists SHALL retain every existing registered property and wrapper byte
+and add only omitted fields with their native PostInitializeProperties bits. The complete result
+SHALL belong to the reviewed 22-profile catalogue. The same actor peer and final composed-save
+guards SHALL apply.
 
 #### Scenario: Fill an omitted levitation modifier
 - **WHEN** a reviewed recipient lacks only LevitationModifier and the unchanged common fields
@@ -262,13 +263,24 @@ native PostInitializeProperties bits. The complete result SHALL belong to the re
 - **THEN** upgrade adds only the three native defaults: LevitationModifier=0.75 (0000403f),
   FallXZDecceleration=-2000 (0000fac4) and warm-up=0.2 (cdcc4c3e), with all existing fields unchanged
 
-#### Scenario: Historical animation inertia or simultaneous tuning change
-- **WHEN** migration would drop AniVelocityInertia or also change an existing speed or other property
+### Requirement: Movement upgrades drop only the natively skipped inertia field
+The only property an upgrade MAY drop is the unregistered AniVelocityInertia of the
+LegacyAnimationInertia list: the native reader resolves no property for it and discards
+exactly its payload. Its value SHALL NOT be transferred to or aliased as another field.
+
+#### Scenario: Upgrade the historical animation inertia list
+- **WHEN** a reviewed LegacyAnimationInertia recipient's registered fields plus the three native
+  defaults match a complete approved donor
+- **THEN** upgrade drops only AniVelocityInertia and adds the three defaults, retaining every
+  other existing field, peer, wrapper and envelope; the loaded native state is unchanged
+
+#### Scenario: Simultaneous tuning change or dropped registered field
+- **WHEN** an upgrade would also change or drop an existing registered property
 - **THEN** the operation refuses atomically and preserves the historical document
 
 ### Requirement: Movement presence and other legacy transitions need separate review
-The profile SHALL refuse Movement additions/removals, mixed set edits, AniVelocityInertia
-migrations and every historical transition outside the two checked missing-field upgrades.
+The profile SHALL refuse Movement additions/removals, mixed set edits and every historical
+transition outside the three checked missing-field upgrades.
 Replacement/upgrade evidence SHALL NOT be counted as successful actor construction, removal
 or presence cycles. Co-occurrence of the thirteen actor peers SHALL NOT alone authorize addition.
 

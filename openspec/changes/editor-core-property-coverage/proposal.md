@@ -162,7 +162,14 @@ addition. 441 workspace tests pass (one existing ignored), plus one projection t
 release examples and Clippy pass without new warnings, native/survey reports repeat exactly.
 No game installation/runtime success. Details: `notes/gameplay-character-movement-review.md`.
 
-Continue task 2.2 with Movement presence/construction and remaining historical policy,
+CharacterMovement step 3e (2026-10-26) pins the native unregistered-name path: ReadData
+resolves no property for AniVelocityInertia and PropertyReadSkip discards exactly its
+payload through the base deprecated handler. The LegacyAnimationInertia list may now
+upgrade by dropping only that field and adding the three native defaults; the loaded
+state is unchanged. Census: 104 of 105 inertia sets upgrade (one lacks its creator),
+all other operations unchanged; a stock layer upgrade saves/restores in staging.
+
+Continue task 2.2 with Movement presence/construction,
 then combat, skills, party, routines and system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.

@@ -69,7 +69,8 @@ const CURRENT: &[&str] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MovementLayout {
     Current,
-    /// Historical AniVelocityInertia, without the three newer fields. Not a native alias.
+    /// Historical AniVelocityInertia, without the three newer fields. Not a native alias:
+    /// the native reader skips it, and an explicit upgrade drops it.
     LegacyAnimationInertia,
     WithoutFallDampingAndLevitation,
     WithoutLevitationModifier,
@@ -213,7 +214,7 @@ const REQUIRED: &[&str] = &[
 const SPEEDS: &[&str] = &["ForwardSpeedMax", "StrafeSpeedMax", "BackwardSpeedMax"];
 // Concrete PostInitializeProperties, Game.dll+0x8db28e/+0x8db30f/+0x8db319.
 // Checked by tools/check-gameplay-character-movement-transitions.py. These fill only
-// omitted fields of two exact lists; they do not define new per-field edit domains.
+// omitted fields of the three historical lists; they do not define per-field edit domains.
 const MISSING_DEFAULTS: &[(&str, u32)] = &[
     ("LevitationModifier", 0x3f400000),
     ("FallXZDecceleration", 0xc4fa0000),
@@ -354,15 +355,22 @@ impl SavePolicy {
         template: bool,
         layout: MovementLayout,
     ) -> Result<()> {
-        if !matches!(
-            layout,
-            MovementLayout::WithoutFallDampingAndLevitation
-                | MovementLayout::WithoutLevitationModifier
-        ) {
-            return Err(format!(
-                "{CLASS}: historical AniVelocityInertia must remain unchanged; migration is not reviewed"
-            ));
+        let mut before = before.clone();
+        if layout == MovementLayout::LegacyAnimationInertia {
+            // ReadData resolves no property for this name and PropertyReadSkip discards
+            // exactly its payload through the base deprecated handler (SharedBase+0x7bfeb,
+            // +0xa813d; tools/check-gameplay-character-movement-transitions.py). The loaded
+            // state equals the list without it, so the upgrade drops it: no alias, no value.
+            before
+                .object
+                .body
+                .as_mut()
+                .unwrap()
+                .props
+                .list
+                .retain(|p| strings[p.name.0 as usize] != "AniVelocityInertia");
         }
+        let before = &before;
         let old = &before.object.body.as_ref().unwrap().props.list;
         let mut retained = after.clone();
         let list = &mut retained.object.body.as_mut().unwrap().props.list;

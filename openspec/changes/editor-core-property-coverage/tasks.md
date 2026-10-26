@@ -279,6 +279,17 @@
       No installation/runtime success. Next: Movement presence/construction and unmapped
       historical review, then remaining combat/skills/party/routine/system groups. Whole
       2.2 remains open; no actor add/remove cycles claimed from upgrades.
+      CharacterMovement step 3e (2026-10-26): native unregistered-name path pinned in the
+      transitions checker: ReadData resolves no property for AniVelocityInertia, logs it and
+      PropertyReadSkip discards exactly its payload via the base deprecated handler; later
+      fields still resolve by name. LegacyAnimationInertia may now upgrade by dropping only
+      that field (no value transfer/alias) plus the three native defaults; dropping any
+      registered field refuses. Census `inertia-upgrade-check.json` (repeat identical): 128
+      upgrades (35 layer / 93 template; 104 of 105 inertia sets, one refuses on a missing
+      creator), unmatched Philipp_01 layer and all removals refuse, 2565 no-ops / 255 changed
+      replacements unchanged; stock layer and template upgrades pass staged save/restore.
+      No installation/runtime success. Next: Movement presence/construction review, then
+      remaining combat/skills/party/routine/system groups; whole 2.2 stays open.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
 - [ ] 2.4 Navigation classes (navigation zones/paths and their refs).
 

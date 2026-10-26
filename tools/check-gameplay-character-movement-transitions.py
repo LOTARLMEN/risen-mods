@@ -71,6 +71,21 @@ def main():
         check('Game.dll', rva, instruction.hex())
         defaults[name] = dict(type='float', raw_le=struct.pack('<I', bits).hex(),
                               value=struct.unpack('<f', struct.pack('<I', bits))[0], site=hex(rva))
+    # Unregistered names (historical AniVelocityInertia): after a sequential-name miss,
+    # ReadData resolves by name; a null property logs "Invalid property" and skips it.
+    # Later properties keep resolving by name, so the skip shifts no other field.
+    check('SharedBase.dll', 0x7bf77, '488b5d484584e4756b')
+    direct('SharedBase.dll', 0x7bfab, 0xa3070)  # bCAccessorProperty::ResolveProperty
+    check('SharedBase.dll', 0x7bfeb, '4885ff0f8484000000')  # null -> 0x7c078
+    direct('SharedBase.dll', 0x7c0d8, 0xa8000)  # bCPropertyTypeBase::PropertyReadSkip
+    # PropertyReadSkip: u16 version, u32 size; Movement's slot 0xa8 thunk reaches the base
+    # handler (false), then exactly `size` payload bytes are read into a buffer and freed.
+    check('SharedBase.dll', 0xa801d, '41b802000000')
+    check('SharedBase.dll', 0xa8039, '41b804000000')
+    check('SharedBase.dll', 0xa804d, '837c2440000f84c4000000')
+    check('SharedBase.dll', 0xa8058, '488b074c8b90a8000000488d052752fdff4c3bd00f85bf000000')
+    check('SharedBase.dll', 0xa80cc, '4c8b0b488bd0448b442440488bcb488bf841ff5108')
+    check('SharedBase.dll', 0xa813d, '41ffd284c075d8e929ffffff')  # false -> 0xa8072 discard
     # Despite the name, CreateDependantPSets consists of three nullable cache lookups,
     # not construction. Pin the entire routine, including every branch and return.
     check('Game.dll', 0x8e9cc0,
@@ -83,7 +98,7 @@ def main():
                   missing_field_defaults=defaults, checked_bytes=checked,
                   construction='Factory -> constructor -> BindPOType -> concrete PostInitializeProperties, before ReadNewObject dispatches Read. These are initialized values, not new edit domains.',
                   presence='CreateDependantPSets only resolves existing RigidBody/CollisionShape/NPC through virtual GetPropertySet. Presence transitions still need actor lifecycle and composed-owner checks; see consumers report.',
-                  historical='AniVelocityInertia is not a current registration or alias. Preserve it and omitted fields in original files. Diagnostic projection is not an enabled migration.',
+                  historical='AniVelocityInertia is not a current registration or alias: ReadData resolves it to no property and PropertyReadSkip discards exactly its payload through the base deprecated handler. Load state equals the same list without it plus the native defaults; an explicit upgrade may drop it, no alias or value transfer.',
                   summary='Movement transitions: native factory/binding/default dispatch and three omitted-field defaults pinned; dependent peers are looked up, not constructed.')
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + '\n')

@@ -57,8 +57,9 @@ fn bytes(o: &PropertyObject) -> Vec<u8> {
 }
 
 #[test]
-fn movement_missing_upgrade_retains_old_field_bytes_wrappers_and_unmapped_inertia() {
+fn movement_missing_upgrade_retains_old_field_bytes_wrappers_and_drops_only_skipped_inertia() {
     for layout in [
+        MovementLayout::LegacyAnimationInertia,
         MovementLayout::WithoutFallDampingAndLevitation,
         MovementLayout::WithoutLevitationModifier,
     ] {
@@ -130,25 +131,27 @@ fn movement_missing_upgrade_retains_old_field_bytes_wrappers_and_unmapped_inerti
                 );
             }
         }
+        // Only the natively skipped name is dropped: a dropped retained field still refuses.
+        let mut short = current.clone();
+        short.body.as_mut().unwrap().props.list.remove(0);
+        let entry = |object: PropertyObject| super::super::Entry {
+            version: 79,
+            class: None,
+            magic: 0xDEADC0DE,
+            object,
+        };
+        assert!(
+            SavePolicy::check_missing_field_upgrade(
+                &entry(old.clone()),
+                &entry(short),
+                &strings,
+                false,
+                layout
+            )
+            .is_err(),
+            "{layout:?}"
+        );
     }
-    let (old, strings) = fixture(MovementLayout::LegacyAnimationInertia);
-    let e = super::super::Entry {
-        version: 79,
-        class: None,
-        magic: 0xDEADC0DE,
-        object: old,
-    };
-    assert!(
-        SavePolicy::check_missing_field_upgrade(
-            &e,
-            &e,
-            &strings,
-            false,
-            MovementLayout::LegacyAnimationInertia
-        )
-        .unwrap_err()
-        .contains("AniVelocityInertia")
-    );
 }
 
 #[test]

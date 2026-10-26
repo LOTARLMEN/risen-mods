@@ -25,8 +25,8 @@ fn values(d: &Document, at: usize) -> BTreeMap<String, Vec<u8>> {
 }
 fn upgrade_donor<'a>(d: &Document, at: usize, pool: &'a UpgradePool) -> &'a Donor {
     let old = values(d, at);
-    // Selection is diagnostic: ignore unmapped fields here so the public planner must
-    // explicitly refuse AniVelocityInertia. A nonmatching owner still gets a refused probe.
+    // Selection is diagnostic: ignore unmapped fields here; the public planner decides
+    // about AniVelocityInertia itself. A nonmatching owner still gets a refused probe.
     &pool
         .iter()
         .find(|(current, _)| {
@@ -36,8 +36,25 @@ fn upgrade_donor<'a>(d: &Document, at: usize, pool: &'a UpgradePool) -> &'a Dono
         .unwrap_or(&pool[0])
         .1
 }
+/// Remove the added fields and put back the one dropped natively skipped field.
 fn restore_only_added_fields(before: &Document, after: &Document, at: usize) -> Vec<u8> {
     let original = values(before, at);
+    let dropped: Vec<_> = before
+        .object(at, CLASS)
+        .body
+        .unwrap()
+        .props
+        .list
+        .into_iter()
+        .enumerate()
+        .filter(|(_, p)| !values(after, at).contains_key(&before.strings()[p.name.0 as usize]))
+        .collect();
+    assert!(
+        dropped
+            .iter()
+            .all(|(_, p)| before.strings()[p.name.0 as usize] == "AniVelocityInertia"),
+        "upgrade dropped a registered field"
+    );
     let mut restored = after.clone();
     let strings = restored.strings().to_vec();
     let objects = match &mut restored {
@@ -58,13 +75,11 @@ fn restore_only_added_fields(before: &Document, after: &Document, at: usize) -> 
                 .object
         }
     };
-    objects
-        .body
-        .as_mut()
-        .unwrap()
-        .props
-        .list
-        .retain(|p| original.contains_key(&strings[p.name.0 as usize]));
+    let list = &mut objects.body.as_mut().unwrap().props.list;
+    list.retain(|p| original.contains_key(&strings[p.name.0 as usize]));
+    for (i, p) in dropped {
+        list.insert(i, p);
+    }
     restored.truncate_strings(before.strings().len());
     restored.bytes()
 }
