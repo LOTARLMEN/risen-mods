@@ -6,7 +6,7 @@ mod census;
 use risen_formats::{
     enums,
     property_sets::skills::{
-        self, xp_next, ATRIB_HP, ATRIB_MP, NATIVE_RANGES, STAT_HP, STAT_LV, STAT_MP, STAT_XP,
+        self, ATRIB_HP, ATRIB_MP, NATIVE_RANGES, STAT_HP, STAT_LV, STAT_MP, STAT_XP, xp_next,
     },
     vfs::GameVfs,
 };

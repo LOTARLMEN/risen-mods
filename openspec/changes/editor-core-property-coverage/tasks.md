@@ -337,7 +337,9 @@
           (2253 layer / 443 template), 19 Item refusals, all 2715 removals and 3 additions refused;
           real layer/template staged save/restore, repeat byte-identical. Native reports unchanged;
           450 tests, same 29 Clippy diagnostics, strict specs. `notes/gameplay-combat-system-review.md`.
-  - [ ] 2.2b gCSkills_PS (type 86, 2715 actor sets, 138-byte class data, versions 1/4).
+  - [x] 2.2b gCSkills_PS (type 86, 2715 actor sets, 138-byte class data, versions 1/4).
+        Done (2026-10-28): steps 1-3; narrow NPC-only value replacements, presence refused.
+        Runtime balance/level-up/save compatibility is not established.
     - [x] 1 Native wire/version/base-vs-modifier review and strict read-only schema; corpus inspection
           and exact reconstruction. No edit profile is enabled by schema acceptance.
           Done (2026-10-27): 34 raw signed base longs, empty property list, separate native modifiers;
@@ -350,7 +352,7 @@
           Missing GetTotal=-1/negative-protection damage branch, setter/save coupling and owner
           exceptions pinned. 3092 exact inputs, native/owner repeats exact, prior reports unchanged;
           no new Clippy diagnostics. `notes/gameplay-skills-review.md`; no edit profile enabled.
-    - [ ] 3 Donor/add/remove/replace policy, mounted final-save guards and corpus operation census.
+    - [x] 3 Donor/add/remove/replace policy, mounted final-save guards and corpus operation census.
           Policy chosen by the user 2026-10-28 ("narrow"): NPC owners only; Item owners and presence
           add/remove refused; version, headers and empty property list unchanged; per-index value
           replacement (a whole-set copy from another NPC is the same operation under the same rules).
@@ -387,8 +389,12 @@
             removed set) all refuse from the Skills policy in validate and in a real guarded
             document write, file unchanged, no backup. Frame comparison catches rule violations
             before the value recheck. 459 tests (1 existing ignored).
-      - [ ] 3d Corpus census: no-ops, self-derived replacements, refusals, repeat; staged save/restore;
+      - [x] 3d Corpus census: no-ops, self-derived replacements, refusals, repeat; staged save/restore;
             spec and notes update; 2.2b closes after this.
+            Done (2026-10-28): `gameplay_skills_check`: 3092 exact inputs, 2715 no-ops, 2696 STR+-1
+            replacements (2253 layer / 443 template), refusals: 19 Item (peer review), 2715 STR 201,
+            2715 removals, 3 additions; real layer/template staged save/restore; repeat identical.
+            Spec requirements, proposal and notes updated.
   - [ ] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).

@@ -199,6 +199,14 @@ Item owners, 49 NPCs with authored nonpositive max HP. All 3092 inputs unchanged
 repeat exactly, earlier native/survey reports unchanged, no new Clippy diagnostics. Rust
 library/tests unchanged/not rerun; no edits or runtime claim. Details in the same review note.
 
+Skills step 3 (2026-10-28, narrow policy chosen by the user): native ms_arrSkillInfos min/max
+and the GetXPNext relation are pinned (`tools/check-gameplay-skills-domain.py`) and drive a
+seven-rule table on changed words only. NPC-only replacements; presence, Item owners and mixed
+edits refuse; final saves recheck frames/strings/envelopes and rules. Census: 3092 exact inputs,
+2715 no-ops, 2696 self-derived STR replacements (2253 layer / 443 template), 19 Item, 2715 STR 201,
+2715 removal and 3 addition refusals; real layer/template staged saves restore; repeat identical.
+459 workspace tests (one existing ignored), same 29 Clippy diagnostics.
+
 Continue task 2.2b with donor/presence/final-save policy, then party, routines and system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.

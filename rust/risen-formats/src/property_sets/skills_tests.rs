@@ -302,10 +302,12 @@ fn skills_final_policy_retains_planned_frames_peers_owner_ancestors_and_strings(
         resolved.parent().unwrap(),
         std::fs::canonicalize(std::env::temp_dir()).unwrap()
     );
-    assert!(resolved
-        .file_name()
-        .unwrap()
-        .to_string_lossy()
-        .starts_with("risen-skills-atomic-"));
+    assert!(
+        resolved
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("risen-skills-atomic-")
+    );
     std::fs::remove_dir_all(resolved).unwrap();
 }

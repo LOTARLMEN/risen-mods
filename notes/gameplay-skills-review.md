@@ -232,6 +232,24 @@ This review does not exhaust computed IDs, cached/inlined/direct pointer users, 
 reachability, all generic-index callers, script registration, whole CFGs or native world/save
 load order. It does not prove live mutation, actor construction or save compatibility.
 
-Step 3a fixed the value-domain rule table above (policy chosen by the user 2026-10-28). Continue
-with 3b: planners applying it, then 3c final-save guards and the 3d corpus census. The whole
-2.2b task remains open. No game installation or runtime test was performed.
+## Edit profile and census (steps 3b-3d)
+
+`skills::check_skills_values` applies the rule table; `skills::SavePolicy` requires an existing
+set on an NPC owner without Item and with reviewed peers, the same version, and byte-identical
+wrappers outside the 34 words. Planners refuse presence and mixed edits and need a project
+snapshot. The final composed save rechecks frames, string prefix, owner/ancestor envelope and
+the rules (`tests/property_sets/skills.rs`, `skills_final_policy_*` unit fixture: 11 late changes
+refuse from the Skills policy, the file stays unchanged, no backup).
+
+```powershell
+.\rust\target\release\examples\gameplay_skills_check.exe .. [fresh-stage-dir] > build/tests/gameplay-skills-development/step3/check.json
+```
+
+Census: 3092 exact inputs; 2715 no-ops; 2696 self-derived STR +-1 replacements (2253 layer /
+443 template) change only word 7 and reparse exactly; refusals: 19 Item owners (body-part peer
+review), 2715 STR 201, 2715 removals, 3 additions to NPCs without Skills. One real layer and one
+template saved to a stage and restored; the full report repeats byte-for-byte. 459 workspace
+tests (one existing ignored); Clippy has the same 29 library diagnostics.
+
+2.2b is complete as an offline profile. No game installation, runtime balance, level-up
+behaviour or savegame compatibility test was performed.

@@ -158,9 +158,11 @@ fn skills_plan_refuses_versions_wrappers_owners_presence_mixed_edits_and_missing
     );
     let mut wrapped = changed(&l);
     wrapped.context_mut().unwrap().entities[1].property_sets[0].magic ^= 1;
-    assert!(plan(&l, &[Edit::Replace(donor(&wrapped, CLASS))], &game)
-        .unwrap_err()
-        .contains("wrapper/header"));
+    assert!(
+        plan(&l, &[Edit::Replace(donor(&wrapped, CLASS))], &game)
+            .unwrap_err()
+            .contains("wrapper/header")
+    );
     let mut v1 = changed(&l);
     v1.context_mut().unwrap().entities[1].property_sets[0].unknown = 1;
     let body = v1.context_mut().unwrap().entities[1].property_sets[0]
@@ -172,9 +174,11 @@ fn skills_plan_refuses_versions_wrappers_owners_presence_mixed_edits_and_missing
     if let ClassData::Raw(raw) = &mut body.data {
         raw[0] = 1;
     }
-    assert!(plan(&l, &[Edit::Replace(donor(&v1, CLASS))], &game)
-        .unwrap_err()
-        .contains("class version"));
+    assert!(
+        plan(&l, &[Edit::Replace(donor(&v1, CLASS))], &game)
+            .unwrap_err()
+            .contains("class version")
+    );
     for edits in [
         vec![Edit::Remove(CLASS.into())],
         vec![Edit::Add(d.clone())],

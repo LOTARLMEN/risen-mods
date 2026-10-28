@@ -362,7 +362,7 @@ offline checks SHALL NOT imply runtime animation, combat balance or existing-sav
 ### Requirement: Skills inspection distinguishes project base values from runtime modifiers
 Skills inspection SHALL accept only the observed exact headers, empty ordinary property list
 and matching outer/payload versions 1/1 or 4/4 with 34 little-endian signed base longs.
-Inspection SHALL NOT manufacture the separate runtime modifier array or approve donor operations.
+Inspection SHALL NOT manufacture the separate runtime modifier array or by itself approve donor operations.
 
 #### Scenario: Read an observed Skills payload
 - **WHEN** a reviewed v1 or v4 project Skills set contains 138 class-data bytes
@@ -380,3 +380,48 @@ Signed values SHALL remain readable without creating numeric edit domains.
 #### Scenario: A historical 35-word layout or extra payload tail
 - **WHEN** the payload uses the unobserved 2/3 layout or has extra/truncated bytes
 - **THEN** the strict schema refuses and leaves the original object unchanged
+
+### Requirement: Skills replacements follow the native value-domain rule table
+Skills replacements SHALL change only the 34 base words of an existing set, keep its version,
+headers, empty list and wrapper bytes, and judge only changed words: each SHALL be non-negative,
+at least the native min, at most the positive native max (otherwise 1,000,000; level 2929).
+Unchanged authored outliers SHALL be kept.
+
+#### Scenario: Raise an NPC's strength within the native maximum
+- **WHEN** a self-derived donor changes only strength from 50 to 150
+- **THEN** only the Skills set changes and every other word, peer and wrapper byte is retained
+
+#### Scenario: Donor carries a new negative protection or a level-up XP value
+- **WHEN** a changed word becomes -1, exceeds its native max, or XP reaches the next-level threshold
+- **THEN** planning refuses with the violated rule and the input is unchanged
+
+#### Scenario: Recipient keeps an authored outlier
+- **WHEN** a recipient with authored level 0 or max HP 0 has only its strength changed
+- **THEN** the replacement is accepted and the outlier words stay unchanged
+
+### Requirement: Skills replacements keep HP, MP and level couplings
+When current or max HP changes, max HP SHALL be at least 1 and current HP SHALL NOT exceed it.
+When current or max MP changes, current MP SHALL NOT exceed max MP. When level or XP changes,
+level SHALL be at least 1 and XP SHALL stay below 250*(level+1)*(level+2).
+
+#### Scenario: Current HP above the new maximum
+- **WHEN** a donor lowers max HP below the unchanged current HP
+- **THEN** planning refuses with the HP rule
+
+### Requirement: Skills presence, Item owners and mixed edits remain refused
+Changed Skills operations SHALL replace that class alone on an NPC owner without Item and with
+reviewed peers. Additions, removals and mixed edits SHALL refuse; plans SHALL require a project
+reference snapshot.
+
+#### Scenario: Remove Skills or edit an Item body part
+- **WHEN** a Skills removal/addition or a changed replacement on an Item owner is requested
+- **THEN** the operation refuses before any write
+
+### Requirement: Final Skills saves retain exact authored conditions
+Before backups or writes, the final composed save SHALL recheck planned set/peer frames, string
+meanings, owner/ancestor envelopes, hierarchy and the rule table. These offline checks SHALL NOT
+imply runtime balance, level-up behaviour or existing-save compatibility.
+
+#### Scenario: Late document change after planning
+- **WHEN** the final state differs from the planned frames, strings or owner envelope
+- **THEN** the Skills guard refuses the save atomically and the target stays unchanged
