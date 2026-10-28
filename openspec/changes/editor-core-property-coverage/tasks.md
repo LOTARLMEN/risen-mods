@@ -523,6 +523,30 @@
             (`build/tests/gameplay-party-development/step3/`). Spec requirements, proposal and notes
             updated. 2.2c closed as an offline profile; no runtime party or save claim.
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
+        Split 2026-10-28 like 2.2c:
+    - [ ] 1 Native wire/version review (OnWrite/OnRead, StaticConstructor, save relevance/Native
+          savegame payload) and strict read-only schema; corpus inspection. No edit profile.
+          Started (2026-10-28): type 36, GetVersion 1, save relevance 1, savegame encoding Native,
+          IsReferencedByTemplate false. Project OnWrite = u16 1 only; OnRead reads a u16 and
+          discards it. StaticConstructor registers Routine ("The start routine script"),
+          CurrentTask, TaskTime, TaskPosition, StateTime, StatePosition, CommandTime,
+          LockAIInterrupt, LockAIResult, AIDelay, LastTask, CurrentState, CurrentBreakBlock,
+          AniState, FallbackAniState, ActionString, ActionTarget, AmbientAction, AIMode, LastAIMode,
+          EndAttackTimestamp, HitDirection, RoutineChanged (gEAniState/gEAmbientAction/gEAIMode/
+          gEHitDirection enums); most are runtime AI state.
+          Corpus (`gameplay_set_survey gCScriptRoutine_PS` ->
+          `build/tests/gameplay-routine-development/gameplay-set-survey.json`): 2708 sets (2261 layer /
+          447 template), one header, class data `01 00` in all, 7 property layouts: current 23-field
+          list 1869; without EndAttackTimestamp 709 / 59 (no RoutineChanged) / 8 (RoutineChanged as
+          bTPropertyContainer<bool>); legacy with Action (gEAction 24) 61 + 1 + 1 (the last has
+          LockDamageInterrupt). Values: everything stock (strings "", ints/floats 0, AniState 2,
+          enums 0, ActionTarget none) except Routine (eCScriptProxyScript: ContinueRoutine 2607,
+          12 Rtn_* names 101, none 2), ActionString "None" 4, LockAIResult true 20. Owners: 2699 NPC,
+          9 other (system/sky owners with Clock/GameScript/SectorPersistence).
+          Next: pin these sites in `tools/check-gameplay-routine.py`, strict schema
+          `property_sets::script_routine` for the 7 layouts, survey hook, review note.
+    - [ ] 2 Native consumers (Routine start/script lookup, runtime state fields), owner survey.
+    - [ ] 3 Edit policy chosen with the user, then planners, final-save guards and corpus census.
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
   - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
