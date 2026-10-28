@@ -10,6 +10,7 @@ pub mod contact;
 pub mod document;
 pub mod enums;
 pub mod geometry;
+pub mod loc;
 pub mod lrent;
 pub mod pak;
 pub mod physics;

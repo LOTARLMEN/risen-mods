@@ -244,3 +244,154 @@ fn map_schemas_refuse_unreviewed_headers_lists_and_entries() {
         );
     }
 }
+
+fn loc() -> crate::loc::LocCatalogue {
+    let tab = crate::tab::Tab {
+        version: 1,
+        format: 1,
+        filetime: 0,
+        columns: vec![crate::tab::Column {
+            version: 1,
+            name: "ID".into(),
+            rows: ["HUD2_Written_Map_Default", "HUD2_Written_ToolTip_Player"]
+                .map(String::from)
+                .into(),
+        }],
+    };
+    crate::loc::LocCatalogue::from_tables([("hud2.tab", &tab)])
+}
+fn set(o: &mut PropertyObject, strings: &mut Vec<String>, index: usize, value: Vec<u8>) {
+    let _ = strings;
+    body(o).props.list[index].value = value;
+}
+fn vector(x: f32, y: f32) -> Vec<u8> {
+    [x.to_le_bytes(), y.to_le_bytes()].concat()
+}
+
+#[test]
+fn map_info_values_allow_stock_images_loc_tooltips_and_rotation() {
+    let loc = loc();
+    let (before, strings) = fixture(INFO_CLASS);
+    let same = check_map_info_values(&before, &before, &strings, &loc).unwrap();
+    assert!(same.is_empty());
+    type Change = fn(&mut PropertyObject, &mut Vec<String>);
+    let accepted: &[(Change, &[&str])] = &[
+        (|o, s| { let v = string(s, "map_marker_player"); set(o, s, 0, v) }, &["MapImage"]),
+        (|o, s| { let v = string(s, "map_marker_head"); set(o, s, 0, v) }, &["MapImage"]),
+        (|o, s| { let v = string(s, "hud2_written_tooltip_player"); set(o, s, 1, v) }, &["ToolTip"]),
+        (|o, s| set(o, s, 2, vec![1]), &["CalcRotation"]),
+        (
+            |o, s| {
+                let (a, b) = (string(s, "map_marker_player"), string(s, "HUD2_Written_ToolTip_Player"));
+                set(o, s, 0, a);
+                set(o, s, 1, b);
+                set(o, s, 2, vec![1]);
+            },
+            &["MapImage", "ToolTip", "CalcRotation"],
+        ),
+    ];
+    for (change, fields) in accepted {
+        let (mut after, mut strings) = fixture(INFO_CLASS);
+        change(&mut after, &mut strings);
+        assert_eq!(check_map_info_values(&before, &after, &strings, &loc).unwrap(), *fields);
+    }
+    // Clearing a tooltip back to empty is allowed.
+    let (mut tip, mut strings) = fixture(INFO_CLASS);
+    let v = string(&mut strings, "HUD2_Written_ToolTip_Player");
+    set(&mut tip, &mut strings, 1, v);
+    let (mut cleared, _) = fixture(INFO_CLASS);
+    let v = string(&mut strings, "");
+    set(&mut cleared, &mut strings, 1, v);
+    assert_eq!(check_map_info_values(&tip, &cleared, &strings, &loc).unwrap(), ["ToolTip"]);
+
+    let refused: &[(Change, &str)] = &[
+        (|o, s| { let v = string(s, "map_titan"); set(o, s, 0, v) }, "MapImage"),
+        (|o, s| { let v = string(s, "Map_Marker_Player"); set(o, s, 0, v) }, "MapImage"),
+        (|o, s| { let v = string(s, ""); set(o, s, 0, v) }, "MapImage"),
+        (|o, s| { let v = string(s, "HUD2_Missing"); set(o, s, 1, v) }, "ToolTip"),
+        (|o, s| { let v = string(s, " HUD2_Written_ToolTip_Player"); set(o, s, 1, v) }, "ToolTip"),
+        (|o, s| { let v = string(s, "hud2:HUD2_Written_ToolTip_Player"); set(o, s, 1, v) }, "ToolTip"),
+        (|o, s| set(o, s, 2, vec![2]), "CalcRotation"),
+        (|o, _| body(o).props.list[1].version = 29, "property list"),
+        (|o, s| body(o).props.list[0].ty = intern(s, "bCString"), "property list"),
+        (|o, _| body(o).data = ClassData::Raw(vec![2, 0]), "class data"),
+    ];
+    for (change, expected) in refused {
+        let (mut after, mut strings) = fixture(INFO_CLASS);
+        change(&mut after, &mut strings);
+        let error = check_map_info_values(&before, &after, &strings, &loc).unwrap_err();
+        assert!(error.contains(expected), "{expected}: {error}");
+    }
+}
+
+#[test]
+fn map_values_allow_title_bounds_can_use_and_priority_only() {
+    let loc = loc();
+    let (before, strings) = fixture(CLASS);
+    assert!(check_map_values(&before, &before, &strings, &loc).unwrap().is_empty());
+    type Change = fn(&mut PropertyObject, &mut Vec<String>);
+    let accepted: &[(Change, &[&str])] = &[
+        (|o, s| { let v = string(s, "hud2_written_map_default"); set(o, s, 1, v) }, &["Title"]),
+        (|o, s| set(o, s, 4, vector(-100.0, 50.0)), &["MapTopLeft"]),
+        (|o, s| set(o, s, 5, vector(1e6, -1e6)), &["MapBottomRight"]),
+        (|o, s| { let v = proxy(s, Some("CanUse_Map_Vulcan")); set(o, s, 6, v) }, &["CanUse"]),
+        (|o, s| set(o, s, 7, 0i32.to_le_bytes().into()), &["Priority"]),
+        (|o, s| set(o, s, 7, i32::MAX.to_le_bytes().into()), &["Priority"]),
+        (
+            |o, s| {
+                let v = string(s, "HUD2_Written_Map_Default");
+                set(o, s, 1, v);
+                set(o, s, 4, vector(0.0, 0.0));
+                set(o, s, 5, vector(1.0, -1.0));
+                set(o, s, 7, 10i32.to_le_bytes().into());
+            },
+            &["Title", "MapTopLeft", "MapBottomRight", "Priority"],
+        ),
+    ];
+    for (change, fields) in accepted {
+        let (mut after, mut strings) = fixture(CLASS);
+        change(&mut after, &mut strings);
+        assert_eq!(check_map_values(&before, &after, &strings, &loc).unwrap(), *fields);
+    }
+    // A registered script may be cleared back to the absent proxy (CanUse default true).
+    let (mut scripted, mut strings) = fixture(CLASS);
+    let v = proxy(&mut strings, Some("CanUse_Map_LizardScouts"));
+    set(&mut scripted, &mut strings, 6, v);
+    let (absent, _) = fixture(CLASS);
+    assert_eq!(check_map_values(&scripted, &absent, &strings, &loc).unwrap(), ["CanUse"]);
+
+    let refused: &[(Change, &str)] = &[
+        (|o, s| { let v = entries(s, &[Some("PC_Hero"), None], 0); set(o, s, 0, v) }, "Marker is frozen"),
+        (|o, s| { let v = entries(s, &[], 0); set(o, s, 0, v) }, "Marker is frozen"),
+        (|o, s| { let v = string(s, "map_titan"); set(o, s, 2, v) }, "Image is frozen"),
+        (|o, s| { let v = string(s, "x"); set(o, s, 3, v) }, "DefaultMarkerImage is frozen"),
+        (|o, s| { let v = string(s, ""); set(o, s, 1, v) }, "Title"),
+        (|o, s| { let v = string(s, "HUD2_Missing"); set(o, s, 1, v) }, "Title"),
+        (|o, s| { let v = string(s, "HUD2_Written_Map_Default "); set(o, s, 1, v) }, "Title"),
+        (|o, s| set(o, s, 4, vector(f32::NAN, 2.0)), "nonfinite"),
+        (|o, s| set(o, s, 5, vector(f32::INFINITY, -4.0)), "nonfinite"),
+        (|o, s| set(o, s, 5, vector(-1.5, -4.0)), "bounds"),
+        (|o, s| set(o, s, 5, vector(3.0, 2.0)), "bounds"),
+        (|o, s| set(o, s, 4, vector(3.0, -4.0)), "bounds"),
+        (|o, s| set(o, s, 5, vector(3.0, 5.0)), "bounds"),
+        (|o, s| { let v = proxy(s, Some("canuse_map_vulcan")); set(o, s, 6, v) }, "CanUse"),
+        (|o, s| { let v = proxy(s, Some("Rtn_Titan_01")); set(o, s, 6, v) }, "CanUse"),
+        (|o, s| { let v = proxy(s, Some("")); set(o, s, 6, v) }, "CanUse"),
+        (|o, s| set(o, s, 7, (-1i32).to_le_bytes().into()), "Priority"),
+        (|o, s| set(o, s, 7, i32::MIN.to_le_bytes().into()), "Priority"),
+        (|o, s| body(o).props.list[7].ty = intern(s, "int"), "property list"),
+        (|o, _| body(o).class_version = 1, "class version"),
+    ];
+    for (change, expected) in refused {
+        let (mut after, mut strings) = fixture(CLASS);
+        change(&mut after, &mut strings);
+        let error = check_map_values(&before, &after, &strings, &loc).unwrap_err();
+        assert!(error.contains(expected), "{expected}: {error}");
+    }
+    // Unchanged stock values are retained without lookups (empty catalogue).
+    let empty = crate::loc::LocCatalogue::from_tables([]);
+    let (mut stock, mut strings) = fixture(CLASS);
+    let v = proxy(&mut strings, Some("CanUse_Unregistered"));
+    set(&mut stock, &mut strings, 6, v);
+    assert!(check_map_values(&stock, &stock, &strings, &empty).unwrap().is_empty());
+}

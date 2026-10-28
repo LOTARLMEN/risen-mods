@@ -81,6 +81,23 @@ tests cover acceptance with unchanged bytes, empty/two-element marker lists and 
   TopLeft.y) is negative, every width positive, all square except `It_Map_World_OW2`
   (112689 x 90151); no zero extent. CanUse script on 7, absent on 5; Priority 10/15/20/30.
 
-Open for step 3 (policy with the user): which values may change (bitmaps/loc keys/bounds/
-Priority/CanUse/markers), whether presence edits are allowed at all (map GUI needs Map on map
-items; markers need MapInfo on the marked entity), and how to validate bitmap/loc/script names.
+Step 3 policy (accepted 2026-10-28, rules R1–R6 in the OpenSpec tasks): replacement of values in
+existing sets only; no presence edits.
+
+## Step 3a: value domains
+
+- Localisation (`tools/check-gameplay-map-domain.py`, 13 pinned sites): eCLocAdmin2::ProcessPrefixes
+  registers each `data/ini/loc.ini` section (`prefix`, `csv`, `bin`) with FFC CFXTableMap
+  (RegisterPrefixPath, Import). eCLocString::ExistsID/GetText go to CFXLocString -> CFXLocTable ->
+  CFXTableMap::HasKey: empty key false; FindTable splits at `:` and selects a table by lowercase
+  prefix; without a colon the prefix is empty and every table's FindRowIndex is tried, which
+  lowercases the key (bCUnicodeString::ToLower) before its hash lookup. loc.ini lists 17 compiled
+  tables, all prefixes unique and nonempty. `loc::LocCatalogue` mirrors this for ASCII keys
+  without `:`; the prefix form and non-ASCII folding are refused, text cells are not reviewed.
+- CanUse: the Script_Game Script table (1238 names) has exactly 6 `CanUse*` entries, all
+  `CanUse_Map_*`; QueryScript compares exactly. `map::ALLOWED_CAN_USE` is generated from it
+  (`--print-rust`). Other scripts are refused: CanUse runs the script on use, side effects unreviewed.
+- `map_value_domain` (mounted): 24214 ASCII keys; every stock MapImage, ToolTip
+  (`HUD2_Written_ToolTip_Player` x4), Title (6 keys over 12 sets), CanUse (7), bounds and Priority
+  is inside the R2–R3 domains. Bitmap names (MapImage/Image/markers) are still not resolved;
+  MapImage is limited to the three stock names, Image/DefaultMarkerImage/Marker are frozen.

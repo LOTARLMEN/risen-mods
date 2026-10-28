@@ -746,7 +746,15 @@
              peers retained unchanged.
           R6 mounted snapshot required; final save rechecks frames/string meanings/owner/ancestor
              envelope/hierarchy and R1–R5 with fresh localisation/script lookups before backup/write.
-      - [ ] 3a Value rules R2–R4 with localisation/script name lookups; unit tests.
+      - [x] 3a Value rules R2–R4 with localisation/script name lookups; unit tests.
+            Done (2026-10-28): `loc::LocCatalogue` reads the 17 `data/ini/loc.ini` tables through the
+            VFS; keys match like native CFXTableMap::HasKey (no `:` -> every table, ToLower), only
+            ASCII, no prefix form or trimming. `tools/check-gameplay-map-domain.py` pins 13 Engine/
+            FFC sites and generates `map::ALLOWED_CAN_USE` = the 6 registered `CanUse_Map_*` scripts
+            (narrower than any of 1238 Script names; all stock CanUse values). `check_map_info_values`
+            / `check_map_values` enforce R2–R4 on changed fields; unchanged stock values retained.
+            `map_value_domain`: 24214 keys, all 177 + 12 stock values inside the domains; repeats
+            identical. 94 lib tests pass (1 existing ignored), property_sets 92, lib Clippy same 29.
       - [ ] 3b Replacement profile, R1/R5 owner guards and R6 final-save hook; layer/template fixtures.
       - [ ] 3c Final-save late refusals (frames/owner/strings/lookups), actual atomic writes and restores.
       - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;

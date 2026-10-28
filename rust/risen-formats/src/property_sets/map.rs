@@ -1,6 +1,6 @@
-//! Strict read-only inspection of the observed gCMapInfo_PS and gCMap_PS project payloads.
-//! Native evidence: tools/check-gameplay-map.py, notes/gameplay-map-review.md.
-//! Schema acceptance neither resolves bitmap/loc/script/entity names nor enables edits.
+//! Observed gCMapInfo_PS and gCMap_PS project payloads and the narrow value rules (OpenSpec 2.2f).
+//! Native evidence: tools/check-gameplay-map*.py, notes/gameplay-map-review.md.
+//! Schema acceptance resolves no names; value rules resolve only loc keys and CanUse scripts.
 use crate::{
     props::{ClassData, PropertyObject},
     value::Value,
@@ -197,6 +197,140 @@ pub fn check_map_schema(object: &PropertyObject, strings: &[String]) -> Result<M
         can_use,
         priority,
     })
+}
+
+/// R2: the three stock MapInfo bitmaps (all 177 corpus sets). Bitmap resources are not resolved.
+pub const MAP_IMAGES: [&str; 3] = [
+    "map_overlay_target_default",
+    "map_marker_player",
+    "map_marker_head",
+];
+
+/// Rule R3 CanUse names (tasks.md 2.2f step 3): every `CanUse*` entry of the Script_Game
+/// ScriptInit Script table, exact case (QueryScript compares exactly). Generated and compared
+/// with the native census by tools/check-gameplay-map-domain.py (`--print-rust`); do not edit by hand.
+pub const ALLOWED_CAN_USE: [&str; 6] = [
+    "CanUse_Map_BD_VulcanRight",
+    "CanUse_Map_BD_Waterfall",
+    "CanUse_Map_Druidjail",
+    "CanUse_Map_LizardScouts",
+    "CanUse_Map_Oldmine",
+    "CanUse_Map_Vulcan",
+];
+
+/// Property metadata stays byte-exact; returns the indices whose value bytes differ.
+fn changed_fields(
+    before: &PropertyObject,
+    after: &PropertyObject,
+    class: &str,
+    fields: &[(&str, &str)],
+) -> Result<Vec<usize>> {
+    let (old, new) = (
+        &before.body.as_ref().unwrap().props.list,
+        &after.body.as_ref().unwrap().props.list,
+    );
+    let mut changed = Vec::new();
+    for (index, (a, b)) in old.iter().zip(new).enumerate() {
+        if a.name != b.name || a.ty != b.ty || a.version != b.version {
+            return Err(format!(
+                "{class}: {} property metadata must stay byte-exact",
+                fields[index].0
+            ));
+        }
+        if a.value != b.value {
+            changed.push(index);
+        }
+    }
+    Ok(changed)
+}
+
+/// R2/R4 for gCMapInfo_PS: MapImage a stock bitmap, ToolTip empty or a mounted localisation key,
+/// CalcRotation a canonical bool (schema). Unchanged stock values are retained without review.
+/// Returns the changed field names.
+pub fn check_map_info_values(
+    before: &PropertyObject,
+    after: &PropertyObject,
+    strings: &[String],
+    loc: &crate::loc::LocCatalogue,
+) -> Result<Vec<&'static str>> {
+    let old = check_map_info_schema(before, strings)?;
+    let new = check_map_info_schema(after, strings)?;
+    let changed = changed_fields(before, after, INFO_CLASS, INFO_FIELDS)?;
+    for &index in &changed {
+        match index {
+            0 if old.map_image != new.map_image
+                && !MAP_IMAGES.contains(&new.map_image.as_str()) =>
+            {
+                return Err(format!(
+                    "{INFO_CLASS}: MapImage {:?} is not a stock map marker bitmap",
+                    new.map_image
+                ));
+            }
+            1 if old.tool_tip != new.tool_tip
+                && !new.tool_tip.is_empty()
+                && !loc.contains(&new.tool_tip) =>
+            {
+                return Err(format!(
+                    "{INFO_CLASS}: ToolTip {:?} is not a mounted localisation key",
+                    new.tool_tip
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(changed.iter().map(|&i| INFO_FIELDS[i].0).collect())
+}
+
+/// R3/R4 for gCMap_PS: Title a nonempty mounted localisation key, Priority 0..=i32::MAX, CanUse
+/// absent or in [`ALLOWED_CAN_USE`], bounds finite with width > 0 and height < 0. Marker, Image
+/// and DefaultMarkerImage are frozen. Returns the changed field names.
+pub fn check_map_values(
+    before: &PropertyObject,
+    after: &PropertyObject,
+    strings: &[String],
+    loc: &crate::loc::LocCatalogue,
+) -> Result<Vec<&'static str>> {
+    let old = check_map_schema(before, strings)?;
+    let new = check_map_schema(after, strings)?;
+    let changed = changed_fields(before, after, CLASS, MAP_FIELDS)?;
+    for &index in &changed {
+        let field = MAP_FIELDS[index].0;
+        match index {
+            0 | 2 | 3 => return Err(format!("{CLASS}: {field} is frozen by the narrow policy")),
+            1 if old.title != new.title && !loc.contains(&new.title) => {
+                return Err(format!(
+                    "{CLASS}: Title {:?} is not a nonempty mounted localisation key",
+                    new.title
+                ));
+            }
+            4 | 5 => {
+                let [left, top] = new.top_left;
+                let [right, bottom] = new.bottom_right;
+                if ![left, top, right, bottom].iter().all(|v| v.is_finite())
+                    || right - left <= 0.0
+                    || bottom - top >= 0.0
+                {
+                    return Err(format!(
+                        "{CLASS}: map bounds must be finite with width > 0 and height < 0"
+                    ));
+                }
+            }
+            6 if old.can_use != new.can_use => {
+                if let Some(name) = &new.can_use
+                    && !ALLOWED_CAN_USE.contains(&name.as_str())
+                {
+                    return Err(format!(
+                        "{CLASS}: CanUse {name:?} is not a registered CanUse script (exact case)"
+                    ));
+                }
+            }
+            7 if !(0..=i64::from(i32::MAX)).contains(&new.priority) => {
+                return Err(format!("{CLASS}: Priority must be 0..=2147483647"));
+            }
+            _ => {}
+        }
+    }
+    Ok(changed.iter().map(|&i| MAP_FIELDS[i].0).collect())
 }
 
 #[cfg(test)]
