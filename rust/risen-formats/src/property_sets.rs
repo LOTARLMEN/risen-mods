@@ -26,6 +26,7 @@ mod gameplay;
 mod gui;
 pub mod inventory;
 pub mod npc;
+pub mod skills;
 pub mod state_graph;
 pub use gameplay::{
     check_base_schema, check_lock_schema, interaction_script_names, inventory_scripts,
@@ -317,6 +318,7 @@ pub struct Report {
     dialog_policy: Option<dialog::SavePolicy>,
     damage_door_policies: Vec<damage_door::SavePolicy>,
     movement_policy: Option<character_movement::SavePolicy>,
+    combat_policy: Option<combat_system::SavePolicy>,
     /// Exact name -> target identity dependencies, preserved by the explicit name API.
     pub validated_name_references: BTreeMap<String, crate::references::Key>,
     pub bounds: Option<Bounds>,
@@ -715,8 +717,15 @@ fn prepare(
     if gameplay::movement(name) {
         character_movement::validate_character_movement_donor(&entry.object, &donor.strings)?;
     }
+    if gameplay::combat(name) {
+        combat_system::validate_combat_donor(&entry.object, &donor.strings)?;
+    }
     if !strings.starts_with(&donor.strings) {
-        let mut remap = Remap::new(strings, &donor.strings);
+        let mut remap = if gameplay::combat(name) {
+            Remap::with_shared_prefix(strings, &donor.strings)
+        } else {
+            Remap::new(strings, &donor.strings)
+        };
         let mut f = |s: &mut StrRef| remap.remap(s);
         let mut walk = StrWalk::new(&donor.strings, &mut f);
         if let Some(class) = &mut entry.class {
@@ -987,6 +996,16 @@ fn edit_entries(
     }) {
         return Err("CharacterMovement changes cannot be mixed with other set edits".into());
     }
+    let combat_edit = edits.iter().any(|edit| match edit {
+        Edit::Add(d) | Edit::Replace(d) => gameplay::combat(d.class_name()),
+        Edit::Remove(c) => gameplay::combat(c),
+    });
+    if combat_edit && edits.len() != 1 {
+        return Err("CombatSystem changes cannot be mixed with other set edits".into());
+    }
+    if combat_edit && edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
+        return Err("gCCombatSystem_PS: adding/removing CombatSystem is refused".into());
+    }
     let mut requested = BTreeSet::new();
     let mut report = Report {
         changes: Vec::new(),
@@ -1005,6 +1024,7 @@ fn edit_entries(
         dialog_policy: None,
         damage_door_policies: Vec::new(),
         movement_policy: None,
+        combat_policy: None,
         validated_name_references: BTreeMap::new(),
         bounds: None,
         conservative_aggregate_bounds: false,
@@ -1058,6 +1078,9 @@ fn edit_entries(
             }
             if gameplay::movement(name) {
                 character_movement::check_character_movement_schema(&entries[i].object, strings)?;
+            }
+            if gameplay::combat(name) {
+                combat_system::check_combat_system_schema(&entries[i].object, strings)?;
             }
         }
         let before = index.map(|i| entries[i].bytes(template));
@@ -1119,6 +1142,7 @@ fn edit_entries(
         let damage_only = only(|c| c == "gCDamage_PS");
         let door_only = only(|c| c == "gCDoor_PS");
         let movement_only = only(gameplay::movement);
+        let combat_only = only(gameplay::combat);
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
                 && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
@@ -1130,6 +1154,7 @@ fn edit_entries(
                 && !(damage_only && damage_door::DAMAGE_PEERS.contains(&name.as_str()))
                 && !(door_only && damage_door::DOOR_PEERS.contains(&name.as_str()))
                 && !(movement_only && character_movement::PEERS.contains(&name.as_str()))
+                && !(combat_only && combat_system::PEERS.contains(&name.as_str()))
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -1140,8 +1165,14 @@ fn edit_entries(
             let changed: Vec<_> = report.changes.iter().map(|c| c.class_name.as_str()).collect();
             // Damage includes projectile/system owners without Interaction. Most Doors have
             // no Interaction either. Use their own policy, not unrelated Item/NPC rules.
-            if !only(gameplay::damage_door) && !movement_only {
+            if !only(gameplay::damage_door) && !movement_only && !combat_only {
                 gameplay::validate_owner(entries, strings, &changed)?;
+            }
+            if combat_only {
+                let index = scope.index.ok_or("CombatSystem edits require a mounted project reference snapshot")?;
+                let before = before_entries.iter().find(|e| gameplay::combat(e.object.class(strings)));
+                report.combat_policy = Some(combat_system::SavePolicy::new(
+                    before, entries, strings, template, index.combat_library()?)?);
             }
             if changed.iter().any(|c| gameplay::movement(c)) {
                 if !movement_only {
@@ -1469,6 +1500,9 @@ fn semantic_guard(
     };
     if let Some(policy) = &report.movement_policy {
         guard.require_movement_policy(index, owner_key, policy.clone())?;
+    }
+    if let Some(policy) = &report.combat_policy {
+        guard.require_combat_policy(index, owner_key, policy.clone())?;
     }
     for policy in &report.damage_door_policies {
         if policy.neutral_owner {

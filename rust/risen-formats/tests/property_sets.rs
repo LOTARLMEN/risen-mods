@@ -25,6 +25,8 @@ mod dialog;
 mod damage_door;
 #[path = "property_sets/character_movement.rs"]
 mod character_movement;
+#[path = "property_sets/combat_system.rs"]
+mod combat_system;
 
 fn intern(strings: &mut Vec<String>, s: &str) -> StrRef {
     if let Some(i) = strings.iter().position(|v| v == s) {

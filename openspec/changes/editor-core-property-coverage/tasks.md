@@ -296,7 +296,9 @@
       all 2695 removals and all four additions to NPC owners without Movement refuse, operations
       unchanged; 441 workspace tests, no new Clippy warnings. Movement in 2.2 = replacements and
       upgrades only, no add/remove cycles. Next: remaining combat/skills/party/routine/system groups.
-  - [ ] 2.2a gCCombatSystem_PS (type 96, 2715 actor sets): native wire/schema, consumers, edit policy.
+  - [x] 2.2a gCCombatSystem_PS (type 96, 2715 actor sets): native wire/schema, consumers, edit policy.
+        Done (2026-10-27): steps 3a–3d below; constrained offline NPC replacements, presence
+        refused by policy. Runtime/animation/save compatibility is not established.
         Step 1 (2026-10-26): base eCEntityPropertySet wire (u16 2 + RenderingEnabled), 6 native
         registrations/accessors, species cache and lower-cased gCCombatAdmin lookup pinned
         (`tools/check-gameplay-combat-system.py`); strict read-only schema, all 2715 sets valid; generic
@@ -318,13 +320,37 @@
           cases) + `check_combat_names`; census fields unchanged, check accepts exactly 2712 resolved
           sets / refuses 3 test sets, repeat identical; 445 workspace tests (1 existing ignored), no new
           Clippy warnings. No edit profile enabled.
-    - [ ] 3b Replacement profile: only CombatSpecies (nonempty, resolving) and Active/PassiveFightAI
+    - [x] 3b Replacement profile: only CombatSpecies (nonempty, resolving) and Active/PassiveFightAI
           (empty or in the target species list) change; other fields/header/class data exact; NPC owners
           only, Item owners and presence (add/remove) refused. Check: plan-time unit tests and refusals.
-    - [ ] 3c Mounted final-save guard: recheck resolution against the mounted library, retained peers and
+          Done (2026-10-27): common LRENT/TPLE planners accept only the three resolving names;
+          frozen state/wrappers, non-NPC/Item owners, presence and mixed edits covered by fixtures.
+    - [x] 3c Mounted final-save guard: recheck resolution against the mounted library, retained peers and
           frames before backups/writes. Check: LRENT/TPLE fixture save cycles, atomic late refusals.
-    - [ ] 3d Corpus census: no-ops, changed replacements, refusals, repeat; spec/notes update.
+          Done (2026-10-27): installed/staged LRENT/TPLE save/restore, ten atomic late authored
+          failures and mounted-library invalidation; 450 workspace tests pass (one existing ignored).
+          Library writes remain outside the existing document scope.
+          A CombatSystem-only shared-prefix remap preserves duplicate string indices in self-derived
+          donors; its fixture proves exact prepared output without widening other profiles.
+    - [x] 3d Corpus census: no-ops, changed replacements, refusals, repeat; spec/notes update.
+          Done (2026-10-27): 3092 exact inputs, 2715 no-ops, 2696 self-derived name replacements
+          (2253 layer / 443 template), 19 Item refusals, all 2715 removals and 3 additions refused;
+          real layer/template staged save/restore, repeat byte-identical. Native reports unchanged;
+          450 tests, same 29 Clippy diagnostics, strict specs. `notes/gameplay-combat-system-review.md`.
   - [ ] 2.2b gCSkills_PS (type 86, 2715 actor sets, 138-byte class data, versions 1/4).
+    - [x] 1 Native wire/version/base-vs-modifier review and strict read-only schema; corpus inspection
+          and exact reconstruction. No edit profile is enabled by schema acceptance.
+          Done (2026-10-27): 34 raw signed base longs, empty property list, separate native modifiers;
+          strict matching v1/v4 pairs accept 2715/2715 sets, 92310 exact words and 3092 exact files.
+          453 tests, same 29 Clippy diagnostics; native and both surveys repeat byte-identically.
+          `notes/gameplay-skills-review.md`; 2.2b remains open for consumers and edit policy.
+    - [x] 2 Native consumers/owner dependencies and save/runtime semantics.
+          Done (2026-10-27): 30 Game/35 Script lookups, six locally unchecked Game uses, 17
+          guarded Script groups, 34 fixed-index wrapper pairs and 221 Script_Game IAT sites.
+          Missing GetTotal=-1/negative-protection damage branch, setter/save coupling and owner
+          exceptions pinned. 3092 exact inputs, native/owner repeats exact, prior reports unchanged;
+          no new Clippy diagnostics. `notes/gameplay-skills-review.md`; no edit profile enabled.
+    - [ ] 3 Donor/add/remove/replace policy, mounted final-save guards and corpus operation census.
   - [ ] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).

@@ -1,8 +1,9 @@
 # Gameplay property-set operations — Rev.2045
 
 OpenSpec `editor-core-property-coverage` 2.2, first group implemented 2026-10-23.
-The parent task is still open: Item/Interaction edits, Lock/Inventory/StateGraph and remaining
-gameplay classes require their own policies. Runtime verification of this group is pending.
+The parent task is still open. Later groups have class-specific policies in their
+`notes/gameplay-*-review.md` files, including the constrained CombatSystem replacement profile
+(2026-10-27). Remaining gameplay classes require their own policies. Runtime verification is pending.
 
 ## Current group
 

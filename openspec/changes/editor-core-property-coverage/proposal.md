@@ -34,7 +34,7 @@ Out of scope: non-entity GUID schemas (`editor-core-world-dependencies` 3.1), CL
 
 `rust/risen-formats` (`property_sets.rs`, `value/`, `enums.rs`, enum generator), corpus round trips.
 
-## Resume point — 2026-10-26
+## Resume point — 2026-10-27
 
 Tasks 1.1 and 2.1 are complete under the accepted legacy-enum policy. Task 2.2 supports
 Book/Letter/Recipe/CastInfo, Item/Interaction, Lock, Inventory, StateGraph and constrained NPC/Dialog donor edits,
@@ -169,8 +169,37 @@ upgrade by dropping only that field and adding the three native defaults; the lo
 state is unchanged. Census: 104 of 105 inertia sets upgrade (one lacks its creator),
 all other operations unchanged; a stock layer upgrade saves/restores in staging.
 
-Continue task 2.2 with Movement presence/construction,
-then combat, skills, party, routines and system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
+Movement presence is refused by the accepted policy (2026-10-26); whole-actor copies are the
+construction route. CombatSystem now has constrained NPC-only replacement of resolving
+species/FightAI names, exact retained state/wrappers and mounted final-save frame/envelope
+and fresh library checks. Presence, Item changes and mixed edits refuse; exact stock no-ops
+retain test outliers. All 450 workspace tests pass (one existing ignored); release CLI/example,
+Clippy (same 29 previous library diagnostics) and strict OpenSpec validation pass.
+Details and corpus evidence: `notes/gameplay-combat-system-review.md`.
+Mounted census: all 3092 inputs exact, 2715 no-ops and 2696 self-derived changed replacements
+(2253 layer / 443 template); 19 Item replacements, 2715 removals and three additions refuse.
+Real layer/template staged saves restore, full repeat is byte-identical. A scoped shared-prefix
+remap retains duplicate string indices without relaxing the exact retained-byte policy.
+
+Skills step 1 (2026-10-27): native project wire is u16 + 34 signed base longs, with an empty
+ordinary property list. Runtime modifiers and the Native save payload remain separate.
+Strict read-only v1/v4 schema accepts all 2715 sets (78 v1, 2637 v4); all 92310 words and
+3092 documents reconstruct exactly. Three new tests (453 workspace tests total, one existing
+ignored), unchanged 29 Clippy diagnostics, byte-identical native/specialized/generic repeats.
+Twelve stock protection values of -1 stay signed; observations define no edit range. No donor
+profile is enabled. Details: `notes/gameplay-skills-review.md`.
+
+Skills step 2 (2026-10-27): bounded consumer scan pins 30 Game/35 Script type86 lookups,
+six Game paths without local tests (one through nullable RTTI into weapon-config reads),
+17 guarded Script groups and 34 fixed-index wrapper pairs; 21 Script / 221 Script_Game IAT
+sites. Missing GetTotal=-1 can cancel damage through the negative-protection branch.
+Native setters, HP/MP/XP coupling and current-save array replacement are distinct from raw
+OnRead. Owner census: 3 special NPCs and 12 Routine owners without Skills, 19 nonneutral
+Item owners, 49 NPCs with authored nonpositive max HP. All 3092 inputs unchanged; reports
+repeat exactly, earlier native/survey reports unchanged, no new Clippy diagnostics. Rust
+library/tests unchanged/not rerun; no edits or runtime claim. Details in the same review note.
+
+Continue task 2.2b with donor/presence/final-save policy, then party, routines and system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.
 Physical Door graph/geometry transitions and broader Damage value/script policies remain

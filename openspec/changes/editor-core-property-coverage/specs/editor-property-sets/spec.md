@@ -308,3 +308,75 @@ assessed as their opened virtual source.
 - **WHEN** the final composed state changes planned tuning, wrappers, flags, pose, names,
   ancestry, template indirection or retained string meanings
 - **THEN** the Movement guard refuses the final save atomically
+
+### Requirement: CombatSystem replacements resolve reviewed combat names
+Only CombatSpecies, ActiveFightAI and PassiveFightAI MAY change. CombatSpecies SHALL be nonempty
+and resolve in the mounted combat species library; each FightAI SHALL be empty (style default)
+or resolve case-insensitively in the selected species.
+
+#### Scenario: Change an NPC's combat settings
+- **WHEN** a compatible donor changes one of the three combat names to a resolving value
+- **THEN** only CombatSystem changes, retaining every peer, bound, pose and wrapper byte
+
+#### Scenario: Unknown species or FightAI
+- **WHEN** the selected species is empty/missing or a nonempty FightAI is absent from its list
+- **THEN** the replacement refuses without changing the recipient
+
+### Requirement: CombatSystem replacements retain authored state and wrappers
+Donors SHALL use the exact reviewed schema/rendering data, FightAIMode zero, null ActiveAttacker
+and empty FightVoice. All fields outside the three combat names and complete wrappers SHALL
+match the recipient. Retained peers SHALL remain unchanged without gaining edit authorization.
+
+#### Scenario: Donor changes a frozen field or outer magic
+- **WHEN** the donor changes FightVoice, FightAIMode, ActiveAttacker or the outer wrapper
+- **THEN** replacement refuses without modifying the recipient
+
+### Requirement: CombatSystem presence and Item edits remain refused
+Changed CombatSystem operations SHALL replace that class alone on an NPC owner without Item.
+The profile SHALL refuse CombatSystem additions/removals, changes on Item owners and mixed
+set edits. Inspection and exact no-ops SHALL preserve stock unresolved test names without
+repair; they SHALL NOT authorize changed replacements or actor construction.
+
+#### Scenario: Remove CombatSystem or edit an Item body part
+- **WHEN** a presence change or changed Item-owner replacement is requested
+- **THEN** the operation refuses even when the missing-set accessor itself checks null
+
+### Requirement: Final CombatSystem saves recheck mounted resolution
+Changed CombatSystem plans SHALL require a mounted snapshot. Before backups or writes, the final
+composed save SHALL recheck the three names against the effective mounted combat library.
+Library writes SHALL remain outside the document transaction scope.
+
+#### Scenario: Late library edit invalidates a planned combat name
+- **WHEN** the library changes on disk and a planned name stops resolving
+- **THEN** the complete save refuses before any backup or write
+
+### Requirement: Final CombatSystem saves retain exact authored conditions
+Planned set/peer frames, string meanings and owner/ancestor envelopes and hierarchy SHALL
+remain exact. Standalone outputs SHALL be assessed as their opened virtual source. These
+offline checks SHALL NOT imply runtime animation, combat balance or existing-save compatibility.
+
+#### Scenario: Late retained peer or owner change
+- **WHEN** the final state changes a peer frame, string binding, owner envelope or hierarchy
+- **THEN** the CombatSystem guard refuses the save atomically
+
+### Requirement: Skills inspection distinguishes project base values from runtime modifiers
+Skills inspection SHALL accept only the observed exact headers, empty ordinary property list
+and matching outer/payload versions 1/1 or 4/4 with 34 little-endian signed base longs.
+Inspection SHALL NOT manufacture the separate runtime modifier array or approve donor operations.
+
+#### Scenario: Read an observed Skills payload
+- **WHEN** a reviewed v1 or v4 project Skills set contains 138 class-data bytes
+- **THEN** inspection returns its original version and all 34 signed base values without rewriting
+
+### Requirement: Skills schema refusals preserve authored data
+Unreviewed Skills headers, nonempty lists, mismatched versions, historical 2/3 layouts,
+arbitrary versions and incorrect payload lengths SHALL refuse without rewriting the object.
+Signed values SHALL remain readable without creating numeric edit domains.
+
+#### Scenario: A stock negative protection value
+- **WHEN** an otherwise reviewed Skills payload contains protection -1
+- **THEN** inspection preserves that signed value and its exact bytes without repairing it
+
+#### Scenario: A historical 35-word layout or extra payload tail
+- **WHEN** the payload uses the unobserved 2/3 layout or has extra/truncated bytes
+- **THEN** the strict schema refuses and leaves the original object unchanged

@@ -247,6 +247,125 @@ pub fn check_combat_names(
     Ok(())
 }
 
+/// Retained actor systems only; none becomes editable through this profile.
+pub const PEERS: &[&str] = super::character_movement::PEERS;
+const NAMES: &[&str] = &["CombatSpecies", "ActiveFightAI", "PassiveFightAI"];
+
+/// Authored donor state. Runtime attacker/mode/voice changes need a separate policy.
+pub fn validate_combat_donor(object: &PropertyObject, strings: &[String]) -> Result<()> {
+    check_combat_system_schema(object, strings)?;
+    if !matches!(
+        object.typed(strings, "FightAIMode"),
+        Ok(Value::Enum { value: 0, .. })
+    ) || !matches!(
+        object.typed(strings, "ActiveAttacker"),
+        Ok(Value::EntityProxy(None))
+    ) || !matches!(object.typed(strings, "FightVoice"), Ok(Value::String(s)) if s.is_empty())
+    {
+        return Err(format!(
+            "{CLASS}: unreviewed FightAIMode, ActiveAttacker or FightVoice"
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct SavePolicy {
+    frames: Vec<Vec<u8>>,
+    strings: std::sync::Arc<[String]>,
+    owner_frame: Option<Vec<u8>>,
+}
+impl SavePolicy {
+    pub(super) fn new(
+        before: Option<&super::Entry>,
+        entries: &[super::Entry],
+        strings: &[String],
+        template: bool,
+        library: &CombatLibrary,
+    ) -> Result<Self> {
+        let before = before.ok_or_else(|| format!("{CLASS}: adding CombatSystem is refused"))?;
+        let after = entries
+            .iter()
+            .find(|e| e.object.class(strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: removing CombatSystem is refused"))?;
+        check_combat_system_schema(&before.object, strings)?;
+        validate_combat_donor(&after.object, strings)?;
+        check_combat_names(&after.object, strings, library)?;
+        // Normalize just the three permitted string values. Everything else, including
+        // outer wrappers/magic and the rendering bit, must be the recipient's exact bytes.
+        let mut retained = after.clone();
+        for (old, new) in before
+            .object
+            .body
+            .as_ref()
+            .unwrap()
+            .props
+            .list
+            .iter()
+            .zip(&mut retained.object.body.as_mut().unwrap().props.list)
+        {
+            if NAMES.contains(&strings[old.name.0 as usize].as_str()) {
+                new.value.clone_from(&old.value);
+            }
+        }
+        if retained.bytes(template) != before.bytes(template) {
+            return Err(format!(
+                "{CLASS}: replacement changes retained fields or wrapper/header"
+            ));
+        }
+        let classes: std::collections::BTreeSet<_> =
+            entries.iter().map(|e| e.object.class(strings)).collect();
+        if !classes.contains("gCNPC_PS") || classes.contains("gCItem_PS") {
+            return Err(format!(
+                "{CLASS}: replacements require an NPC owner without Item"
+            ));
+        }
+        for class in classes {
+            if !PEERS.contains(&class) {
+                return Err(format!("{CLASS}: owner peer {class} is not reviewed"));
+            }
+        }
+        Ok(Self {
+            frames: entries.iter().map(|e| e.bytes(template)).collect(),
+            strings: strings.into(),
+            owner_frame: None,
+        })
+    }
+    pub(crate) fn bind_owner(
+        &mut self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+    ) -> Result<()> {
+        self.owner_frame = Some(index.owner_envelope_frame(key)?);
+        Ok(())
+    }
+    pub(crate) fn validate(
+        &self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+        library: &CombatLibrary,
+    ) -> Result<()> {
+        let (objects, strings, _, frames) = index.authored_owner(key)?;
+        if !strings.starts_with(&self.strings) || frames != self.frames {
+            return Err(format!(
+                "{CLASS}: final save changes planned sets, peer frames or string bindings"
+            ));
+        }
+        let object = objects
+            .iter()
+            .find(|o| o.class(&strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: final save removes CombatSystem"))?;
+        validate_combat_donor(object, &strings)?;
+        check_combat_names(object, &strings, library)?;
+        if self.owner_frame.as_ref() != Some(&index.owner_envelope_frame(key)?) {
+            return Err(format!(
+                "{CLASS}: final save changes owner/ancestor envelope or hierarchy"
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 #[path = "combat_system_tests.rs"]
 mod tests;

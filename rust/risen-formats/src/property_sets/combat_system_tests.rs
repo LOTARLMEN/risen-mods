@@ -220,6 +220,149 @@ fn stock_library() -> Vec<u8> {
         &[],
     )
 }
+
+#[test]
+fn combat_final_policy_retains_planned_frames_peers_owner_ancestors_and_strings() {
+    use crate::{
+        archive::Archive,
+        lrent::PropertyId,
+        references::{Builder, Key, Namespace},
+        tple::{TemplateEntity, TemplateSet, Tple},
+    };
+    let (combat, mut strings) = fixture();
+    let mut npc = combat.clone();
+    let b = npc.body.as_mut().unwrap();
+    b.class = intern(&mut strings, "gCNPC_PS");
+    b.props.list.clear();
+    b.data = ClassData::Raw(Vec::new());
+    let entity = |id, objects: Vec<PropertyObject>| TemplateEntity {
+        version: 217,
+        id: PropertyId {
+            guid: [id; 16],
+            extra: 0,
+        },
+        flags: vec![1; 8],
+        ref_template: None,
+        render_alpha: 1.,
+        view_range: 1.,
+        insert_type: 0,
+        name: StrRef(0),
+        position: [0.; 3],
+        rotation: [0., 0., 0., 1.],
+        old_a: vec![],
+        data_changed: 0,
+        old_b: vec![],
+        tail: vec![0, 0, 0, 100],
+        sets: objects
+            .into_iter()
+            .map(|object| TemplateSet {
+                id: 1,
+                class: object.body.as_ref().unwrap().class,
+                object,
+                magic: 0xDEADC0DE,
+            })
+            .collect(),
+    };
+    let original = Tple {
+        archive: Archive {
+            version: 1,
+            body: vec![],
+            table_version: 1,
+            strings,
+        },
+        version: 1,
+        entities: vec![entity(1, vec![]), entity(2, vec![combat, npc])],
+        hierarchy: vec![(0, 1), (-1, -1)],
+    };
+    let mut changed = original.clone();
+    set_string(
+        &mut changed.entities[1].sets[0].object,
+        &mut changed.archive.strings,
+        1,
+        "Hard_Active",
+    );
+    let entries = crate::property_sets::template_entries(&changed.entities[1].sets);
+    let old = crate::property_sets::template_entries(&original.entities[1].sets);
+    let library = CombatLibrary::parse(&stock_library()).unwrap();
+    let mut policy =
+        SavePolicy::new(old.first(), &entries, changed.strings(), true, &library).unwrap();
+    let index = |t: &Tple| {
+        let mut b = Builder::new();
+        b.add_template("data/common/templates/combat.tple", t)
+            .unwrap();
+        b.finish()
+    };
+    let key = Key {
+        namespace: Namespace::Template,
+        guid: [2; 16],
+    };
+    policy.bind_owner(&index(&original), key).unwrap();
+    policy.validate(&index(&changed), key, &library).unwrap();
+    let root = std::env::temp_dir().join(format!(
+        "risen-combat-atomic-{}",
+        crate::props::format_guid(&crate::lrent::new_guid(), true)
+    ));
+    let path = root.join("data/common/templates/combat.tple");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(root.join("bin")).unwrap();
+    std::fs::create_dir_all(root.join(LIBRARY_SCOPE)).unwrap();
+    std::fs::write(root.join("bin/mountlist_packed.ini"), "[Root]\nRootPath=..\nNoPhysical=false\n[Packed]\ndata/common/projects\ndata/common/templates\ndata/compiled/library\n").unwrap();
+    std::fs::write(root.join(LIBRARY_SCOPE).join(LIBRARY_FILE), stock_library()).unwrap();
+    std::fs::write(&path, original.write()).unwrap();
+    let mut vfs = GameVfs::open(&root).unwrap();
+    let refs = crate::references::Index::from_vfs(&vfs, "data/common/projects").unwrap();
+    let donor = crate::property_sets::Donor::from_template(&changed, 1, CLASS).unwrap();
+    let plan = crate::property_sets::plan_template_with_name_dependencies(
+        &original,
+        &[crate::property_sets::Edit::Replace(donor)],
+        &mut vfs,
+        &refs,
+        "data/common/templates/combat.tple",
+    )
+    .unwrap();
+    for mode in 0..10 {
+        let mut late = changed.clone();
+        match mode {
+            0 => late.entities[1].sets[0].object = original.entities[1].sets[0].object.clone(),
+            1 => late.entities[1].sets[1].magic ^= 1,
+            2 => late.entities[1].sets[0].magic ^= 1,
+            3 => late.entities[1].flags[0] ^= 1,
+            4 => late.entities[1].position[1] = 10.,
+            5 => late.entities[1].name = intern(&mut late.archive.strings, "Late"),
+            6 => late.hierarchy = vec![(-1, -1)],
+            7 => late.entities[0].position[1] = 10.,
+            8 => late.archive.strings[0] = "DifferentMeaning".into(),
+            _ => {
+                late.entities[1].sets.pop();
+            }
+        }
+        assert!(
+            policy.validate(&index(&late), key, &library).is_err(),
+            "late {mode}"
+        );
+        let mut save =
+            crate::document::Plan::write(&root, &path, Some(original.write()), late.write(), false)
+                .unwrap();
+        save.guard_references(plan.reference_guard.clone().unwrap())
+            .unwrap();
+        assert!(save.apply().is_err(), "late save {mode}");
+        assert_eq!(std::fs::read(&path).unwrap(), original.write());
+        assert!(!root.join("risen-mods/backup").exists());
+    }
+    let resolved = std::fs::canonicalize(&root).unwrap();
+    assert_eq!(
+        resolved.parent().unwrap(),
+        std::fs::canonicalize(std::env::temp_dir()).unwrap()
+    );
+    assert!(
+        resolved
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("risen-combat-atomic-")
+    );
+    std::fs::remove_dir_all(resolved).unwrap();
+}
 fn set_string(o: &mut PropertyObject, strings: &mut Vec<String>, field: usize, text: &str) {
     o.body.as_mut().unwrap().props.list[field].value =
         intern(strings, text).0.to_le_bytes().to_vec();

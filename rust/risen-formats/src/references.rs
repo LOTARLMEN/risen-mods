@@ -118,6 +118,7 @@ pub struct Index {
     gaps: Vec<CoverageGap>,
     mounted_scope: Option<String>,
     mounted_root: Option<PathBuf>,
+    combat_library: std::sync::OnceLock<Result<crate::property_sets::combat_system::CombatLibrary>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -250,6 +251,7 @@ impl Builder {
             gaps: Vec::new(),
             mounted_scope: None,
             mounted_root: None,
+            combat_library: std::sync::OnceLock::new(),
         };
         for document in index.documents.values() {
             for node in &document.nodes {
@@ -290,6 +292,14 @@ impl Builder {
 }
 
 impl Index {
+    pub(crate) fn combat_library(&self) -> Result<&crate::property_sets::combat_system::CombatLibrary> {
+        self.combat_library.get_or_init(|| {
+            let root = self.mounted_root.as_ref()
+                .ok_or("CombatSystem edits require a mounted project reference snapshot")?;
+            let vfs = GameVfs::open(root).map_err(|e| e.to_string())?;
+            crate::property_sets::combat_system::CombatLibrary::load(&vfs)
+        }).as_ref().map_err(Clone::clone)
+    }
     /// All effective layers under the explicit project scope and all mounted templates.
     /// Other worlds are included only when the supplied scope includes them.
     pub fn from_vfs(vfs: &GameVfs, layer_scope: &str) -> Result<Self> {
@@ -893,6 +903,7 @@ impl Index {
             dialog_policies: BTreeMap::new(),
             damage_door_policies: Vec::new(),
             movement_policies: Vec::new(),
+            combat_policies: Vec::new(),
             documents: self
                 .documents
                 .iter()
@@ -930,8 +941,16 @@ pub(crate) struct SaveGuard {
     dialog_policies: BTreeMap<Key, crate::property_sets::dialog::SavePolicy>,
     damage_door_policies: Vec<(Key, crate::property_sets::damage_door::SavePolicy)>,
     movement_policies: Vec<(Key, crate::property_sets::character_movement::SavePolicy)>,
+    combat_policies: Vec<(Key, crate::property_sets::combat_system::SavePolicy)>,
 }
 impl SaveGuard {
+    pub(crate) fn require_combat_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::combat_system::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.combat_policies.push((key, policy));
+        Ok(())
+    }
     pub(crate) fn require_movement_policy(&mut self, index: &Index, key: Key,
         mut policy: crate::property_sets::character_movement::SavePolicy) -> Result<()> {
         policy.bind_owner(index,key)?;
@@ -1093,6 +1112,7 @@ impl SaveGuard {
             || !self.dialog_policies.is_empty()
             || !self.damage_door_policies.is_empty()
             || !self.movement_policies.is_empty()
+            || !self.combat_policies.is_empty()
         {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
@@ -1151,6 +1171,14 @@ impl SaveGuard {
             }
             for (key, policy) in &self.movement_policies {
                 policy.validate(&final_index, *key)?;
+            }
+            if !self.combat_policies.is_empty() {
+                // The document writer refuses library writes. Re-open the mounted library
+                // here so a cached plan-time resolution cannot approve stale resource names.
+                let library = crate::property_sets::combat_system::CombatLibrary::load(&vfs)?;
+                for (key, policy) in &self.combat_policies {
+                    policy.validate(&final_index, *key, &library)?;
+                }
             }
         }
         Ok(())

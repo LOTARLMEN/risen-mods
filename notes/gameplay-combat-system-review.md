@@ -2,8 +2,8 @@
 
 Task 2.2a of `editor-core-property-coverage`. Step 1 (2026-10-26): native wire/registration
 review and a strict read-only schema. Step 2 (2026-10-26): bounded native consumer review and
-name resolution against the mounted combat library. No edit profile, game installation or
-runtime test.
+name resolution against the mounted combat library. Step 3 (2026-10-27): constrained offline
+replacements and mounted final-save guards. No game installation or runtime test.
 
 ## Reproduce
 
@@ -15,6 +15,7 @@ python -I tools/check-gameplay-combat-system.py --game .. --out build/tests/game
 .\rust\target\release\examples\combat_species_probe.exe .. > build/tests/gameplay-combat-system-development/species-probe.txt
 python -I tools/check-gameplay-combat-system-consumers.py --game .. --out build/tests/gameplay-combat-system-development/consumers.json
 .\rust\target\release\examples\combat_resolution_survey.exe .. > build/tests/gameplay-combat-system-development/resolution.json
+.\rust\target\release\examples\gameplay_combat_system_check.exe .. build/tests/gameplay-combat-system-development/policy-stage > build/tests/gameplay-combat-system-development/policy-check.json
 ```
 
 The checker pins Game/Engine/SharedBase SHA256s. `gameplay_set_survey GAME CLASS` is a generic
@@ -124,10 +125,61 @@ set only when its species resolves and each FightAI is empty or in that species'
 exactly the resolved sets: 2712 accepted, 3 refused (the empty test species and Erni/Bert).
 Two unit tests cover synthetic libraries and eight refusals. Nothing is enabled for editing yet.
 
+## Replacement policy (step 3)
+
+The existing mounted layer/template donor planners accept a CombatSystem-only replacement.
+Only CombatSpecies (nonempty/resolving) and Active/PassiveFightAI (empty or in the selected
+species, ASCII case-insensitive) may change. The complete donor schema/data must be reviewed;
+FightAIMode is zero, ActiveAttacker null and FightVoice empty. Normalizing only the three
+permitted string values must recover the original entire entry, including outer class/version,
+magic and rendering data. Changed operations require an NPC owner without Item, retaining
+only reviewed actor systems; add/remove and mixed set edits refuse. Exact unchanged stock
+sets can remain unresolved, including the three test outliers: a no-op does not repair them.
+
+Self-derived donors whose string pool extends the exact recipient pool retain its existing
+indices, including duplicates; only new suffix references are remapped. This CombatSystem-only
+path avoids accidental byte changes from deduplicating retained property names/types or empty
+values. Other profiles and foreign, non-prefix donor tables keep the existing remap policy.
+The duplicate-prefix fixture proves the changed output equals the prepared source exactly.
+
+The mounted index lazily caches the combat library for planning. Every changed plan records
+all planned set frames and original string meanings plus the owner/ancestor envelope and
+hierarchy/context. Before backup/write, the final merged reference snapshot must retain those
+frames/envelopes, and names must resolve against a freshly loaded mounted library. Staged
+outputs retain their opened virtual source identity. The document writer already refuses
+library writes/removals; this profile does not expand its path scope.
+
+These checks establish offline authoring invariants only. They do not prove animation/style
+compatibility, combat balance, live replacement or existing-save migration. The profile
+does not construct actors or authorize edits to retained physics/navigation systems.
+
+## Step 3 checks
+
+Fixtures exercise LRENT/TPLE installed and staged save/readback/restore, invalid names and
+frozen state, wrappers, Item/non-NPC owners, presence/mixed edits, late retained set/string/
+owner/ancestor/hierarchy changes and late library invalidation before any backup or write.
+`gameplay_combat_system_check` attempts every stock owner, proves exact no-ops and changed
+replacements with unrelated bytes preserved, records policy refusals, and optionally saves
+and restores one real layer and template to staging. Inputs/library are re-read unchanged.
+
+Final evidence (2026-10-27), `build/tests/gameplay-combat-system-development/`:
+
+- All 3092 mounted inputs reconstruct/re-read exactly; all 2715 stock no-ops are exact.
+- Self-derived donors change only the three permitted names: 2696 actual replacements
+  (2253 layer, 443 template). The 19 Item body-part owners refuse.
+- All 2715 removals and the three additions to NPC owners without CombatSystem refuse.
+- One real layer and template each pass staged save/readback/restore; the full repeated
+  `policy-check-repeat.json` is byte-identical to `policy-check.json`.
+- The earlier foreign-donor probe (`policy-cross-donor-check.json`) had 106 compatible
+  changes. The pre-prefix-fix self-derived probe had 700; the excess 1996 refusals were
+  remap-induced retained-index changes, fixed without relaxing the exact byte guard.
+- 450 workspace tests pass (one existing ignored); release CLI 09:36:45 and example 09:36:32.
+  Clippy has the same 29 library diagnostics as the previous report, none in CombatSystem.
+  Native wire/consumer reports match their previous JSON byte for byte; strict OpenSpec passes.
+
+Summary: `result.json`; test/build/lint logs and first/repeat reports are beside it. Game
+documents/library are unchanged; no installation or runtime success is claimed.
+
 ## Next
 
-Step 3 edit policy: likely constrained replacements of CombatSpecies (must resolve in the
-mounted library, nonempty) and Active/PassiveFightAI (empty or resolving in the target
-species); FightAIMode, ActiveAttacker (null), FightVoice (empty) and RenderingEnabled kept as
-observed; changes only on NPC owners (Item owners retained); presence refused as for
-CharacterMovement unless native evidence says otherwise; final-save recheck of resolution.
+Continue 2.2b, gCSkills_PS; other gameplay/physics/navigation profiles remain open.

@@ -763,6 +763,18 @@ impl<'a> Remap<'a> {
         Remap { src, map: vec![None; src.len()], index, strings: target.to_vec(), bad: None }
     }
 
+    /// A self-derived donor may append strings to the exact recipient pool. Preserve its
+    /// existing indices (including duplicates), remapping only newly used suffix strings.
+    pub(crate) fn with_shared_prefix(target: &[String], src: &'a [String]) -> Self {
+        let mut remap = Self::new(target, src);
+        if src.starts_with(target) {
+            for (i, slot) in remap.map.iter_mut().take(target.len()).enumerate() {
+                *slot = Some(i as u16);
+            }
+        }
+        remap
+    }
+
     pub(crate) fn remap(&mut self, s: &mut StrRef) {
         let k = s.0 as usize;
         let Some(text) = self.src.get(k) else {
