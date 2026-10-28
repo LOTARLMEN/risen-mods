@@ -703,6 +703,24 @@
             Evidence `build/tests/gameplay-effect-development/step3/`; native reports unchanged,
             486 tests (1 ignored), lib/census/owner Clippy same 29, spec/proposal/notes current.
   - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
+        Split 2026-10-28 like the preceding gameplay sets; both classes go through each step.
+    - [x] 1 Native project/save wire, version/relevance, registrations and strict read-only schemas
+          (including gCMapEntry); mounted corpus inspection, typed no-ops and byte-identical
+          document round trips. No edit profile is enabled by schema acceptance.
+          Done (2026-10-28): `tools/check-gameplay-map.py` pins 63 sites: MapInfo type103/v1 and
+          Map type68/v2 u16-only project data (Map v1 legacy list read and discarded), inherited
+          save relevance 0 / IsReferencedByTemplate true, 3 + 8 registrations and accessor offsets,
+          gCMapEntry bCObjectBase u16 201 codec with Entity (name proxy)/Overlay; repeat identical.
+          `map::check_map_info_schema`/`check_map_schema`: one list per class, all 177 + 12 sets
+          accepted, 531 + 96 typed no-ops, 3092 byte-identical files; every Marker list is one
+          {PC_Hero, ""} entry. Survey repeats identical, pre-schema report unchanged apart from
+          the schema counts. 90 library unit tests (1 existing ignored), same 29 Clippy warnings;
+          `notes/gameplay-map-review.md`. Edit profiles remain None.
+    - [ ] 2 Native/GUI/script consumers (markers, PC_Hero name resolution, CanUse, Priority,
+          CalcRotation, map bounds), resource/loc dependencies and owner survey; repeatable
+          checker and corpus report.
+    - [ ] 3 Choose the donor/presence/value policy with the user after steps 1–2, then implement
+          planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).
   - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).

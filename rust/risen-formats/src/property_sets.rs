@@ -26,6 +26,7 @@ pub mod effect;
 mod gameplay;
 mod gui;
 pub mod inventory;
+pub mod map;
 pub mod npc;
 pub mod party;
 pub mod script_routine;
