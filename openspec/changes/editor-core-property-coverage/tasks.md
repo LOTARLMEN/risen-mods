@@ -465,6 +465,18 @@
             PC_Hero excluded or allowed; (c) add/remove of the set (donor proxy must be rebound to
             the new owner) or replacements only, as for Skills.
     - [ ] 3 Edit policy chosen with the user, then planners, mounted final-save guards and corpus census.
+          Policy (user 2026-10-28): (a) replacements of the four plain properties only
+          (PartyMemberType, Waiting, AutoRejoin, PartyArea); class data (name/IsLeader/owner
+          proxy) byte-exact; editing the v3 name is a possible later separate task; (b) NPC owners
+          including PC_Hero; (c) replacements only, add/remove refused (recommended by the agent:
+          3 NPC lack Party, a moved set needs owner-proxy rebinding, scripts expect the set) —
+          awaiting the user's confirmation of (c). Split like Skills 3a-3d:
+      - [ ] 3a Value domain (enum 0..6, bool raw bytes, PartyArea string incl. empty) and edit
+            rule table; legacy v1/v2 layouts refused for edits.
+      - [ ] 3b Narrow replacement profile + final-save hook, integration tests.
+      - [ ] 3c Late-refusal fixtures for the final save.
+      - [ ] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,
+            spec/proposal/notes update; close 2.2c.
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
   - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
