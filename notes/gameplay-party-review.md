@@ -102,4 +102,20 @@ GetPropertySet import or a vtable+0x198 call/tail jump (gap16 = gap128). Repeat 
 - 38 sets with a named PartyArea all have PartyEnabled false; 61 legacy sets have no PartyArea.
 - PC_Hero (template and 3 intern layers) carries a default Party set.
 
+## Step 3a: value domain (2026-10-28)
+
+`tools/check-gameplay-party-domain.py --game .. --out build/tests/gameplay-party-development/native-domain.json`
+(12 sites, repeat identical) and `examples/party_domain_survey` (repeat identical).
+
+- Setters store without range checks: PartyMemberType u32 +0x28, Waiting +0x30, AutoRejoin
+  +0x31, PartyArea bCString +0x38 (copied as is).
+- **PartyArea gates dialog infos**: gCRuntimeInfo::PrepareExecute refuses an info
+  (`IS_2_Running_NotAllowedPartyArea`) when the NPC's nonempty PartyArea does not contain it.
+  eCAreaAdmin::IsInAreaWithProperty = area box test + case-sensitive `bCString::operator==` over
+  eCArea_StringProperty_PS `PropertyNameList`. A misspelled area silences the NPC.
+- Corpus: 143 area sets, 57 names; all 38 named PartyArea values match exactly.
+- Raw values: PartyMemberType `c9 00` + u32 (all 0), Waiting/AutoRejoin `00`.
+
+Edit rules R1–R7 are in tasks.md (2.2c step 3a).
+
 Not established: runtime party behaviour, savegame compatibility of edited sets.

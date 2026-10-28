@@ -469,10 +469,31 @@
           (PartyMemberType, Waiting, AutoRejoin, PartyArea); class data (name/IsLeader/owner
           proxy) byte-exact; editing the v3 name is a possible later separate task; (b) NPC owners
           including PC_Hero; (c) replacements only, add/remove refused (recommended by the agent:
-          3 NPC lack Party, a moved set needs owner-proxy rebinding, scripts expect the set) —
-          awaiting the user's confirmation of (c). Split like Skills 3a-3d:
-      - [ ] 3a Value domain (enum 0..6, bool raw bytes, PartyArea string incl. empty) and edit
+          3 NPC lack Party, a moved set needs owner-proxy rebinding, scripts expect the set),
+          confirmed by the user 2026-10-28. Split like Skills 3a-3d:
+      - [x] 3a Value domain (enum 0..6, bool raw bytes, PartyArea string incl. empty) and edit
             rule table; legacy v1/v2 layouts refused for edits.
+            Done (2026-10-28): `tools/check-gameplay-party-domain.py` pins 12 sites (repeat
+            identical): setters are plain stores (type +0x28, Waiting +0x30, AutoRejoin +0x31,
+            PartyArea +0x38) without range checks; gCRuntimeInfo::PrepareExecute refuses an NPC
+            info (IS_2_Running_NotAllowedPartyArea) when a nonempty PartyArea does not contain the
+            NPC; eCAreaAdmin::IsInAreaWithProperty = box test + case-sensitive name match.
+            `examples/party_domain_survey` (repeat identical, inputs unchanged): 143
+            eCArea_StringProperty_PS sets, 57 area names; all 38 named PartyArea values match
+            exactly; raw PartyMemberType `c9 00` + u32 0 (2696), Waiting/AutoRejoin `00`.
+            Rule table for 3b:
+            R1 owner has gCNPC_PS (PC_Hero included), otherwise refused;
+            R2 class version 3 with one of the two current property lists; v1/v2 refused;
+               AutoRejoin only where present (no property insertion);
+            R3 class data byte-exact, owner proxy = owner before and after;
+            R4 PartyMemberType 0..6, enum container header unchanged;
+            R5 Waiting/AutoRejoin raw byte 0 or 1;
+            R6 PartyArea empty or an exact eCArea_StringProperty_PS name of the mounted corpus
+               (case-only matches refused); a new string-table entry is allowed;
+            R7 replacements of these four properties only; set add/remove, other properties and
+               mixed edits with other classes refused (as Skills).
+            Not established: gameplay of a non-None member type without a party/leader, and of a
+            named PartyArea (the NPC talks only inside that area).
       - [ ] 3b Narrow replacement profile + final-save hook, integration tests.
       - [ ] 3c Late-refusal fixtures for the final save.
       - [ ] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,

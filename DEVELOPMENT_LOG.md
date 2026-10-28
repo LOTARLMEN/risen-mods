@@ -4,6 +4,8 @@
 
 ## 2026-10-28
 
+- 10:05 — Party, политика правок согласована с пользователем: только замены четырёх простых свойств у NPC (включая PC_Hero), данные класса неизменны, add/remove отклоняются; шаг 3 разбит на 3a–3d. Шаг 3a закрыт: `tools/check-gameplay-party-domain.py` (12 мест, повтор побайтный) — сеттеры без проверок диапазона; непустой PartyArea, если NPC не в зоне с таким именем (регистр учитывается), блокирует его диалоговые info. Перепись `party_domain_survey`: 57 имён зон, все 38 PartyArea совпадают точно. Таблица правил R1–R7 для 3b в tasks.md. Игра не менялась.
+
 - 09:40 — Party, шаг 2b закрыт: `tools/check-gameplay-party-consumers.py` закрепляет 30 мест Game.dll (админ групп не сохраняется, Release/SetPartyName/AddToParty/SetPartyLeaderEntity/GetNewPartyName) и потребителей: Game 12 / Script 33 lookup (в т.ч. хвостовой jmp в PSParty::operator->), Script_Game 99 вызовов обёрток из 43 функций; повтор побайтный. Перепись владельцев `party_owner_survey`: все 2696 — NPC, без Party 3 NPC (Tideworm ×2, Inferno), PartyEnabled=true только у Wombat, PC_Hero имеет штатный набор Party. Вопросы политики правок для шага 3 записаны в tasks.md. Игра не менялась.
 
 - 09:15 — Party, шаг 2a закрыт (только чтение кода): gCPartyAdmin не сохраняет группы (пустой StaticConstructor, нет OnRead/OnWrite) — группы восстанавливаются при загрузке по имени из v3 каждого участника. Разобраны QueryParty/ReleaseParty/SetPartyName/AddToParty/SetPartyLeaderEntity/GetNewPartyName («<имя сущности>_<n>»). Потребители: Game 12 lookup (7 в условиях gCInfo), Script.dll 33 lookup и 10 импортов, Script_Game 99 вызовов обёрток PSParty/PSDialog (Join/Dismiss, Kill, призывы, распорядок). Заметка и tasks.md обновлены; проверочный скрипт — шаг 2b. Игра не менялась.
