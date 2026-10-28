@@ -47,3 +47,42 @@ Owners: 2699 NPC, 9 other (system/sky owners with Clock/GameScript/SectorPersist
   above (exact headers, class version 1, class data `01 00`, property versions 30, typed values) and
   returns the layout and the `Routine` name. Runtime values are not judged. Accepts 2708/2708 corpus
   sets (`gameplay_set_survey` schema hook). `profile("gCScriptRoutine_PS")` stays `None`.
+
+## Step 2: native consumers and owners (2026-10-28)
+
+`tools/check-gameplay-routine-consumers.py --game .. --out build/tests/gameplay-routine-development/step2/consumers.json`
+(37 sites in Game/Engine, registration census, repeat byte-identical).
+
+- `Routine` is the eCScriptProxyScript at +0x20; PostInitializeProperties defaults it to
+  `ContinueRoutine` (ActionString "None", RoutineChanged false). SetRoutine only copies the proxy.
+- OnPostRead and OnSaveGameEntityPostRead call GameReset: StatePosition/StateTime/CommandTime/
+  CurrentBreakBlock/RoutineChanged are zeroed and the SPU task is rebuilt from CurrentTask;
+  `Routine` is kept as read.
+- AIContinueRoutine -> gCScriptProcessingUnit::DetectDailyRoutineTask: copies the owner's Routine,
+  calls it with the owner entity only if `IsScriptValid`; **an unregistered name does nothing,
+  silently** (no fallback, no log).
+- Lookup (Engine eCScriptProxyScript::QueryScript): trim left/right, then the Script table of
+  eCScriptFunctionMap (+0x60) with case-sensitive `bCString::operator==`.
+- Registration: gCScriptAdmin::LoadScriptDLL calls each `bin\scripts\*script_*.dll` ScriptInit; the
+  descriptor's 4 arrays go to AIState / AIFunction / AICallback / Script (first name wins).
+  Script_Game registers 246 / 304 / 79 / **1238** (one per static initializer, names unique across
+  tables, all scripts with the SPU signature); 30 of the scripts are `Rtn_*`. Script_RisenMods adds
+  only `RM_*` names.
+- Corpus values: ContinueRoutine and 11 `Rtn_*` names are registered; **`Rtn_Titan` (1 set) is not**
+  (only Rtn_Titan_01/02/03 exist), so that stock Titan has no start routine.
+- Daily routines are gCNavigation_PS `Routines` (gSRoutine array, index CurrentRoutine), not
+  ScriptRoutine. Dialog gCInfoCommandSetRoutine changes the navigation routine, sets RoutineChanged
+  when the name differs, then AIContinueRoutine.
+- Consumers: type-36 lookups Game.dll 56, Script.dll 105 (PSRoutine wrappers), Script_Game 0.
+  Script.dll imports 35 ScriptRoutine methods (50 sites, 12 tail jumps); `Routine` is written only
+  by PSRoutine::SetRoutine (1 call) and never read through an import.
+
+`examples/routine_owner_survey` (offline, inputs unchanged, repeat identical):
+`build/tests/gameplay-routine-development/step2/owner-survey.json`.
+
+- 2708 owners: 2699 NPC (2254 layer / 445 template), 9 other; 14 peer signatures; every NPC has
+  ScriptRoutine.
+- Non-NPC: World_MCP system owners (3 ContinueRoutine, 2 none), TitanPlate x3 (Rtn_TitanPlate_01),
+  It_Cast_Light (Rtn_Light); none of them has gCNavigation_PS.
+- PC_Hero (template + 3 intern layers) uses Rtn_Player. All 95 NPCs with a non-default Routine have
+  navigation routines `[Start]` (Rtn_CombatTest +Attack, one Sara with 4 named routines).

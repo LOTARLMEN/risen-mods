@@ -547,7 +547,20 @@
           enums 0, ActionTarget none) except Routine (eCScriptProxyScript: ContinueRoutine 2607,
           12 Rtn_* names 101, none 2), ActionString "None" 4, LockAIResult true 20. Owners: 2699 NPC,
           9 other (system/sky owners with Clock/GameScript/SectorPersistence).
-    - [ ] 2 Native consumers (Routine start/script lookup, runtime state fields), owner survey.
+    - [x] 2 Native consumers (Routine start/script lookup, runtime state fields), owner survey.
+          Done (2026-10-28): `tools/check-gameplay-routine-consumers.py` pins 37 sites: default
+          ContinueRoutine (+0x20), GameReset on project/save load keeps Routine and zeroes runtime
+          fields, DetectDailyRoutineTask calls Routine only when IsScriptValid (unregistered = silent
+          no-op), QueryScript = trimmed case-sensitive lookup in the Script table, LoadScriptDLL
+          descriptor order. ScriptInit census of Script_Game: AIState 246 / AIFunction 304 /
+          AICallback 79 / Script 1238 (30 Rtn_*), names unique. Corpus `Rtn_Titan` (1 set) is not
+          registered. Daily routines are gCNavigation_PS `Routines`; dialog SetRoutine changes those
+          and sets RoutineChanged. Lookups Game 56 / Script 105 / Script_Game 0; Script.dll writes
+          Routine only via PSRoutine::SetRoutine. `examples/routine_owner_survey`: 2708 owners (2699
+          NPC, 9 non-NPC without Navigation), PC_Hero Rtn_Player. Evidence:
+          `build/tests/gameplay-routine-development/step2/`, notes/gameplay-routine-review.md.
+          Questions for step 3: allowed names = Script table (1238, includes non-routine scripts)
+          or only ContinueRoutine + Rtn_*; owner classes (NPC only?); legacy layouts; presence.
     - [ ] 3 Edit policy chosen with the user, then planners, final-save guards and corpus census.
           Policy direction (user 2026-10-28, agent's recommendation): replacements of `Routine`
           only, to a real routine script name; all runtime AI state properties and class data stay
