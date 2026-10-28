@@ -504,7 +504,15 @@
             presence, mixed, owners, snapshot, layer+template staged save/restore) and a unit test
             for legacy/property-list refusals; 466 passed (1 ignored), lib Clippy same 29.
             Not covered yet: a donor from another NPC (rebind path) and late final-save refusals (3c).
-      - [ ] 3c Late-refusal fixtures for the final save.
+      - [x] 3c Late-refusal fixtures for the final save.
+            Done (2026-10-28): unit fixture `party_final_policy_rechecks_frames_rules_and_merged_project_areas`
+            (TPLE owner + separate areas template): R6 refuses at bind_owner and again in validate
+            when the area is missing; 13 late owner changes (reverted values, peer/own magic, flags,
+            position, name, hierarchy, ancestor, string meaning, member type 7, case-only "camp",
+            IsLeader 1, removed set) refuse in validate and in a real guarded write; the planned
+            owner bytes merged with an areas edit that drops "Camp" or deletes the areas file refuse
+            with the PartyArea reason (frames unchanged, only the area recheck catches it). Files
+            unchanged, no backup. 467 tests (1 ignored), lib Clippy same 29.
       - [ ] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,
             spec/proposal/notes update; close 2.2c.
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
