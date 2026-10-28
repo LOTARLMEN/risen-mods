@@ -207,7 +207,16 @@ edits refuse; final saves recheck frames/strings/envelopes and rules. Census: 30
 2715 removal and 3 addition refusals; real layer/template staged saves restore; repeat identical.
 459 workspace tests (one existing ignored), same 29 Clippy diagnostics.
 
-Continue task 2.2b with donor/presence/final-save policy, then party, routines and system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
+Party (2.2c, 2026-10-28, policy chosen by the user): native wire, gCPartyAdmin (runtime only,
+rebuilt from member names at load) and Script/Script_Game consumers are pinned; PartyArea gates
+dialog infos by a case-sensitive area-name match. Strict schema for 2696/2696 sets. Edits:
+replacements of PartyMemberType/Waiting/AutoRejoin/PartyArea only, on NPC owners incl. PC_Hero;
+class data byte-exact, legacy v1/v2, presence and mixed edits refuse; final saves recheck frames
+and areas of the merged project. Census: 3092 exact inputs, 2696 no-ops, 2635 Waiting and
+666 PartyArea replacements, 61 legacy, member-type-7, unknown-area and presence refusals; real
+layer/template staged saves restore; repeat identical. 467 tests, same 29 Clippy diagnostics.
+
+Continue task 2.2 with routines and system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.
 Physical Door graph/geometry transitions and broader Damage value/script policies remain

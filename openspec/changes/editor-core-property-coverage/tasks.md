@@ -395,7 +395,7 @@
             replacements (2253 layer / 443 template), refusals: 19 Item (peer review), 2715 STR 201,
             2715 removals, 3 additions; real layer/template staged save/restore; repeat identical.
             Spec requirements, proposal and notes updated.
-  - [ ] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
+  - [x] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
     - [x] 1 Native wire/version review (OnWrite/OnRead, StaticConstructor properties, save relevance)
           and strict read-only schema; corpus inspection and exact reconstruction. No edit profile.
           Done (2026-10-28): `tools/check-gameplay-party.py` pins 27 sites (repeat identical);
@@ -418,7 +418,7 @@
           as a string index; now v1 = u8 + empty count (nonempty refused), v0/v2 empty. Two synthetic
           fixtures moved to the v3 layout; survey walker unknowns 0.
           Next: step 2 (gCPartyAdmin and Script/Script_Game consumers).
-    - [ ] 2 Native consumers (gCPartyAdmin, Script/Script_Game users), member/leader GUID semantics,
+    - [x] 2 Native consumers (gCPartyAdmin, Script/Script_Game users), member/leader GUID semantics,
           save/runtime coupling; owner dependencies. Split 2026-10-28 (context budget):
       - [x] 2a Import census and gCPartyAdmin semantics (QueryParty, AddToParty, SetPartyName,
             SetPartyLeaderEntity, GetNewPartyName, Invalidate, admin save).
@@ -464,7 +464,7 @@
             name/IsLeader (a nonempty name forms a party at every load); (b) owners = NPC only,
             PC_Hero excluded or allowed; (c) add/remove of the set (donor proxy must be rebound to
             the new owner) or replacements only, as for Skills.
-    - [ ] 3 Edit policy chosen with the user, then planners, mounted final-save guards and corpus census.
+    - [x] 3 Edit policy chosen with the user, then planners, mounted final-save guards and corpus census.
           Policy (user 2026-10-28): (a) replacements of the four plain properties only
           (PartyMemberType, Waiting, AutoRejoin, PartyArea); class data (name/IsLeader/owner
           proxy) byte-exact; editing the v3 name is a possible later separate task; (b) NPC owners
@@ -513,8 +513,15 @@
             owner bytes merged with an areas edit that drops "Camp" or deletes the areas file refuse
             with the PartyArea reason (frames unchanged, only the area recheck catches it). Files
             unchanged, no backup. 467 tests (1 ignored), lib Clippy same 29.
-      - [ ] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,
+      - [x] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,
             spec/proposal/notes update; close 2.2c.
+            Done (2026-10-28): `gameplay_party_check`: 3092 exact inputs, 2696 owners (2253 layer /
+            443 template) all exact no-ops; 2635 Waiting flips and 666 layer PartyArea replacements
+            to real area names accepted (only that property differs, reparse exact); refusals: 61
+            legacy, 2635 member type 7, 2635 unknown area, 2696 removals, 3 additions; real layer
+            and template staged save/restore; repeat identical
+            (`build/tests/gameplay-party-development/step3/`). Spec requirements, proposal and notes
+            updated. 2.2c closed as an offline profile; no runtime party or save claim.
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
   - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).

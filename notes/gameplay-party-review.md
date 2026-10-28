@@ -118,4 +118,31 @@ GetPropertySet import or a vtable+0x198 call/tail jump (gap16 = gap128). Repeat 
 
 Edit rules R1–R7 are in tasks.md (2.2c step 3a).
 
-Not established: runtime party behaviour, savegame compatibility of edited sets.
+## Edit profile and census (steps 3b-3d, 2026-10-28)
+
+`party::check_party_values` (R2–R5) and `party::SavePolicy` (R1, R6, R7): replacements of the four
+plain properties of an existing v3 set on an NPC owner (PC_Hero included); party name, IsLeader
+and owner proxy stay byte-exact (a donor's self proxy is rebound to the recipient first);
+PartyArea is checked against `references::Index::area_property_names` at plan time and again
+in the final merged save. Presence, legacy v1/v2, mixed edits and plans without a project
+snapshot refuse. Tests: `tests/property_sets/party.rs` and the unit fixture
+`party_final_policy_rechecks_frames_rules_and_merged_project_areas` (13 late owner changes and
+two merged area edits refuse atomically, no backup).
+
+```powershell
+.
+ust	arget
+.\rust\target\release\examples\gameplay_party_check.exe .. [fresh-stage-dir] > build/tests/gameplay-party-development/step3/check.json
+```
+
+Census: 3092 exact inputs; 2696 owners (2253 layer / 443 template), all no-ops exact;
+2635 self-derived Waiting flips (2218 / 417) change only Waiting and reparse exactly; 666 layer
+PartyArea replacements to a real area name already in the document; refusals: 61 legacy sets
+(35 / 26), 2635 member type 7, 2635 unknown area (class-name string), 2696 removals, 3 additions
+to NPCs without Party. One real layer and one template saved to a stage and restored; the
+report repeats byte-for-byte. 467 workspace tests (one existing ignored), same 29 Clippy
+diagnostics.
+
+Not established: runtime party behaviour, gameplay of a non-None member type without a party or
+of a named PartyArea, savegame compatibility of edited sets. Editing the v3 party name is a
+possible later task.

@@ -3,7 +3,7 @@
 OpenSpec `editor-core-property-coverage` 2.2, first group implemented 2026-10-23.
 The parent task is still open. Later groups have class-specific policies in their
 `notes/gameplay-*-review.md` files, including the constrained CombatSystem replacement profile
-(2026-10-27) and the narrow Skills value profile (2026-10-28). Remaining gameplay classes require their own policies. Runtime verification is pending.
+(2026-10-27) the narrow Skills value profile and the Party plain-property profile (2026-10-28). Remaining gameplay classes require their own policies. Runtime verification is pending.
 
 ## Current group
 

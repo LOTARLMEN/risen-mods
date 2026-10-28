@@ -425,3 +425,45 @@ imply runtime balance, level-up behaviour or existing-save compatibility.
 #### Scenario: Late document change after planning
 - **WHEN** the final state differs from the planned frames, strings or owner envelope
 - **THEN** the Skills guard refuses the save atomically and the target stays unchanged
+
+### Requirement: Party inspection accepts only observed payloads
+Party inspection SHALL accept the observed v3 layouts (with or without AutoRejoin) whose class
+data is an empty-or-named party string, an IsLeader byte 0/1 and a present owner proxy, and the
+exact legacy v1/v2 test payloads. Other versions, lengths and lists SHALL refuse unchanged.
+
+#### Scenario: Read a stock v3 Party set
+- **WHEN** a project NPC carries the 28-byte v3 payload with an empty name and its own proxy
+- **THEN** inspection reports the layout and member data without changing any byte
+
+### Requirement: Party replacements change only the four plain properties
+Party replacements SHALL change only PartyMemberType (0..6, container header kept), Waiting and
+AutoRejoin (byte 0/1, AutoRejoin only where present) and PartyArea (empty or an exact,
+case-sensitive eCArea_StringProperty_PS name of the mounted project) of an existing v3 set on an
+NPC owner (PC_Hero included). Party name, IsLeader and the owner proxy SHALL stay byte-exact;
+legacy v1/v2 sets SHALL NOT be editable.
+
+#### Scenario: Make an NPC wait or restrict it to a real area
+- **WHEN** a self-derived donor changes only Waiting, or PartyArea to an existing area name
+- **THEN** only that property changes and class data, peers and wrappers are retained
+
+#### Scenario: Unknown member type or misspelled area
+- **WHEN** a donor sets PartyMemberType 7 or a PartyArea that no area set names exactly
+- **THEN** planning refuses before any write, because such an area silences the NPC's infos
+
+### Requirement: Party presence and mixed edits remain refused
+Party additions, removals, mixed edits with other classes and replacements without a project
+reference snapshot SHALL refuse.
+
+#### Scenario: Remove Party from an NPC
+- **WHEN** a Party removal or addition is requested
+- **THEN** the operation refuses before any write
+
+### Requirement: Final Party saves recheck rules and project areas
+Before backups or writes, the final composed save SHALL recheck planned set/peer frames, string
+meanings, owner/ancestor envelopes and the rule table, and SHALL recheck a changed PartyArea
+against the areas of the final merged project. These offline checks SHALL NOT imply runtime
+party behaviour or existing-save compatibility.
+
+#### Scenario: A merged edit removes the planned area
+- **WHEN** the same transaction drops the area name or deletes the document that defines it
+- **THEN** the Party guard refuses the save atomically and every target stays unchanged
