@@ -78,6 +78,113 @@ fn script_routine_observed_layouts_decode_without_changes() {
     assert!(!RoutineLayout::RoutineChangedContainer.is_legacy());
 }
 
+/// Copy of `object` whose Routine proxy names `name` (`None` = absent proxy).
+fn with_routine(
+    object: &PropertyObject,
+    strings: &mut Vec<String>,
+    name: Option<&str>,
+) -> PropertyObject {
+    let mut edited = object.clone();
+    body(&mut edited).props.list[0].value = match name {
+        Some(name) => {
+            let index = intern(strings, name).0;
+            [vec![1, 0, 1], index.to_le_bytes().to_vec()].concat()
+        }
+        None => vec![1, 0, 0],
+    };
+    edited
+}
+
+#[test]
+fn script_routine_values_accept_allowed_routine_replacements() {
+    assert_eq!(ALLOWED_ROUTINES[0], "ContinueRoutine");
+    assert!(ALLOWED_ROUTINES[1..].iter().all(|n| n.starts_with("Rtn_")));
+    assert!(ALLOWED_ROUTINES.windows(2).all(|w| w[0] < w[1]));
+    for (layout, fields) in &RoutineLayout::ALL[..4] {
+        assert!(!layout.is_legacy());
+        let (object, mut strings) = fixture(fields, Some(1));
+        assert_eq!(check_routine_values(&object, &object, &strings), Ok(None));
+        for name in ALLOWED_ROUTINES {
+            let after = with_routine(&object, &mut strings, Some(name));
+            let expected = (name != "ContinueRoutine").then(|| name.to_owned());
+            assert_eq!(
+                check_routine_values(&object, &after, &strings),
+                Ok(expected)
+            );
+        }
+        // The stock unregistered value may be replaced, and stays untouched as a no-op.
+        let titan = with_routine(&object, &mut strings, Some("Rtn_Titan"));
+        let player = with_routine(&object, &mut strings, Some("Rtn_Player"));
+        assert_eq!(
+            check_routine_values(&titan, &player, &strings),
+            Ok(Some("Rtn_Player".into()))
+        );
+        assert_eq!(check_routine_values(&titan, &titan, &strings), Ok(None));
+    }
+}
+
+#[test]
+fn script_routine_values_refuse_other_names_fields_and_layouts() {
+    let (object, mut strings) = fixture(CURRENT_FIELDS, Some(1));
+    let refused = |after: &PropertyObject, strings: &[String]| {
+        check_routine_values(&object, after, strings).unwrap_err()
+    };
+    for name in [
+        "Rtn_Titan",
+        "GetXPNext",
+        "rtn_player",
+        "RTN_PLAYER",
+        " Rtn_Player",
+        "Rtn_Player ",
+        "continueroutine",
+    ] {
+        let after = with_routine(&object, &mut strings, Some(name));
+        assert!(
+            refused(&after, &strings).contains("registered Rtn_*"),
+            "{name}"
+        );
+    }
+    let cleared = with_routine(&object, &mut strings, None);
+    assert!(refused(&cleared, &strings).contains("neither filled nor cleared"));
+    let empty = with_routine(&object, &mut strings, Some(""));
+    assert!(refused(&empty, &strings).contains("neither filled nor cleared"));
+    let (absent, mut absent_strings) = fixture(CURRENT_FIELDS, None);
+    let filled = with_routine(&absent, &mut absent_strings, Some("Rtn_Player"));
+    assert!(check_routine_values(&absent, &filled, &absent_strings)
+        .unwrap_err()
+        .contains("neither filled nor cleared"));
+    assert_eq!(
+        check_routine_values(&absent, &absent, &absent_strings),
+        Ok(None)
+    );
+
+    let mut header = with_routine(&object, &mut strings, Some("Rtn_Player"));
+    body(&mut header).props.list[0].value[0] = 2;
+    assert!(refused(&header, &strings).contains("header"));
+    let mut task = with_routine(&object, &mut strings, Some("Rtn_Player"));
+    body(&mut task).props.list[2].value = 1.0f32.to_le_bytes().to_vec();
+    assert!(refused(&task, &strings).contains("TaskTime is runtime AI state"));
+    let mut lock = object.clone();
+    body(&mut lock).props.list[8].value = vec![1];
+    assert!(refused(&lock, &strings).contains("LockAIResult"));
+
+    let mut shorter = object.clone();
+    body(&mut shorter).props.list.remove(20);
+    assert!(refused(&shorter, &strings).contains("changes the property list"));
+    for fields in [
+        LEGACY_ACTION_FIELDS,
+        LEGACY_ACTION_DELAY_FIELDS,
+        LEGACY_LOCK_DAMAGE_FIELDS,
+    ] {
+        let (legacy, mut strings) = fixture(fields, Some(1));
+        let after = with_routine(&legacy, &mut strings, Some("Rtn_Player"));
+        assert!(check_routine_values(&legacy, &after, &strings)
+            .unwrap_err()
+            .contains("legacy"));
+        assert!(check_routine_values(&legacy, &legacy, &strings).is_err());
+    }
+}
+
 #[test]
 fn script_routine_refuses_unobserved_payloads_and_layouts() {
     let refused = |edit: &dyn Fn(&mut PropertyObject, &mut Vec<String>)| {
@@ -91,12 +198,10 @@ fn script_routine_refuses_unobserved_payloads_and_layouts() {
     assert!(refused(&|o, _| body(o).unknown5 = 200).contains("header"));
     assert!(refused(&|o, _| o.version = 2).contains("header"));
     assert!(refused(&|o, _| body(o).props.list.swap(1, 2)).contains("property list"));
-    assert!(
-        refused(&|o, _| {
-            body(o).props.list.pop();
-        })
-        .contains("property list")
-    );
+    assert!(refused(&|o, _| {
+        body(o).props.list.pop();
+    })
+    .contains("property list"));
     assert!(refused(&|o, _| body(o).props.list[7].version = 29).contains("property list"));
     assert!(refused(&|o, _| body(o).props.list[7].value = vec![2]).contains("LockAIInterrupt"));
     assert!(
@@ -110,9 +215,7 @@ fn script_routine_refuses_unobserved_payloads_and_layouts() {
     let (object, mut strings) = fixture(CURRENT_FIELDS, Some(1));
     let class = body(&mut object.clone()).class.0 as usize;
     strings[class] = "gCParty_PS".into();
-    assert!(
-        check_script_routine_schema(&object, &strings)
-            .unwrap_err()
-            .contains("wrong class")
-    );
+    assert!(check_script_routine_schema(&object, &strings)
+        .unwrap_err()
+        .contains("wrong class"));
 }

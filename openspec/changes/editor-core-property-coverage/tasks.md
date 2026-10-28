@@ -576,8 +576,21 @@
              empty/absent Routine is neither filled nor cleared; other Script-table names refused.
           R5 recheck at final save (owner, layout, untouched properties, allowed list).
           A stock invalid value (Rtn_Titan) may be replaced by an allowed name, not kept as a target.
-      - [ ] 3a Native pin of the allowed list (generated from the registration census, not typed by
+      - [x] 3a Native pin of the allowed list (generated from the registration census, not typed by
             hand) and value rules R2-R4 in the library; unit tests for accepted/refused values.
+            Done (2026-10-28): `tools/check-gameplay-routine-domain.py` reuses the consumers checker's
+            ScriptInit census (Game.dll/Script_Game SHA pinned, ContinueRoutine default site and
+            registration, 1238 Script names without case collisions) and compares ContinueRoutine +
+            the 30 sorted Rtn_* names with `script_routine::ALLOWED_ROUTINES`; `--print-rust` emits
+            the constant (identical to the source); 1207 other Script-table names refused; repeat
+            identical (`build/tests/gameplay-routine-development/step3/domain.json`).
+            `script_routine::check_routine_values` (R2-R4): legacy layouts refused (also as no-op),
+            same layout, only Routine may differ with the proxy header kept, both old and new names
+            present and nonempty, new one exact in the list; old value may be unregistered
+            (Rtn_Titan -> allowed accepted). Returns the new name or None for a no-op. Unit tests:
+            all 31 names on the 4 current layouts accepted; Rtn_Titan, GetXPNext, case/whitespace
+            variants, clear/fill/empty, header, TaskTime/LockAIResult, layout change and the 3
+            legacy layouts refused. 4 script_routine tests pass, lib Clippy same 29.
       - [ ] 3b Edit profile: planners for Routine replacement, owner rule R1, profile wiring.
       - [ ] 3c Final-save late-refusal fixtures (R5).
       - [ ] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,

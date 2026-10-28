@@ -292,6 +292,96 @@ pub fn check_script_routine_schema(
     Ok(RoutineData { layout, routine })
 }
 
+/// Rule R4 target names (tasks.md 2.2d step 3): the class default plus every `Rtn_*` entry of the
+/// Script_Game ScriptInit Script table, exact case. Generated and compared with the native census
+/// by tools/check-gameplay-routine-domain.py (`--print-rust`); do not edit by hand.
+pub const ALLOWED_ROUTINES: [&str; 31] = [
+    "ContinueRoutine",
+    "Rtn_AmbientObserve",
+    "Rtn_AttackPlayer",
+    "Rtn_Beast",
+    "Rtn_BoneHeap",
+    "Rtn_CombatTest",
+    "Rtn_Dead",
+    "Rtn_DeepWater_Player",
+    "Rtn_DestroySummoned",
+    "Rtn_FlatWater_Player",
+    "Rtn_FlatWater_Tideworm",
+    "Rtn_Illusion",
+    "Rtn_Inferno",
+    "Rtn_LieDead",
+    "Rtn_Light",
+    "Rtn_Nautilus",
+    "Rtn_Player",
+    "Rtn_PlayerDeadEndBoss",
+    "Rtn_PlayerLevitating",
+    "Rtn_PlayerTransformed",
+    "Rtn_Sara",
+    "Rtn_Sarcophagus_Spawn",
+    "Rtn_SitDead",
+    "Rtn_Summoned",
+    "Rtn_Test",
+    "Rtn_TitanPlate_01",
+    "Rtn_TitanPlate_02",
+    "Rtn_TitanPlate_03",
+    "Rtn_Titan_01",
+    "Rtn_Titan_02",
+    "Rtn_Titan_03",
+];
+
+/// Step 3a rules R2–R4 (tasks.md 2.2d): a current layout kept as is, only `Routine` may differ,
+/// and then both the old and the new value are present nonempty names with the new one in
+/// [`ALLOWED_ROUTINES`]. The old value need not be allowed (stock `Rtn_Titan` may be replaced).
+/// Returns the new name when Routine changed. Owner rule R1 belongs to the edit profile.
+pub fn check_routine_values(
+    before: &PropertyObject,
+    after: &PropertyObject,
+    strings: &[String],
+) -> Result<Option<String>> {
+    let old = check_script_routine_schema(before, strings)?;
+    let new = check_script_routine_schema(after, strings)?;
+    if old.layout.is_legacy() {
+        return Err(format!("{CLASS}: legacy layouts are not editable"));
+    }
+    if old.layout != new.layout {
+        return Err(format!("{CLASS}: replacement changes the property list"));
+    }
+    let list = |o: &PropertyObject| o.body.as_ref().unwrap().props.list.clone();
+    let mut changed = false;
+    for (old_p, new_p) in list(before).iter().zip(list(after).iter()) {
+        if old_p.value == new_p.value {
+            continue;
+        }
+        let name = &strings[old_p.name.0 as usize];
+        if name != "Routine" {
+            return Err(format!(
+                "{CLASS}: {name} is runtime AI state and not editable"
+            ));
+        }
+        if new_p.value[..2] != old_p.value[..2] {
+            return Err(format!("{CLASS}: Routine proxy header must be kept"));
+        }
+        changed = true;
+    }
+    if !changed || old.routine == new.routine {
+        return Ok(None);
+    }
+    match (old.routine.as_deref(), new.routine.as_deref()) {
+        (Some(o), Some(n)) if !o.is_empty() && !n.is_empty() => {
+            if ALLOWED_ROUTINES.contains(&n) {
+                Ok(Some(n.to_owned()))
+            } else {
+                Err(format!(
+                    "{CLASS}: Routine {n:?} is not ContinueRoutine or a registered Rtn_* script (exact case)"
+                ))
+            }
+        }
+        _ => Err(format!(
+            "{CLASS}: an empty or absent Routine is neither filled nor cleared"
+        )),
+    }
+}
+
 #[cfg(test)]
 #[path = "script_routine_tests.rs"]
 mod tests;
