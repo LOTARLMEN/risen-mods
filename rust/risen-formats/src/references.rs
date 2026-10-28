@@ -119,6 +119,7 @@ pub struct Index {
     mounted_scope: Option<String>,
     mounted_root: Option<PathBuf>,
     combat_library: std::sync::OnceLock<Result<crate::property_sets::combat_system::CombatLibrary>>,
+    effect_library: std::sync::OnceLock<Result<crate::property_sets::effect::EffectLibrary>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -252,6 +253,7 @@ impl Builder {
             mounted_scope: None,
             mounted_root: None,
             combat_library: std::sync::OnceLock::new(),
+            effect_library: std::sync::OnceLock::new(),
         };
         for document in index.documents.values() {
             for node in &document.nodes {
@@ -292,6 +294,14 @@ impl Builder {
 }
 
 impl Index {
+    pub(crate) fn effect_library(&self) -> Result<&crate::property_sets::effect::EffectLibrary> {
+        self.effect_library.get_or_init(|| {
+            let root = self.mounted_root.as_ref()
+                .ok_or("Effect edits require a mounted project reference snapshot")?;
+            let vfs = GameVfs::open(root).map_err(|e| e.to_string())?;
+            crate::property_sets::effect::EffectLibrary::load(&vfs)
+        }).as_ref().map_err(Clone::clone)
+    }
     pub(crate) fn combat_library(&self) -> Result<&crate::property_sets::combat_system::CombatLibrary> {
         self.combat_library.get_or_init(|| {
             let root = self.mounted_root.as_ref()
@@ -954,6 +964,7 @@ impl Index {
             skills_policies: Vec::new(),
             party_policies: Vec::new(),
             routine_policies: Vec::new(),
+            effect_policies: Vec::new(),
             documents: self
                 .documents
                 .iter()
@@ -995,8 +1006,16 @@ pub(crate) struct SaveGuard {
     skills_policies: Vec<(Key, crate::property_sets::skills::SavePolicy)>,
     party_policies: Vec<(Key, crate::property_sets::party::SavePolicy)>,
     routine_policies: Vec<(Key, crate::property_sets::script_routine::SavePolicy)>,
+    effect_policies: Vec<(Key, crate::property_sets::effect::SavePolicy)>,
 }
 impl SaveGuard {
+    pub(crate) fn require_effect_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::effect::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.effect_policies.push((key, policy));
+        Ok(())
+    }
     pub(crate) fn require_routine_policy(&mut self, index: &Index, key: Key,
         mut policy: crate::property_sets::script_routine::SavePolicy) -> Result<()> {
         policy.bind_owner(index, key)?;
@@ -1190,6 +1209,7 @@ impl SaveGuard {
             || !self.skills_policies.is_empty()
             || !self.party_policies.is_empty()
             || !self.routine_policies.is_empty()
+            || !self.effect_policies.is_empty()
         {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
@@ -1257,6 +1277,14 @@ impl SaveGuard {
             }
             for (key, policy) in &self.routine_policies {
                 policy.validate(&final_index, *key)?;
+            }
+            if !self.effect_policies.is_empty() {
+                // Library writes are outside document transactions. Re-read the effective
+                // mounted catalogue, not the plan-time cache, before any backup/write.
+                let library = crate::property_sets::effect::EffectLibrary::load(&vfs)?;
+                for (key, policy) in &self.effect_policies {
+                    policy.validate(&final_index, *key, &library)?;
+                }
             }
             if !self.combat_policies.is_empty() {
                 // The document writer refuses library writes. Re-open the mounted library

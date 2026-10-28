@@ -522,7 +522,9 @@
             and template staged save/restore; repeat identical
             (`build/tests/gameplay-party-development/step3/`). Spec requirements, proposal and notes
             updated. 2.2c closed as an offline profile; no runtime party or save claim.
-  - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
+  - [x] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
+        Done (2026-10-28): steps 1–3; narrow current-list NPC Routine replacements, final-save
+        guards and full mounted census/repeat. Offline profile only; runtime AI/save compatibility open.
         Split 2026-10-28 like 2.2c:
     - [x] 1 Native wire/version review (OnWrite/OnRead, StaticConstructor, save relevance/Native
           savegame payload) and strict read-only schema; corpus inspection. No edit profile.
@@ -561,7 +563,9 @@
           `build/tests/gameplay-routine-development/step2/`, notes/gameplay-routine-review.md.
           Questions for step 3: allowed names = Script table (1238, includes non-routine scripts)
           or only ContinueRoutine + Rtn_*; owner classes (NPC only?); legacy layouts; presence.
-    - [ ] 3 Edit policy chosen with the user, then planners, final-save guards and corpus census.
+    - [x] 3 Edit policy chosen with the user, then planners, final-save guards and corpus census.
+          Done (2026-10-28): 3a–3d below; 476 workspace tests (1 existing ignored), same 29
+          library Clippy warnings, strict OpenSpec validation and byte-identical census repeat.
           Policy direction (user 2026-10-28, agent's recommendation): replacements of `Routine`
           only, to a real routine script name; all runtime AI state properties and class data stay
           byte-exact. What counts as a valid routine name (script lookup, owner classes, legacy
@@ -606,11 +610,98 @@
             layout change, legacy layout, wrapper magic, add/remove/mixed, missing snapshot, Item /
             unreviewed / non-NPC owners; layer+template staged save/restore. The generic refusal
             fixture now uses gCMapInfo_PS (still unreviewed). Crate tests 474 passed (1 ignored),
-            lib Clippy same 29. Not covered yet: late final-save refusals (3c).
-      - [ ] 3c Final-save late-refusal fixtures (R5).
-      - [ ] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,
+            lib Clippy same 29. Late final-save refusals are covered by 3c.
+      - [x] 3c Final-save late-refusal fixtures (R5).
+            Done (2026-10-28): `script_routine_final_policy_rechecks_frames_rules_owner_ancestors_and_strings`
+            validates the planned state and an unused appended string; 19 late changes (reverted
+            Routine, peer/own magic, flags, position, name, hierarchy, ancestor, string meaning,
+            non-routine/case/empty/absent names, TaskTime, LockAIResult, class data, removed Routine,
+            removed NPC and Item peer) refuse both direct validation and real guarded writes with
+            a ScriptRoutine diagnostic. File unchanged, no backup; targeted test passes.
+      - [x] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,
             spec/proposal/notes update; close 2.2d.
-  - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
+            Done (2026-10-28): `gameplay_routine_check`: 3092 exact inputs, 2708 exact no-ops,
+            2636 Routine changes (2218 layer / 418 template); 63 legacy and 9 non-NPC changed
+            replacements refused. GetXPNext/empty/TaskTime probes (2708 each), clears (2706),
+            all removals (2708) and 3 additions refused. Real LRENT/TPLE staged save/readback/
+            restore; two reports identical (SHA256 57d25e973360f7c6e4d912d141fc23c3d28afff6553a57a98751023caab70975).
+            Census exposed duplicate-string normalization of ActionString; scoped shared-prefix
+            remap fixed it and the regression test preserves duplicate name/value indices.
+            Evidence `build/tests/gameplay-routine-development/step3/`; spec/proposal/notes updated.
+  - [x] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
+        Done (2026-10-28): steps 1–3; accepted narrow current-list five-field replacement profile,
+        fresh-library/final-state guards, full corpus repeat and staged saves. Offline only;
+        sequence commands/transitive dependencies and runtime/old-save compatibility remain unproven.
+        Split 2026-10-28 like the preceding gameplay sets; preserve the existing ScriptRoutine work.
+    - [x] 1 Native project/save wire, version/relevance, registrations and strict read-only schema;
+          mounted corpus inspection, typed no-ops and byte-identical document round trips.
+          No edit profile is enabled by schema acceptance.
+          Done (2026-10-28): `tools/check-gameplay-effect.py` pins type76/v1/relevance1, project
+          u16-only data, separate Native Enabled bool, 15 registrations/getter offsets and enums;
+          repeat identical. `effect::check_effect_schema`: 4 exact lists, all 6898 sets accepted,
+          103001 exact typed no-ops and 3092 byte-identical files; survey repeat identical and
+          pre-schema observations unchanged. 84 library unit tests (1 existing ignored), same
+          29 Clippy warnings; `notes/gameplay-effect-review.md`. Edit profile remains None.
+    - [x] 2 Native consumers/lifecycle, effective quality names, script/resource dependencies and
+          owner survey; pin findings with a repeatable checker and corpus report.
+          Done (2026-10-28): `check-gameplay-effect-consumers.py` pins 51 sites in five modules;
+          bounded gap128/256 scan: 2 Game/20 Script lookups, 57 Script_Game calls in 21 labels.
+          Main/runtime effects separate; quality fallback, target script/parent, owner StopMode
+          Decay/Disable/Kill, unordered Range1 interpolation and lowercase library keys reviewed.
+          `effect_owner_survey`: 6898 owners / 28 signatures, 818 exact library envelopes,
+          two unresolved Effect names, 14 Parent targets, 10 StopMode Kill and 3 DecayMode Kill
+          templates. Reports repeat byte-identically, inputs unchanged; Clippy no new warnings.
+          Sequence commands/transitive resources/scripts remain opaque; resolution is not their
+          safety proof or edit authorization. Details in `notes/gameplay-effect-review.md`.
+    - [x] 3 Choose the donor/presence/value policy with the user after steps 1–2, then implement
+          planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
+          Done (2026-10-28): 3a–3d below; 486 workspace tests (1 existing ignored), same 29
+          library Clippy warnings, strict OpenSpec validation and byte-identical census repeat.
+          Accepted by the user (2026-10-28): the recommended narrow profile, three effect names
+          plus Offset/Enabled; current-list replacements only, reviewed retained peers, no Item/
+          Projectile, TargetMode Self, absent TargetScript, DecayMode/StopMode Decay. Rule table:
+          R1 only an existing current 15-field list may be replaced; presence/mixed edits refuse.
+          R2 before/after TargetMode=0, TargetScript proxy absent, DecayMode=0, StopMode=0;
+             reviewed LoopMode 0..2 is frozen along with Static, all ranges and UseMaxRepeats.
+          R3 only Effect/EffectMedium/EffectHigh, Offset and Enabled may differ; class data,
+             wrappers, property name/type/version indices and every other value stay byte-exact.
+          R4 Offset is a finite f32 vector; Enabled is a canonical bool; no invented numeric cap.
+          R5 a changed name is empty (native fallback/no main effect) or resolves by exact ASCII
+             lowercase key in the mounted effect library, no whitespace trimming; unchanged stock
+             unresolved names are retained without repair. Commands/transitive dependencies opaque.
+          R6 no gCItem_PS/gCProjectile2_PS; only reviewed peer classes, all retained unchanged.
+          R7 mounted snapshot required; final save rechecks frames/string meanings/owner/ancestor
+             envelope/hierarchy and R1–R6, with a fresh mounted library read before backup/write.
+      - [x] 3a Library name catalogue and value rules R2–R5 with unit tests; owner survey reuses parser.
+            Done (2026-10-28): `effect::EffectLibrary` validates framed ASCII .xeff titles/classes,
+            unique lowercase keys, counts/indices/tails; command bodies opaque. `check_effect_values`
+            enforces R2–R5 including exact property metadata; 5 Effect tests pass. Production parser
+            matches the independent 818-document re-encoder and previous owner report byte-for-byte
+            (`owners-production-parser.json`). Profile wiring/final-save checks follow in 3b.
+      - [x] 3b Replacement profile, R1/R6 owner guards and R7 final-save hook; layer/template fixtures.
+            Done (2026-10-28): Effect-only Replace profile, shared-prefix string remap, R1–R6
+            SavePolicy and mandatory mounted catalogue/snapshot; final frames/strings/envelope
+            and fresh-library checks wired through SaveGuard. Four integration tests cover all
+            five fields, empty/case-insensitive names, retained unresolved stock names, 10 frozen/
+            target cases, historical lists, owners/wrappers/presence/mixed/snapshot refusals,
+            duplicate indices and LRENT/TPLE staged/installed fixture save/readback/restore.
+      - [x] 3c Final-save late refusals (frames/owner/strings/library), actual atomic writes and restores.
+            Done (2026-10-28): unit fixture rejects 25 late changes both directly and through real
+            guarded writes (planned values, peers/wrappers/metadata, owner/ancestor flags/pose/name/
+            hierarchy, string meanings, modes/ranges and presence). Missing planned name or missing
+            mounted library rejects installed/staged writes despite the cached catalogue; inputs
+            unchanged, no backup/output. Document library writes refuse. Six Effect unit tests pass.
+      - [x] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
+            spec/proposal/notes update and close 2.2e as an offline profile.
+            Done (2026-10-28): `gameplay_effect_check`: 3092 exact sources, 6898 exact no-ops,
+            6705 changed five-field replacements (6323 layer / 382 template), 193 refused
+            changed owners; all 6898 unknown-name and removal probes, plus 3 additions refused.
+            Each accepted result reparses; restoring only the five payloads recovers every
+            original byte after string-tail truncation. Real layer/template staged save/restore;
+            full repeat identical (2592 bytes, SHA256
+            82f0d68058bc8c1ae9cca57871c3b4bf3a4399998cbb003fab804cc6c630fa35).
+            Evidence `build/tests/gameplay-effect-development/step3/`; native reports unchanged,
+            486 tests (1 ignored), lib/census/owner Clippy same 29, spec/proposal/notes current.
   - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).

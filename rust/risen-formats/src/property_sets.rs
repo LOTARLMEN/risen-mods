@@ -22,6 +22,7 @@ pub mod character_movement;
 pub mod combat_system;
 pub mod damage_door;
 pub mod dialog;
+pub mod effect;
 mod gameplay;
 mod gui;
 pub mod inventory;
@@ -324,6 +325,7 @@ pub struct Report {
     skills_policy: Option<skills::SavePolicy>,
     party_policy: Option<party::SavePolicy>,
     routine_policy: Option<script_routine::SavePolicy>,
+    effect_policy: Option<effect::SavePolicy>,
     /// Exact name -> target identity dependencies, preserved by the explicit name API.
     pub validated_name_references: BTreeMap<String, crate::references::Key>,
     pub bounds: Option<Bounds>,
@@ -734,8 +736,11 @@ fn prepare(
     if gameplay::routine(name) {
         script_routine::check_script_routine_schema(&entry.object, &donor.strings)?;
     }
+    if gameplay::effect(name) {
+        effect::check_effect_schema(&entry.object, &donor.strings)?;
+    }
     if !strings.starts_with(&donor.strings) {
-        let mut remap = if gameplay::combat(name) {
+        let mut remap = if gameplay::combat(name) || gameplay::routine(name) || gameplay::effect(name) {
             Remap::with_shared_prefix(strings, &donor.strings)
         } else {
             Remap::new(strings, &donor.strings)
@@ -1052,6 +1057,16 @@ fn edit_entries(
     if routine_edit && edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
         return Err("gCScriptRoutine_PS: adding/removing ScriptRoutine is refused".into());
     }
+    let effect_edit = edits.iter().any(|edit| match edit {
+        Edit::Add(d) | Edit::Replace(d) => gameplay::effect(d.class_name()),
+        Edit::Remove(c) => gameplay::effect(c),
+    });
+    if effect_edit && edits.len() != 1 {
+        return Err("Effect changes cannot be mixed with other set edits".into());
+    }
+    if effect_edit && edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
+        return Err("gCEffect_PS: adding/removing Effect is refused".into());
+    }
     let mut requested = BTreeSet::new();
     let mut report = Report {
         changes: Vec::new(),
@@ -1074,6 +1089,7 @@ fn edit_entries(
         skills_policy: None,
         party_policy: None,
         routine_policy: None,
+        effect_policy: None,
         validated_name_references: BTreeMap::new(),
         bounds: None,
         conservative_aggregate_bounds: false,
@@ -1140,6 +1156,9 @@ fn edit_entries(
             if gameplay::routine(name) {
                 script_routine::check_script_routine_schema(&entries[i].object, strings)?;
             }
+            if gameplay::effect(name) {
+                effect::check_effect_schema(&entries[i].object, strings)?;
+            }
         }
         let before = index.map(|i| entries[i].bytes(template));
         let after = match edit {
@@ -1204,6 +1223,7 @@ fn edit_entries(
         let skills_only = only(gameplay::skills);
         let party_only = only(gameplay::party);
         let routine_only = only(gameplay::routine);
+        let effect_only = only(gameplay::effect);
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
                 && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
@@ -1219,6 +1239,7 @@ fn edit_entries(
                 && !(skills_only && skills::PEERS.contains(&name.as_str()))
                 && !(party_only && party::PEERS.contains(&name.as_str()))
                 && !(routine_only && script_routine::PEERS.contains(&name.as_str()))
+                && !(effect_only && effect::PEERS.contains(&name.as_str()))
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -1229,7 +1250,7 @@ fn edit_entries(
             let changed: Vec<_> = report.changes.iter().map(|c| c.class_name.as_str()).collect();
             // Damage includes projectile/system owners without Interaction. Most Doors have
             // no Interaction either. Use their own policy, not unrelated Item/NPC rules.
-            if !only(gameplay::damage_door) && !movement_only && !combat_only && !skills_only && !party_only && !routine_only {
+            if !only(gameplay::damage_door) && !movement_only && !combat_only && !skills_only && !party_only && !routine_only && !effect_only {
                 gameplay::validate_owner(entries, strings, &changed)?;
             }
             if combat_only {
@@ -1249,6 +1270,11 @@ fn edit_entries(
             if routine_only {
                 let before = before_entries.iter().find(|e| gameplay::routine(e.object.class(strings)));
                 report.routine_policy = Some(script_routine::SavePolicy::new(before, entries, strings, template)?);
+            }
+            if effect_only {
+                let index = scope.index.ok_or("Effect edits require a mounted project reference snapshot")?;
+                let before = before_entries.iter().find(|e| gameplay::effect(e.object.class(strings)));
+                report.effect_policy = Some(effect::SavePolicy::new(before, entries, strings, template, index.effect_library()?)?);
             }
             if changed.iter().any(|c| gameplay::movement(c)) {
                 if !movement_only {
@@ -1597,6 +1623,9 @@ fn semantic_guard(
     }
     if let Some(policy) = &report.routine_policy {
         guard.require_routine_policy(index, owner_key, policy.clone())?;
+    }
+    if let Some(policy) = &report.effect_policy {
+        guard.require_effect_policy(index, owner_key, policy.clone())?;
     }
     for policy in &report.damage_door_policies {
         if policy.neutral_owner {

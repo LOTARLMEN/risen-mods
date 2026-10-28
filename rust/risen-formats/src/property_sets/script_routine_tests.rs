@@ -150,9 +150,11 @@ fn script_routine_values_refuse_other_names_fields_and_layouts() {
     assert!(refused(&empty, &strings).contains("neither filled nor cleared"));
     let (absent, mut absent_strings) = fixture(CURRENT_FIELDS, None);
     let filled = with_routine(&absent, &mut absent_strings, Some("Rtn_Player"));
-    assert!(check_routine_values(&absent, &filled, &absent_strings)
-        .unwrap_err()
-        .contains("neither filled nor cleared"));
+    assert!(
+        check_routine_values(&absent, &filled, &absent_strings)
+            .unwrap_err()
+            .contains("neither filled nor cleared")
+    );
     assert_eq!(
         check_routine_values(&absent, &absent, &absent_strings),
         Ok(None)
@@ -178,9 +180,11 @@ fn script_routine_values_refuse_other_names_fields_and_layouts() {
     ] {
         let (legacy, mut strings) = fixture(fields, Some(1));
         let after = with_routine(&legacy, &mut strings, Some("Rtn_Player"));
-        assert!(check_routine_values(&legacy, &after, &strings)
-            .unwrap_err()
-            .contains("legacy"));
+        assert!(
+            check_routine_values(&legacy, &after, &strings)
+                .unwrap_err()
+                .contains("legacy")
+        );
         assert!(check_routine_values(&legacy, &legacy, &strings).is_err());
     }
 }
@@ -198,10 +202,12 @@ fn script_routine_refuses_unobserved_payloads_and_layouts() {
     assert!(refused(&|o, _| body(o).unknown5 = 200).contains("header"));
     assert!(refused(&|o, _| o.version = 2).contains("header"));
     assert!(refused(&|o, _| body(o).props.list.swap(1, 2)).contains("property list"));
-    assert!(refused(&|o, _| {
-        body(o).props.list.pop();
-    })
-    .contains("property list"));
+    assert!(
+        refused(&|o, _| {
+            body(o).props.list.pop();
+        })
+        .contains("property list")
+    );
     assert!(refused(&|o, _| body(o).props.list[7].version = 29).contains("property list"));
     assert!(refused(&|o, _| body(o).props.list[7].value = vec![2]).contains("LockAIInterrupt"));
     assert!(
@@ -215,7 +221,175 @@ fn script_routine_refuses_unobserved_payloads_and_layouts() {
     let (object, mut strings) = fixture(CURRENT_FIELDS, Some(1));
     let class = body(&mut object.clone()).class.0 as usize;
     strings[class] = "gCParty_PS".into();
-    assert!(check_script_routine_schema(&object, &strings)
-        .unwrap_err()
-        .contains("wrong class"));
+    assert!(
+        check_script_routine_schema(&object, &strings)
+            .unwrap_err()
+            .contains("wrong class")
+    );
+}
+
+#[test]
+fn script_routine_final_policy_rechecks_frames_rules_owner_ancestors_and_strings() {
+    use crate::{
+        archive::Archive,
+        lrent::PropertyId,
+        references::{Builder, Key, Namespace},
+        tple::{TemplateEntity, TemplateSet, Tple},
+    };
+    let (stock, mut strings) = fixture(CURRENT_FIELDS, Some(1));
+    let mut npc = stock.clone();
+    let b = body(&mut npc);
+    b.class = intern(&mut strings, "gCNPC_PS");
+    b.props.list.clear();
+    b.data = ClassData::Raw(Vec::new());
+    let entity = |id, objects: Vec<PropertyObject>| TemplateEntity {
+        version: 217,
+        id: PropertyId {
+            guid: [id; 16],
+            extra: 0,
+        },
+        flags: vec![1; 8],
+        ref_template: None,
+        render_alpha: 1.,
+        view_range: 1.,
+        insert_type: 0,
+        name: StrRef(0),
+        position: [0.; 3],
+        rotation: [0., 0., 0., 1.],
+        old_a: vec![],
+        data_changed: 0,
+        old_b: vec![],
+        tail: vec![0, 0, 0, 100],
+        sets: objects
+            .into_iter()
+            .map(|object| TemplateSet {
+                id: object.body.as_ref().unwrap().class_version as _,
+                class: object.body.as_ref().unwrap().class,
+                object,
+                magic: 0xDEADC0DE,
+            })
+            .collect(),
+    };
+    let original = Tple {
+        archive: Archive {
+            version: 1,
+            body: vec![],
+            table_version: 1,
+            strings,
+        },
+        version: 1,
+        entities: vec![entity(1, vec![]), entity(2, vec![stock.clone(), npc])],
+        hierarchy: vec![(0, 1), (-1, -1)],
+    };
+    let mut changed = original.clone();
+    changed.entities[1].sets[0].object =
+        with_routine(&stock, &mut changed.archive.strings, Some("Rtn_Player"));
+    let entries = crate::property_sets::template_entries(&changed.entities[1].sets);
+    let old = crate::property_sets::template_entries(&original.entities[1].sets);
+    let mut policy = SavePolicy::new(old.first(), &entries, changed.strings(), true).unwrap();
+    let index = |t: &Tple| {
+        let mut b = Builder::new();
+        b.add_template("data/common/templates/routine.tple", t)
+            .unwrap();
+        b.finish()
+    };
+    let key = Key {
+        namespace: Namespace::Template,
+        guid: [2; 16],
+    };
+    policy.bind_owner(&index(&original), key).unwrap();
+    policy.validate(&index(&changed), key).unwrap();
+    // Appending an unused string does not alter any retained binding.
+    let mut extended = changed.clone();
+    extended.archive.strings.push("Unused".into());
+    policy.validate(&index(&extended), key).unwrap();
+
+    let root = std::env::temp_dir().join(format!(
+        "risen-routine-atomic-{}",
+        crate::props::format_guid(&crate::lrent::new_guid(), true)
+    ));
+    let path = root.join("data/common/templates/routine.tple");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(root.join("bin")).unwrap();
+    std::fs::write(root.join("bin/mountlist_packed.ini"),
+        "[Root]\nRootPath=..\nNoPhysical=false\n[Packed]\ndata/common/projects\ndata/common/templates\n").unwrap();
+    std::fs::write(&path, original.write()).unwrap();
+    let mut vfs = crate::vfs::GameVfs::open(&root).unwrap();
+    let refs = crate::references::Index::from_vfs(&vfs, "data/common/projects").unwrap();
+    let donor = crate::property_sets::Donor::from_template(&changed, 1, CLASS).unwrap();
+    let plan = crate::property_sets::plan_template_with_name_dependencies(
+        &original,
+        &[crate::property_sets::Edit::Replace(donor)],
+        &mut vfs,
+        &refs,
+        "data/common/templates/routine.tple",
+    )
+    .unwrap();
+    assert_eq!(plan.after_bytes(), changed.write());
+    for mode in 0..19 {
+        let mut late = changed.clone();
+        match mode {
+            0 => late = original.clone(),
+            1 => late.entities[1].sets[1].magic ^= 1,
+            2 => late.entities[1].sets[0].magic ^= 1,
+            3 => late.entities[1].flags[0] ^= 1,
+            4 => late.entities[1].position[1] = 10.,
+            5 => late.entities[1].name = intern(&mut late.archive.strings, "Late"),
+            6 => late.hierarchy = vec![(-1, -1)],
+            7 => late.entities[0].position[1] = 10.,
+            8 => late.archive.strings[0] = "DifferentMeaning".into(),
+            9..=12 => {
+                let name = match mode {
+                    9 => Some("GetXPNext"),
+                    10 => Some("rtn_player"),
+                    11 => Some(""),
+                    _ => None,
+                };
+                late.entities[1].sets[0].object =
+                    with_routine(&stock, &mut late.archive.strings, name);
+            }
+            13 => {
+                body(&mut late.entities[1].sets[0].object).props.list[2].value =
+                    1.0f32.to_le_bytes().to_vec()
+            }
+            14 => body(&mut late.entities[1].sets[0].object).props.list[8].value = vec![1],
+            15 => body(&mut late.entities[1].sets[0].object).data = ClassData::Raw(vec![2, 0]),
+            16 => {
+                late.entities[1].sets.remove(0);
+            }
+            17 => {
+                late.entities[1].sets.remove(1);
+            }
+            _ => {
+                let class = intern(&mut late.archive.strings, "gCItem_PS");
+                late.entities[1].sets[1].class = class;
+                body(&mut late.entities[1].sets[1].object).class = class;
+            }
+        }
+        let err = policy.validate(&index(&late), key).unwrap_err();
+        assert!(err.contains(CLASS), "late {mode}: {err}");
+        // Exercise the real composed-document save guard, not just direct validation.
+        let mut save =
+            crate::document::Plan::write(&root, &path, Some(original.write()), late.write(), false)
+                .unwrap();
+        save.guard_references(plan.reference_guard.clone().unwrap())
+            .unwrap();
+        let err = save.apply().unwrap_err().to_string();
+        assert!(err.contains(CLASS), "late save {mode}: {err}");
+        assert_eq!(std::fs::read(&path).unwrap(), original.write());
+        assert!(!root.join("risen-mods/backup").exists());
+    }
+    let resolved = std::fs::canonicalize(&root).unwrap();
+    assert_eq!(
+        resolved.parent().unwrap(),
+        std::fs::canonicalize(std::env::temp_dir()).unwrap()
+    );
+    assert!(
+        resolved
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("risen-routine-atomic-")
+    );
+    std::fs::remove_dir_all(resolved).unwrap();
 }

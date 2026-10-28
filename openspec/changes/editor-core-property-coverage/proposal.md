@@ -34,7 +34,7 @@ Out of scope: non-entity GUID schemas (`editor-core-world-dependencies` 3.1), CL
 
 `rust/risen-formats` (`property_sets.rs`, `value/`, `enums.rs`, enum generator), corpus round trips.
 
-## Resume point — 2026-10-27
+## Resume point — 2026-10-28
 
 Tasks 1.1 and 2.1 are complete under the accepted legacy-enum policy. Task 2.2 supports
 Book/Letter/Recipe/CastInfo, Item/Interaction, Lock, Inventory, StateGraph and constrained NPC/Dialog donor edits,
@@ -216,7 +216,39 @@ and areas of the merged project. Census: 3092 exact inputs, 2696 no-ops, 2635 Wa
 666 PartyArea replacements, 61 legacy, member-type-7, unknown-area and presence refusals; real
 layer/template staged saves restore; repeat identical. 467 tests, same 29 Clippy diagnostics.
 
-Continue task 2.2 with routines and system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
+ScriptRoutine (2.2d, 2026-10-28, user-selected policy): only Routine changes on current-list
+NPC owners without Item, incl. PC_Hero; new names are exactly ContinueRoutine + 30 native Rtn_*
+registrations. Empty/absent names, legacy, presence and mixed edits refuse. Runtime fields,
+wrappers, peers and owner/ancestor envelopes remain exact, checked again at final save.
+Nineteen atomic late-refusal cases and a duplicate-string remap regression pass. Mounted census:
+3092 exact inputs, 2708 no-ops, 2636 changed replacements (2218 layer / 418 template), 63 legacy
+and 9 non-NPC changed replacements refused; real layer/template staged saves restore.
+The full operation report repeats byte-for-byte.
+476 workspace tests pass (one existing ignored); Clippy has the same 29 library diagnostics.
+No game installation, runtime AI or existing-save compatibility claim.
+
+Effect step 1 (2026-10-28): strict read-only schema for four observed v1 lists, all 6898 sets,
+103001 exact typed no-ops and 3092 exact documents. Native project u16-only wire and separate
+Enabled-only Native save payload pinned, with all 15 registrations/getter offsets and enums;
+both reports reproduce exactly. Three new tests, 84 library unit tests pass (one existing
+ignored), Clippy unchanged at 29.
+Effect step 2: 51 native sites, bounded 2 Game/20 Script lookups and 57 Script_Game IAT calls
+under 21 labels. Main/runtime effects separated; quality fallback, lowercase library keys,
+target handling, ranges and owner termination reviewed. Survey: 818 exact library envelopes,
+6898 owners in 28 signatures, two unresolved names and special target/kill templates. Reports
+repeat byte-for-byte. Sequence commands/transitive dependencies remain opaque.
+Effect step 3 (accepted by the user 2026-10-28): current-list replacements of the three resolving
+names, Offset and Enabled only; ordinary Self/Decay modes, absent TargetScript, no Item/Projectile
+and reviewed unchanged peers. Frozen metadata/wrappers/ranges and fresh mounted-library/owner
+final-save guards. Six unit tests and four integration tests cover rules, duplicate indices,
+layer/template save/restore, 25 atomic late owner refusals and stale/missing library failures.
+Full census: 3092 exact inputs, 6898 no-ops, 6705 changed five-field replacements
+(6323 layer / 382 template), 193 refused changed owners, all unknown-name/removal probes and
+three additions refused; real staged layer/template saves restore. 486 workspace tests pass
+(one existing ignored), Clippy unchanged at 29; full operation reports repeat byte-for-byte.
+Task 2.2e closes as an offline profile; no runtime or existing-save compatibility result.
+
+Continue task 2.2 with MapInfo/Map (2.2f), then remaining gameplay/system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.
 Physical Door graph/geometry transitions and broader Damage value/script policies remain

@@ -223,6 +223,25 @@ fn script_routine_plan_refuses_wrappers_owners_presence_mixed_edits_and_missing_
 }
 
 #[test]
+fn script_routine_self_derived_donor_keeps_duplicate_string_indices() {
+    let game = ReferenceGame::new();
+    let mut l = owner();
+    // Duplicate names and string values are legal; only the Routine proxy may change.
+    let name = StrRef(l.archive.strings.len() as u16);
+    l.archive.strings.push("TaskTime".into());
+    let empty = StrRef(l.archive.strings.len() as u16);
+    l.archive.strings.push(String::new());
+    list_mut(&mut l)[2].name = name;
+    list_mut(&mut l)[15].value = empty.0.to_le_bytes().to_vec();
+    game.write("owner", &l);
+    let mut source = l.clone();
+    let target = intern(&mut source.archive.strings, "Rtn_Player");
+    list_mut(&mut source)[0].value = [vec![1, 0, 1], target.0.to_le_bytes().to_vec()].concat();
+    let p = plan(&l, &[Edit::Replace(donor(&source, CLASS))], &game).unwrap();
+    assert_eq!(p.after_bytes(), source.write());
+}
+
+#[test]
 fn script_routine_layer_and_template_changes_save_and_restore() {
     for is_template in [false, true] {
         let game = ReferenceGame::new();

@@ -33,6 +33,8 @@ mod skills;
 mod party;
 #[path = "property_sets/script_routine.rs"]
 mod script_routine;
+#[path = "property_sets/effect.rs"]
+mod effect;
 
 fn intern(strings: &mut Vec<String>, s: &str) -> StrRef {
     if let Some(i) = strings.iter().position(|v| v == s) {

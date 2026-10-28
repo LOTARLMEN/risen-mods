@@ -467,3 +467,119 @@ party behaviour or existing-save compatibility.
 #### Scenario: A merged edit removes the planned area
 - **WHEN** the same transaction drops the area name or deletes the document that defines it
 - **THEN** the Party guard refuses the save atomically and every target stays unchanged
+
+### Requirement: ScriptRoutine inspection preserves current and legacy layouts
+Inspection SHALL accept only the seven reviewed property lists, exact headers, class version 1
+and u16-only class data. Runtime AI state and legacy Action/LockDamageInterrupt fields SHALL
+remain readable without gaining edit authorization. Exact document no-ops SHALL preserve
+stock invalid or absent Routine names without repair.
+
+#### Scenario: Inspect a legacy routine or a stock unregistered name
+- **WHEN** an observed legacy list or a Routine named Rtn_Titan is read and written unchanged
+- **THEN** all original bytes are retained, without aliasing Rtn_Titan to a registered routine
+
+### Requirement: ScriptRoutine replacements change only a reviewed start script
+Changed replacements SHALL use one of the four current lists and change only Routine on an
+NPC owner, including PC_Hero, without Item and with reviewed retained peers.
+Every runtime property, wrapper and class-data byte SHALL remain unchanged. Self-derived
+donors that append strings SHALL retain all existing string indices, including duplicates.
+
+#### Scenario: Append a new routine name to a table containing duplicates
+- **WHEN** a self-derived donor appends Rtn_Player to the exact recipient string pool
+- **THEN** only Routine changes and duplicate name/value indices in retained fields stay exact
+
+### Requirement: Routine names follow the reviewed native domain
+The old and new names SHALL be present and nonempty; the new name SHALL exactly equal
+ContinueRoutine or one of the 30 reviewed Script_Game Rtn_* registrations. An unregistered
+old name MAY be replaced. Case and whitespace variants SHALL NOT become aliases.
+
+#### Scenario: Replace a stock unregistered start script
+- **WHEN** a compatible NPC donor replaces Rtn_Titan with Rtn_Titan_01
+- **THEN** the replacement is accepted and only the Routine proxy value changes
+
+#### Scenario: Choose a different registered script or edit runtime state
+- **WHEN** a donor uses GetXPNext, a case/whitespace variant of Rtn_Player, an empty/absent name,
+  fills an absent Routine, changes TaskTime/LockAIResult, or changes the current property list
+- **THEN** the changed replacement refuses without writing the document
+
+### Requirement: ScriptRoutine presence and mixed edits remain refused
+ScriptRoutine additions, removals, changed legacy/non-NPC replacements and mixed edits with
+other classes SHALL refuse. Changed plans SHALL require a mounted project snapshot. Retained
+actor peers SHALL NOT gain edit authorization through this replacement profile.
+
+#### Scenario: Remove the routine set or replace it on a system owner
+- **WHEN** a presence change or changed non-NPC replacement is requested
+- **THEN** the operation refuses before any write
+
+### Requirement: Final ScriptRoutine saves recheck exact authored conditions
+Before backups or writes, the final composed save SHALL recheck planned set/peer frames,
+string meanings, owner/ancestor envelopes, hierarchy and the Routine rules. Standalone
+outputs SHALL be assessed as their opened virtual source. These offline checks SHALL NOT
+imply runtime AI behaviour or existing-save compatibility.
+
+#### Scenario: Late routine, owner or peer edit
+- **WHEN** the final state changes the planned Routine, runtime values, peer presence/frames,
+  string bindings, owner envelope or ancestry
+- **THEN** the ScriptRoutine guard refuses atomically with every target unchanged and no backup
+
+### Requirement: Effect inspection preserves observed project layouts
+Effect inspection SHALL accept only the four reviewed v1 property lists, exact envelope and
+u16-only class data. Absent historical fields, empty effect names, raw enum values and unordered
+Range1 pairs SHALL remain distinct and unchanged. Inspection SHALL NOT enable donor edits,
+resolve names or manufacture the separate Enabled-only native save payload.
+
+#### Scenario: Inspect a historical Effect list with descending range endpoints
+- **WHEN** a reviewed list lacks quality or target fields and contains SecondsBetweenRepeats (40,15)
+- **THEN** inspection preserves the absent fields and range bytes without insertion or sorting
+
+#### Scenario: Malformed Effect envelope or value
+- **WHEN** a set has an unreviewed class version/list, extra class-data bytes or malformed typed value
+- **THEN** the strict schema refuses and leaves the object unchanged
+
+### Requirement: Effect replacements change only the five approved fields
+Changed Effect operations SHALL replace only a current 15-field set. Only Effect, EffectMedium,
+EffectHigh, Offset and Enabled MAY differ. Offset SHALL be a finite f32 vector and Enabled a
+canonical bool. All other values, property metadata indices, wrappers and class data SHALL stay
+byte-exact. Self-derived donors with appended names SHALL retain duplicate string indices.
+
+#### Scenario: Change names and offset without touching loop configuration
+- **WHEN** a compatible donor changes the three names, Offset and Enabled
+- **THEN** only those five value payloads change; modes, Static, ranges and all peers stay exact
+
+### Requirement: Effect owners and target modes remain constrained
+Changed replacements SHALL require reviewed unchanged peers, no Item/Projectile, TargetMode Self,
+an absent TargetScript proxy, DecayMode/StopMode Decay and a known LoopMode (0..2) kept unchanged.
+Presence, mixed edits and changed historical lists SHALL refuse. Exact no-ops SHALL preserve
+historical/special sets without repairing them or authorizing their modification.
+
+#### Scenario: Change an effect on a kill-mode caster or projectile
+- **WHEN** a changed donor targets StopMode Kill, a script/parent target or an Item/Projectile owner
+- **THEN** planning refuses before any write
+
+### Requirement: Changed effect names use the mounted native catalogue
+A changed nonempty name SHALL resolve by ASCII lowercase extensionless key in the effective
+mounted compiled_effects.bin. Lookup SHALL NOT trim whitespace or strip an extension from a
+requested name. Empty names MAY retain native fallback/no-main semantics. Unchanged unresolved
+names MAY remain. Sequence bodies and transitive dependencies SHALL remain outside this profile.
+
+#### Scenario: Set a quality-specific effect or keep an old unresolved name
+- **WHEN** a donor uses a resolving mixed-case name, clears a quality name, or leaves an unresolved name unchanged while changing Enabled
+- **THEN** the name rule accepts it without normalizing any retained value
+
+#### Scenario: Unknown name or unreviewed catalogue framing
+- **WHEN** a changed name does not resolve or the library has duplicate keys, non-ASCII/path titles, invalid indices/counts or trailing bytes
+- **THEN** the replacement refuses without writing
+
+### Requirement: Final Effect saves recheck planned state and fresh library names
+Changed Effect plans SHALL require a mounted project snapshot. Before backups/writes, the final
+composed save SHALL retain planned set/peer frames, string meanings and owner/ancestor envelopes
+and hierarchy, and recheck value rules against a freshly read effective library. Standalone
+outputs SHALL use their opened virtual source. Library writes SHALL remain outside document scope.
+
+#### Scenario: A library edit invalidates a cached effect name
+- **WHEN** the planned owner is unchanged but its new name disappears from the mounted library
+- **THEN** installed and standalone saves refuse with no backup or output, even if the plan-time cache still resolves it
+
+#### Scenario: Late retained frame or envelope edit
+- **WHEN** the final document changes planned values, peer presence, wrappers, metadata indices, string meanings, owner or ancestor state
+- **THEN** the Effect guard refuses atomically; offline acceptance implies no runtime or old-save compatibility result

@@ -61,10 +61,13 @@ pub(super) fn party(class: &str) -> bool {
 pub(super) fn routine(class: &str) -> bool {
     class == super::script_routine::CLASS
 }
+pub(super) fn effect(class: &str) -> bool {
+    class == super::effect::CLASS
+}
 
 /// Every gameplay class with an enabled edit profile.
 pub(super) fn editable(class: &str) -> bool {
-    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class) || skills(class) || party(class) || routine(class)
+    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class) || skills(class) || party(class) || routine(class) || effect(class)
 }
 pub(super) fn dialog_peer(class: &str) -> bool {
     super::dialog::CHARACTER_PEERS.contains(&class)
