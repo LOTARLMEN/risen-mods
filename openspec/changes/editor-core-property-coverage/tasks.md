@@ -379,8 +379,14 @@
             carried by donors, wrapper/version/owner/presence refusals, LRENT/TPLE staged and
             installed save/restore. The final-save recheck (`SaveGuard::require_skills_policy`) is
             wired; its late-refusal fixtures are 3c. 458 tests (1 existing ignored), same 29 Clippy.
-      - [ ] 3c Mounted final-save guard: recheck owner class, rules and retained peers before backups/
+      - [x] 3c Mounted final-save guard: recheck owner class, rules and retained peers before backups/
             writes. Check: LRENT/TPLE fixture save cycles and atomic late refusals.
+            Done (2026-10-28): `SavePolicy::validate` rechecks planned frames, string prefix, owner/
+            ancestor envelope and the rule table. Unit fixture: 11 late changes (reverted words,
+            peer/own magic, flags, position, name, hierarchy, ancestor, string meaning, STR 201,
+            removed set) all refuse from the Skills policy in validate and in a real guarded
+            document write, file unchanged, no backup. Frame comparison catches rule violations
+            before the value recheck. 459 tests (1 existing ignored).
       - [ ] 3d Corpus census: no-ops, self-derived replacements, refusals, repeat; staged save/restore;
             spec and notes update; 2.2b closes after this.
   - [ ] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
