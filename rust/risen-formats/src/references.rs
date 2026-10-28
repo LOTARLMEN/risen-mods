@@ -1314,7 +1314,8 @@ impl SaveGuard {
                 {
                     return Err("MapInfo/Map edits cannot share a transaction with string-table writes".into());
                 }
-                let loc = crate::loc::LocCatalogue::load(&vfs)?;
+                let loc = crate::loc::LocCatalogue::load(&vfs)
+                    .map_err(|e| format!("MapInfo/Map final save: {e}"))?;
                 for (key, policy) in &self.map_policies {
                     policy.validate(&final_index, *key, &loc)?;
                 }

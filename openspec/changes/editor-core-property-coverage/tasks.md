@@ -767,7 +767,17 @@
             CanUse, 14 value refusals, add/remove/mixed, 5 owner refusals, missing loc.ini; LRENT/TPLE
             staged and installed save/readback/restore. Generic refusal fixture now uses
             gCProjectile2_PS. 496 workspace tests (1 ignored), lib Clippy same 29.
-      - [ ] 3c Final-save late refusals (frames/owner/strings/lookups), actual atomic writes and restores.
+      - [x] 3c Final-save late refusals (frames/owner/strings/lookups), actual atomic writes and restores.
+            Done (2026-10-28): unit fixture `map_final_save_refuses_late_owner_changes_and_reloads_the_
+            mounted_catalogue` (MapInfo on NPC, Map on item, TPLE): 17 generic late changes (reverted
+            values, peer/own magic, flags, position, name, hierarchy, ancestor, string meaning, class
+            data, removed set/peer, wrong/unreviewed peer, duplicate name string, set id, root flags)
+            plus 6 MapInfo / 10 Map late values (refused ones and allowed-but-unplanned ones) refuse
+            both direct validation and real guarded writes with the class name; file unchanged, no
+            backup. A removed planned loc key, missing loc.ini or missing table refuse installed and
+            staged saves although the plan's cached catalogue still approves; load errors now say
+            "MapInfo/Map final save". A string-table write merged into the transaction (changed or
+            unchanged) refuses. Restored state saves and restores. Map integration 4/4, lib Clippy 29.
       - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
             spec/proposal/notes update and close 2.2f as an offline profile.
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).

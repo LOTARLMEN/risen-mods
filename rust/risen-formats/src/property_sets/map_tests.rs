@@ -395,3 +395,314 @@ fn map_values_allow_title_bounds_can_use_and_priority_only() {
     set(&mut stock, &mut strings, 6, v);
     assert!(check_map_values(&stock, &stock, &strings, &empty).unwrap().is_empty());
 }
+
+fn hud2(keys: &[&str]) -> crate::tab::Tab {
+    crate::tab::Tab {
+        version: 1,
+        format: 1,
+        filetime: 0,
+        columns: vec![crate::tab::Column {
+            version: 1,
+            name: "ID".into(),
+            rows: keys.iter().map(|&k| k.to_owned()).collect(),
+        }],
+    }
+}
+
+#[test]
+fn map_final_save_refuses_late_owner_changes_and_reloads_the_mounted_catalogue() {
+    use crate::{
+        archive::Archive,
+        lrent::PropertyId,
+        references::{Builder, Key, Namespace},
+        tple::{TemplateEntity, TemplateSet, Tple},
+    };
+    let keys = ["HUD2_Written_Map_Default", "HUD2_Written_ToolTip_Player"];
+    for class in [INFO_CLASS, CLASS] {
+        let info = class == INFO_CLASS;
+        let (mut stock, mut strings) = fixture(class);
+        if !info {
+            // A PC_Hero marker is a donor name dependency that this minimal tree cannot resolve.
+            body(&mut stock).props.list[0].value = entries(&mut strings, &[], 0);
+        }
+        let mut peer = stock.clone();
+        let b = body(&mut peer);
+        b.class = intern(&mut strings, if info { "gCNPC_PS" } else { "gCItem_PS" });
+        b.props.list.clear();
+        b.data = ClassData::Raw(Vec::new());
+        let entity = |id, objects: Vec<PropertyObject>| TemplateEntity {
+            version: 217,
+            id: PropertyId {
+                guid: [id; 16],
+                extra: 0,
+            },
+            flags: vec![1; 8],
+            ref_template: None,
+            render_alpha: 1.,
+            view_range: 1.,
+            insert_type: 0,
+            name: StrRef(0),
+            position: [0.; 3],
+            rotation: [0., 0., 0., 1.],
+            old_a: vec![],
+            data_changed: 0,
+            old_b: vec![],
+            tail: vec![0, 0, 0, 100],
+            sets: objects
+                .into_iter()
+                .map(|object| TemplateSet {
+                    id: object.body.as_ref().unwrap().class_version as _,
+                    class: object.body.as_ref().unwrap().class,
+                    object,
+                    magic: 0xDEADC0DE,
+                })
+                .collect(),
+        };
+        let original = Tple {
+            archive: Archive {
+                version: 1,
+                body: vec![],
+                table_version: 1,
+                strings,
+            },
+            version: 1,
+            entities: vec![entity(1, vec![]), entity(2, vec![stock.clone(), peer])],
+            hierarchy: vec![(0, 1), (-1, -1)],
+        };
+        // The planned loc key (ToolTip / Title) is the value a fresh catalogue must still hold.
+        let mut changed = original.clone();
+        let s = &mut changed.archive.strings;
+        let key_name = if info { keys[1] } else { keys[0] };
+        let planned = if info {
+            vec![(1, string(s, key_name)), (2, vec![1])]
+        } else {
+            vec![
+                (1, string(s, key_name)),
+                (6, proxy(s, Some("CanUse_Map_Vulcan"))),
+                (7, 0i32.to_le_bytes().into()),
+            ]
+        };
+        let key_string = intern(s, key_name).0 as usize;
+        for (index, value) in planned {
+            body(&mut changed.entities[1].sets[0].object).props.list[index].value = value;
+        }
+        let loc = crate::loc::LocCatalogue::from_tables([("hud2.tab", &hud2(&keys))]);
+        let old = crate::property_sets::template_entries(&original.entities[1].sets);
+        let planned_sets = crate::property_sets::template_entries(&changed.entities[1].sets);
+        let mut policy =
+            SavePolicy::new(class, old.first(), &planned_sets, changed.strings(), true, &loc).unwrap();
+        let document = "data/common/templates/map.tple";
+        let index = |t: &Tple| {
+            let mut b = Builder::new();
+            b.add_template(document, t).unwrap();
+            b.finish()
+        };
+        let key = Key {
+            namespace: Namespace::Template,
+            guid: [2; 16],
+        };
+        policy.bind_owner(&index(&original), key).unwrap();
+        policy.validate(&index(&changed), key, &loc).unwrap();
+        let mut unused = changed.clone();
+        unused.archive.strings.push("Unused".into());
+        policy.validate(&index(&unused), key, &loc).unwrap();
+
+        let root = std::env::temp_dir().join(format!(
+            "risen-map-atomic-{}",
+            crate::props::format_guid(&crate::lrent::new_guid(), true)
+        ));
+        let path = root.join(document);
+        let ini = root.join("data/ini/loc.ini");
+        let tab_path = root.join("data/compiled/strings/hud2.tab");
+        for dir in [path.parent().unwrap(), ini.parent().unwrap(), tab_path.parent().unwrap()] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        std::fs::write(root.join("bin/mountlist_packed.ini"),
+            "[Root]\nRootPath=..\nNoPhysical=false\n[Packed]\ndata/common/projects\ndata/common/templates\ndata/compiled/strings\n").unwrap();
+        let loc_ini = "[hud2]\nprefix=hud2\ncsv=#G3:/Data/Raw/Strings/hud2.csv\n\
+                       bin=#G3:/Data/Compiled/Strings/hud2.tab\n";
+        std::fs::write(&ini, loc_ini).unwrap();
+        let tab = hud2(&keys).write();
+        std::fs::write(&tab_path, &tab).unwrap();
+        std::fs::write(&path, original.write()).unwrap();
+        let mut vfs = crate::vfs::GameVfs::open(&root).unwrap();
+        let refs = crate::references::Index::from_vfs(&vfs, "data/common/projects").unwrap();
+        let donor = crate::property_sets::Donor::from_template(&changed, 1, class).unwrap();
+        let plan = crate::property_sets::plan_template_with_name_dependencies(
+            &original,
+            &[crate::property_sets::Edit::Replace(donor)],
+            &mut vfs,
+            &refs,
+            document,
+        )
+        .unwrap();
+        assert_eq!(plan.after_bytes(), changed.write());
+
+        // Late values that differ from the plan; some are allowed by R2–R4 on their own.
+        type LateValue = fn(&mut Vec<String>) -> Vec<u8>;
+        let values: &[(usize, LateValue)] = if info {
+            &[
+                (0, |s| string(s, "map_titan")),
+                (0, |s| string(s, "map_marker_head")),
+                (1, |s| string(s, "HUD2_Missing")),
+                (1, |s| string(s, "")),
+                (2, |_| vec![2]),
+                (2, |_| vec![0]),
+            ]
+        } else {
+            &[
+                (0, |s| entries(s, &[None], 0)),
+                (1, |s| string(s, "HUD2_Missing")),
+                (2, |s| string(s, "map_titan")),
+                (3, |s| string(s, "x")),
+                (4, |_| vector(3.0, -4.0)),
+                (5, |_| vector(f32::NAN, -4.0)),
+                (6, |s| proxy(s, Some("canuse_map_vulcan"))),
+                (6, |s| proxy(s, None)),
+                (7, |_| (-1i32).to_le_bytes().into()),
+                (7, |_| 1i32.to_le_bytes().into()),
+            ]
+        };
+        let (wrong_peer, unreviewed) = if info {
+            ("gCItem_PS", "eCMesh_PS")
+        } else {
+            ("gCNPC_PS", "gCNavigation_PS")
+        };
+        fn own(t: &mut Tple) -> &mut ObjectBody {
+            body(&mut t.entities[1].sets[0].object)
+        }
+        let fields = if info { INFO_FIELDS } else { MAP_FIELDS };
+        let generic = 17;
+        for mode in 0..generic + values.len() {
+            let mut late = changed.clone();
+            match mode {
+                0 => late = original.clone(),
+                1 => late.entities[1].sets[1].magic ^= 1,
+                2 => late.entities[1].sets[0].magic ^= 1,
+                3 => late.entities[1].flags[0] ^= 1,
+                4 => late.entities[1].position[1] = 10.,
+                5 => late.entities[1].name = intern(&mut late.archive.strings, "Late"),
+                6 => late.hierarchy = vec![(-1, -1)],
+                7 => late.entities[0].position[1] = 10.,
+                // Still a loc key, but the planned string binding changed meaning.
+                8 => late.archive.strings[key_string] = key_name.to_ascii_lowercase(),
+                9 => own(&mut late).data = ClassData::Raw(vec![3, 0]),
+                10 => {
+                    late.entities[1].sets.remove(0);
+                }
+                11 => {
+                    late.entities[1].sets.remove(1);
+                }
+                12 | 13 => {
+                    let name = if mode == 12 { wrong_peer } else { unreviewed };
+                    let peer_class = intern(&mut late.archive.strings, name);
+                    late.entities[1].sets[1].class = peer_class;
+                    body(&mut late.entities[1].sets[1].object).class = peer_class;
+                }
+                14 => {
+                    let duplicate = StrRef(late.archive.strings.len() as u16);
+                    late.archive.strings.push(fields[1].0.into());
+                    own(&mut late).props.list[1].name = duplicate;
+                }
+                15 => late.entities[1].sets[0].id ^= 1,
+                16 => late.entities[0].flags[0] ^= 1,
+                _ => {
+                    let (field, value) = values[mode - generic];
+                    let bytes = value(&mut late.archive.strings);
+                    own(&mut late).props.list[field].value = bytes;
+                }
+            }
+            let err = policy.validate(&index(&late), key, &loc).unwrap_err();
+            assert!(err.contains(class), "{class} late {mode}: {err}");
+            let mut save =
+                crate::document::Plan::write(&root, &path, Some(original.write()), late.write(), false)
+                    .unwrap();
+            save.guard_references(plan.reference_guard.clone().unwrap())
+                .unwrap();
+            let err = save.apply().unwrap_err().to_string();
+            assert!(err.contains(class), "{class} late save {mode}: {err}");
+            assert_eq!(std::fs::read(&path).unwrap(), original.write());
+            assert!(!root.join("risen-mods/backup").exists());
+        }
+
+        // Owner frames remain exactly planned. Only a fresh catalogue recheck can catch these.
+        let other_key = if info { keys[0] } else { keys[1] };
+        let removed = crate::loc::LocCatalogue::from_tables([("hud2.tab", &hud2(&[other_key]))]);
+        assert!(
+            policy
+                .validate(&index(&changed), key, &removed)
+                .unwrap_err()
+                .contains("not a")
+        );
+        let removed_tab = hud2(&[other_key]).write();
+        for case in ["key", "loc.ini", "table"] {
+            match case {
+                "key" => std::fs::write(&tab_path, &removed_tab).unwrap(),
+                "loc.ini" => std::fs::remove_file(&ini).unwrap(),
+                _ => std::fs::remove_file(&tab_path).unwrap(),
+            }
+            // Prove that the plan's cached catalogue would still approve the target.
+            assert!(refs.loc_catalogue().unwrap().contains(key_name));
+            for out in [None, Some(root.join("risen-mods/build/staged/late.tple"))] {
+                let save = plan
+                    .save_plan(
+                        &crate::document::Target::file(&vfs, &path, &original.write()),
+                        out.as_deref(),
+                    )
+                    .unwrap();
+                let err = save.apply().unwrap_err().to_string();
+                let expected = if case == "key" { class } else { "MapInfo/Map final save" };
+                assert!(err.contains(expected), "{class} {case}: {err}");
+                assert_eq!(std::fs::read(&path).unwrap(), original.write());
+                if let Some(out) = out {
+                    assert!(!out.exists());
+                }
+                assert!(!root.join("risen-mods/backup").exists());
+            }
+            std::fs::write(&ini, loc_ini).unwrap();
+            std::fs::write(&tab_path, &tab).unwrap();
+        }
+
+        // A string table written in the same transaction is refused, even an unchanged one.
+        for table in [tab.clone(), removed_tab.clone()] {
+            let mut save = plan
+                .save_plan(&crate::document::Target::file(&vfs, &path, &original.write()), None)
+                .unwrap();
+            save.merge(
+                crate::document::Plan::write(&root, &tab_path, Some(tab.clone()), table, false)
+                    .unwrap(),
+            )
+            .unwrap();
+            let err = save.apply().unwrap_err().to_string();
+            assert!(err.contains("string-table"), "{class}: {err}");
+            assert_eq!(std::fs::read(&path).unwrap(), original.write());
+            assert_eq!(std::fs::read(&tab_path).unwrap(), tab);
+            assert!(!root.join("risen-mods/backup").exists());
+        }
+
+        // The restored mounted state saves and restores atomically.
+        let saved = plan
+            .save_plan(&crate::document::Target::file(&vfs, &path, &original.write()), None)
+            .unwrap()
+            .apply()
+            .unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), changed.write());
+        crate::project::restore_documents(&saved.backup.unwrap(), false).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), original.write());
+
+        let resolved = std::fs::canonicalize(&root).unwrap();
+        assert_eq!(
+            resolved.parent().unwrap(),
+            std::fs::canonicalize(std::env::temp_dir()).unwrap()
+        );
+        assert!(
+            resolved
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("risen-map-atomic-")
+        );
+        std::fs::remove_dir_all(resolved).unwrap();
+    }
+}
