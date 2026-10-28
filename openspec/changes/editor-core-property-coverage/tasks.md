@@ -494,7 +494,16 @@
                mixed edits with other classes refused (as Skills).
             Not established: gameplay of a non-None member type without a party/leader, and of a
             named PartyArea (the NPC talks only inside that area).
-      - [ ] 3b Narrow replacement profile + final-save hook, integration tests.
+      - [x] 3b Narrow replacement profile + final-save hook, integration tests.
+            Done (2026-10-28): `party::check_party_values` (R2–R5) and `party::SavePolicy` (R1, R6, R7;
+            PartyArea checked against `references::Index::area_property_names` at plan time in
+            bind_owner and again at final save); profile `Some(false)`, project snapshot required.
+            The v3 owner proxy rebinds donor-self -> recipient through `rebind_sites`, then the
+            class data must equal the recipient's. Noncanonical bools are refused already at donor
+            decode. Tests: `tests/property_sets/party.rs` (11 accepted / 7 refused values, wrappers,
+            presence, mixed, owners, snapshot, layer+template staged save/restore) and a unit test
+            for legacy/property-list refusals; 466 passed (1 ignored), lib Clippy same 29.
+            Not covered yet: a donor from another NPC (rebind path) and late final-save refusals (3c).
       - [ ] 3c Late-refusal fixtures for the final save.
       - [ ] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,
             spec/proposal/notes update; close 2.2c.

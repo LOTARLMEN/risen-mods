@@ -55,10 +55,13 @@ pub(super) fn combat(class: &str) -> bool {
 pub(super) fn skills(class: &str) -> bool {
     class == super::skills::CLASS
 }
+pub(super) fn party(class: &str) -> bool {
+    class == super::party::CLASS
+}
 
 /// Every gameplay class with an enabled edit profile.
 pub(super) fn editable(class: &str) -> bool {
-    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class) || skills(class)
+    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class) || skills(class) || party(class)
 }
 pub(super) fn dialog_peer(class: &str) -> bool {
     super::dialog::CHARACTER_PEERS.contains(&class)

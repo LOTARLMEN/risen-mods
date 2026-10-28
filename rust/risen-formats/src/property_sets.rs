@@ -321,6 +321,7 @@ pub struct Report {
     movement_policy: Option<character_movement::SavePolicy>,
     combat_policy: Option<combat_system::SavePolicy>,
     skills_policy: Option<skills::SavePolicy>,
+    party_policy: Option<party::SavePolicy>,
     /// Exact name -> target identity dependencies, preserved by the explicit name API.
     pub validated_name_references: BTreeMap<String, crate::references::Key>,
     pub bounds: Option<Bounds>,
@@ -725,6 +726,9 @@ fn prepare(
     if gameplay::skills(name) {
         skills::check_skills_schema(&entry.object, &donor.strings)?;
     }
+    if gameplay::party(name) {
+        party::check_party_schema(&entry.object, &donor.strings)?;
+    }
     if !strings.starts_with(&donor.strings) {
         let mut remap = if gameplay::combat(name) {
             Remap::with_shared_prefix(strings, &donor.strings)
@@ -793,7 +797,9 @@ fn prepare(
     };
     let sites = crate::strs::class_layout(strings, name, &body.props, raw)?;
     // Inventory stack/slot Template proxies live in class data (inventory::parse_inventory).
-    if gameplay::raw_references(name) || gameplay::inventory(name) {
+    // The Party v3 owner proxy is donor-self and rebinds to the recipient; party::SavePolicy
+    // then requires the recipient's original class data byte for byte.
+    if gameplay::raw_references(name) || gameplay::inventory(name) || gameplay::party(name) {
         rebind_sites(raw, &sites, &mut rebind)?;
     } else if sites.iter().any(|s| {
         !matches!(
@@ -1021,6 +1027,16 @@ fn edit_entries(
     if skills_edit && edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
         return Err("gCSkills_PS: adding/removing Skills is refused".into());
     }
+    let party_edit = edits.iter().any(|edit| match edit {
+        Edit::Add(d) | Edit::Replace(d) => gameplay::party(d.class_name()),
+        Edit::Remove(c) => gameplay::party(c),
+    });
+    if party_edit && edits.len() != 1 {
+        return Err("Party changes cannot be mixed with other set edits".into());
+    }
+    if party_edit && edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
+        return Err("gCParty_PS: adding/removing Party is refused".into());
+    }
     let mut requested = BTreeSet::new();
     let mut report = Report {
         changes: Vec::new(),
@@ -1041,6 +1057,7 @@ fn edit_entries(
         movement_policy: None,
         combat_policy: None,
         skills_policy: None,
+        party_policy: None,
         validated_name_references: BTreeMap::new(),
         bounds: None,
         conservative_aggregate_bounds: false,
@@ -1100,6 +1117,9 @@ fn edit_entries(
             }
             if gameplay::skills(name) {
                 skills::check_skills_schema(&entries[i].object, strings)?;
+            }
+            if gameplay::party(name) {
+                party::check_party_schema(&entries[i].object, strings)?;
             }
         }
         let before = index.map(|i| entries[i].bytes(template));
@@ -1163,6 +1183,7 @@ fn edit_entries(
         let movement_only = only(gameplay::movement);
         let combat_only = only(gameplay::combat);
         let skills_only = only(gameplay::skills);
+        let party_only = only(gameplay::party);
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
                 && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
@@ -1176,6 +1197,7 @@ fn edit_entries(
                 && !(movement_only && character_movement::PEERS.contains(&name.as_str()))
                 && !(combat_only && combat_system::PEERS.contains(&name.as_str()))
                 && !(skills_only && skills::PEERS.contains(&name.as_str()))
+                && !(party_only && party::PEERS.contains(&name.as_str()))
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -1186,7 +1208,7 @@ fn edit_entries(
             let changed: Vec<_> = report.changes.iter().map(|c| c.class_name.as_str()).collect();
             // Damage includes projectile/system owners without Interaction. Most Doors have
             // no Interaction either. Use their own policy, not unrelated Item/NPC rules.
-            if !only(gameplay::damage_door) && !movement_only && !combat_only && !skills_only {
+            if !only(gameplay::damage_door) && !movement_only && !combat_only && !skills_only && !party_only {
                 gameplay::validate_owner(entries, strings, &changed)?;
             }
             if combat_only {
@@ -1198,6 +1220,10 @@ fn edit_entries(
             if skills_only {
                 let before = before_entries.iter().find(|e| gameplay::skills(e.object.class(strings)));
                 report.skills_policy = Some(skills::SavePolicy::new(before, entries, strings, template)?);
+            }
+            if party_only {
+                let before = before_entries.iter().find(|e| gameplay::party(e.object.class(strings)));
+                report.party_policy = Some(party::SavePolicy::new(before, entries, strings, template)?);
             }
             if changed.iter().any(|c| gameplay::movement(c)) {
                 if !movement_only {
@@ -1413,6 +1439,9 @@ fn plan_layer_checked(
     if report.skills_policy.is_some() && project.is_none() {
         return Err("Skills edits require a project reference snapshot".into());
     }
+    if report.party_policy.is_some() && project.is_none() {
+        return Err("Party edits require a project reference snapshot".into());
+    }
     if report.removed_item && project.is_none() {
         return Err("gCItem_PS removal requires a project reference snapshot".into());
     }
@@ -1535,6 +1564,9 @@ fn semantic_guard(
     if let Some(policy) = &report.skills_policy {
         guard.require_skills_policy(index, owner_key, policy.clone())?;
     }
+    if let Some(policy) = &report.party_policy {
+        guard.require_party_policy(index, owner_key, policy.clone())?;
+    }
     for policy in &report.damage_door_policies {
         if policy.neutral_owner {
             index.require_metadata_hierarchy(owner_key)?;
@@ -1655,6 +1687,9 @@ fn plan_template_checked(
     }
     if report.skills_policy.is_some() && project.is_none() {
         return Err("Skills edits require a project reference snapshot".into());
+    }
+    if report.party_policy.is_some() && project.is_none() {
+        return Err("Party edits require a project reference snapshot".into());
     }
     if report.removed_item && project.is_none() {
         return Err("gCItem_PS removal requires a project reference snapshot".into());

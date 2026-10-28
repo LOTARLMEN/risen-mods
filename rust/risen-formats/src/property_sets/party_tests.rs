@@ -127,8 +127,8 @@ fn party_observed_layouts_decode_without_changes() {
         assert_eq!(check_owner_proxy(&data, &OWNER), Ok(()));
         assert_eq!(bytes(&object), before);
     }
-    // Schema acceptance alone authorizes nothing.
-    assert_eq!(super::super::profile(CLASS), None);
+    // Schema acceptance alone authorizes nothing; edits go through SavePolicy rules.
+    assert_eq!(super::super::profile(CLASS), Some(false));
 }
 
 #[test]
@@ -263,4 +263,23 @@ fn party_owner_proxy_must_be_the_owning_entity() {
         ),
         Ok(())
     );
+}
+
+#[test]
+fn party_values_refuse_legacy_layouts_and_property_list_changes() {
+    for (version, fields, data) in [
+        (1, LEGACY_V1_FIELDS, LEGACY_V1_DATA.to_vec()),
+        (2, LEGACY_V2_FIELDS, LEGACY_V2_DATA.to_vec()),
+    ] {
+        let (object, strings) = fixture(version, fields, data);
+        let err = check_party_values(&object, &object, &strings).unwrap_err();
+        assert!(err.contains("legacy layouts"), "{err}");
+    }
+    let (full, strings) = fixture(3, CURRENT_FIELDS, current(0, 0, &OWNER));
+    assert_eq!(check_party_values(&full, &full, &strings), Ok(None));
+    // Same string table: drop AutoRejoin to get the CurrentWithoutAutoRejoin list.
+    let mut short = full.clone();
+    short.body.as_mut().unwrap().props.list.remove(2);
+    let err = check_party_values(&full, &short, &strings).unwrap_err();
+    assert!(err.contains("property list"), "{err}");
 }

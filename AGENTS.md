@@ -52,6 +52,13 @@
 - Команды: `cargo build --workspace`, `cargo test --workspace`, `cargo build --release`.
   CLI для PowerShell из корня репозитория: `.\rust\target\release\risen.exe --help`;
   игровой корень определяется по родительским каталогам или через `--game <folder>`.
+- User instruction 2026-10-28: тяжёлые запуски (полные `cargo build/test --workspace`, release-сборка,
+  переписи корпуса, `build.bat`) грузят процессор, и игра пользователя лагает. Перед таким запуском
+  коротко предупреди пользователя. Если запущен `..\bin\Risen.exe` (проверяй полный путь) и игру
+  запускал не агент для теста, запускай облегчённо: низкий приоритет, наследуемый дочерними
+  процессами, и меньше потоков, например
+  `cmd /c "start /low /b /wait D:\Rust\cargo\bin\cargo.exe test -j 2 --workspace"`.
+  Узкие прогоны (`-p risen-formats --test property_sets <filter>`) предпочтительнее полных.
 - `rust/.cargo/config.toml` задаёт `D:/Rust/tools/llvm-dlltool.exe`: GNU dlltool требует отсутствующий as.exe.
   При проблемах после обновления toolchain смотри объяснение в этом файле и TODO 5.21.
 - Для изменений форматов требуются byte-identical round trips на соответствующем игровом корпусе

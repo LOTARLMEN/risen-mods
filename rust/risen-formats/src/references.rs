@@ -534,6 +534,53 @@ impl Index {
         if !valid {return Err("neutral hierarchy requires a direct child of an empty root, without children or template indirection".into());}
         Ok(())
     }
+    /// PropertyNameList strings of every eCArea_StringProperty_PS in the indexed documents.
+    /// Engine eCAreaAdmin::IsInAreaWithProperty matches them case-sensitively (Party PartyArea).
+    pub(crate) fn area_property_names(&self) -> Result<BTreeSet<String>> {
+        let class = crate::property_sets::party::AREA_CLASS;
+        let mut names = BTreeSet::new();
+        for document in self.documents.values() {
+            let owners: BTreeSet<usize> = document.nodes.iter()
+                .filter(|n| n.classes.iter().any(|c| c == class))
+                .map(|n| n.entity).collect();
+            if owners.is_empty() {
+                continue;
+            }
+            let (sets, strings): (Vec<PropertyObject>, Vec<String>) = match document.kind {
+                DocumentKind::Layer => {
+                    let l = Lrent::read(&document.baseline).map_err(|e| e.to_string())?;
+                    let sets = owners.iter().filter_map(|&i| l.entities().get(i))
+                        .flat_map(|e| e.property_sets.iter().map(|s| s.object.clone())).collect();
+                    (sets, l.strings().to_vec())
+                }
+                DocumentKind::Template => {
+                    let t = Tple::read(&document.baseline).map_err(|e| e.to_string())?;
+                    let sets = owners.iter().filter_map(|&i| t.entities.get(i))
+                        .flat_map(|e| e.sets.iter().map(|s| s.object.clone())).collect();
+                    (sets, t.strings().to_vec())
+                }
+            };
+            for object in sets.iter().filter(|o| o.class(&strings) == class) {
+                let body = object.body.as_ref().ok_or("empty area property set")?;
+                for p in &body.props.list {
+                    if strings.get(p.name.0 as usize).map(String::as_str) != Some("PropertyNameList") {
+                        continue;
+                    }
+                    let Value::Array(items) = p.typed(&strings).map_err(|e| e.to_string())? else {
+                        return Err("area PropertyNameList is not an array".into());
+                    };
+                    for item in items {
+                        let Value::String(name) = item.value else {
+                            return Err("area PropertyNameList holds a non-string".into());
+                        };
+                        names.insert(name);
+                    }
+                }
+            }
+        }
+        Ok(names)
+    }
+
     pub(crate) fn authored_owner(&self, key: Key) -> Result<AuthoredOwner> {
         let node = self.require(key)?;
         let document = self.documents.get(&document_key(&node.document)?)
@@ -905,6 +952,7 @@ impl Index {
             movement_policies: Vec::new(),
             combat_policies: Vec::new(),
             skills_policies: Vec::new(),
+            party_policies: Vec::new(),
             documents: self
                 .documents
                 .iter()
@@ -944,8 +992,16 @@ pub(crate) struct SaveGuard {
     movement_policies: Vec<(Key, crate::property_sets::character_movement::SavePolicy)>,
     combat_policies: Vec<(Key, crate::property_sets::combat_system::SavePolicy)>,
     skills_policies: Vec<(Key, crate::property_sets::skills::SavePolicy)>,
+    party_policies: Vec<(Key, crate::property_sets::party::SavePolicy)>,
 }
 impl SaveGuard {
+    pub(crate) fn require_party_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::party::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.party_policies.push((key, policy));
+        Ok(())
+    }
     pub(crate) fn require_skills_policy(&mut self, index: &Index, key: Key,
         mut policy: crate::property_sets::skills::SavePolicy) -> Result<()> {
         policy.bind_owner(index, key)?;
@@ -1123,6 +1179,7 @@ impl SaveGuard {
             || !self.movement_policies.is_empty()
             || !self.combat_policies.is_empty()
             || !self.skills_policies.is_empty()
+            || !self.party_policies.is_empty()
         {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
@@ -1183,6 +1240,9 @@ impl SaveGuard {
                 policy.validate(&final_index, *key)?;
             }
             for (key, policy) in &self.skills_policies {
+                policy.validate(&final_index, *key)?;
+            }
+            for (key, policy) in &self.party_policies {
                 policy.validate(&final_index, *key)?;
             }
             if !self.combat_policies.is_empty() {
