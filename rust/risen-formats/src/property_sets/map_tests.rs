@@ -121,8 +121,8 @@ fn body(o: &mut PropertyObject) -> &mut ObjectBody {
 
 #[test]
 fn map_info_and_map_observed_lists_decode_without_changing_bytes() {
-    assert_eq!(super::super::profile(INFO_CLASS), None);
-    assert_eq!(super::super::profile(CLASS), None);
+    assert_eq!(super::super::profile(INFO_CLASS), Some(false));
+    assert_eq!(super::super::profile(CLASS), Some(false));
 
     let (o, strings) = fixture(INFO_CLASS);
     let before = bytes(&o);

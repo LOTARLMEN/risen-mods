@@ -120,6 +120,7 @@ pub struct Index {
     mounted_root: Option<PathBuf>,
     combat_library: std::sync::OnceLock<Result<crate::property_sets::combat_system::CombatLibrary>>,
     effect_library: std::sync::OnceLock<Result<crate::property_sets::effect::EffectLibrary>>,
+    loc_catalogue: std::sync::OnceLock<Result<crate::loc::LocCatalogue>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -254,6 +255,7 @@ impl Builder {
             mounted_root: None,
             combat_library: std::sync::OnceLock::new(),
             effect_library: std::sync::OnceLock::new(),
+            loc_catalogue: std::sync::OnceLock::new(),
         };
         for document in index.documents.values() {
             for node in &document.nodes {
@@ -300,6 +302,14 @@ impl Index {
                 .ok_or("Effect edits require a mounted project reference snapshot")?;
             let vfs = GameVfs::open(root).map_err(|e| e.to_string())?;
             crate::property_sets::effect::EffectLibrary::load(&vfs)
+        }).as_ref().map_err(Clone::clone)
+    }
+    pub(crate) fn loc_catalogue(&self) -> Result<&crate::loc::LocCatalogue> {
+        self.loc_catalogue.get_or_init(|| {
+            let root = self.mounted_root.as_ref()
+                .ok_or("MapInfo/Map edits require a mounted project reference snapshot")?;
+            let vfs = GameVfs::open(root).map_err(|e| e.to_string())?;
+            crate::loc::LocCatalogue::load(&vfs)
         }).as_ref().map_err(Clone::clone)
     }
     pub(crate) fn combat_library(&self) -> Result<&crate::property_sets::combat_system::CombatLibrary> {
@@ -965,6 +975,7 @@ impl Index {
             party_policies: Vec::new(),
             routine_policies: Vec::new(),
             effect_policies: Vec::new(),
+            map_policies: Vec::new(),
             documents: self
                 .documents
                 .iter()
@@ -1007,8 +1018,16 @@ pub(crate) struct SaveGuard {
     party_policies: Vec<(Key, crate::property_sets::party::SavePolicy)>,
     routine_policies: Vec<(Key, crate::property_sets::script_routine::SavePolicy)>,
     effect_policies: Vec<(Key, crate::property_sets::effect::SavePolicy)>,
+    map_policies: Vec<(Key, crate::property_sets::map::SavePolicy)>,
 }
 impl SaveGuard {
+    pub(crate) fn require_map_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::map::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.map_policies.push((key, policy));
+        Ok(())
+    }
     pub(crate) fn require_effect_policy(&mut self, index: &Index, key: Key,
         mut policy: crate::property_sets::effect::SavePolicy) -> Result<()> {
         policy.bind_owner(index, key)?;
@@ -1210,6 +1229,7 @@ impl SaveGuard {
             || !self.party_policies.is_empty()
             || !self.routine_policies.is_empty()
             || !self.effect_policies.is_empty()
+            || !self.map_policies.is_empty()
         {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
@@ -1284,6 +1304,19 @@ impl SaveGuard {
                 let library = crate::property_sets::effect::EffectLibrary::load(&vfs)?;
                 for (key, policy) in &self.effect_policies {
                     policy.validate(&final_index, *key, &library)?;
+                }
+            }
+            if !self.map_policies.is_empty() {
+                // The catalogue is read from the mounted VFS, which does not yet hold this
+                // transaction's writes: a string table written alongside could drop a planned key.
+                if changes.iter().filter_map(|c| reference_document(&self.root, c))
+                    .any(|path| path.starts_with(&format!("{}/", crate::loc::STRINGS_SCOPE)))
+                {
+                    return Err("MapInfo/Map edits cannot share a transaction with string-table writes".into());
+                }
+                let loc = crate::loc::LocCatalogue::load(&vfs)?;
+                for (key, policy) in &self.map_policies {
+                    policy.validate(&final_index, *key, &loc)?;
                 }
             }
             if !self.combat_policies.is_empty() {

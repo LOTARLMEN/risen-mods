@@ -35,6 +35,8 @@ mod party;
 mod script_routine;
 #[path = "property_sets/effect.rs"]
 mod effect;
+#[path = "property_sets/map.rs"]
+mod map;
 
 fn intern(strings: &mut Vec<String>, s: &str) -> StrRef {
     if let Some(i) = strings.iter().position(|v| v == s) {
@@ -900,7 +902,7 @@ fn protected_dependencies_duplicate_intents_and_late_failures_do_not_change_inpu
     );
     refusal(
         &layer(&[]),
-        &[Edit::Remove("gCMapInfo_PS".into())],
+        &[Edit::Remove("gCProjectile2_PS".into())],
         "not reviewed",
         &mut Assets::default(),
     );

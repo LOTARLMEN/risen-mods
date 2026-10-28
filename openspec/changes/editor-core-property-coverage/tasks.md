@@ -755,7 +755,18 @@
             / `check_map_values` enforce R2–R4 on changed fields; unchanged stock values retained.
             `map_value_domain`: 24214 keys, all 177 + 12 stock values inside the domains; repeats
             identical. 94 lib tests pass (1 existing ignored), property_sets 92, lib Clippy same 29.
-      - [ ] 3b Replacement profile, R1/R5 owner guards and R6 final-save hook; layer/template fixtures.
+      - [x] 3b Replacement profile, R1/R5 owner guards and R6 final-save hook; layer/template fixtures.
+            Done (2026-10-28): MapInfo/Map Replace-only profile (single edit, shared-prefix string
+            remap); `map::SavePolicy` checks R2–R4, byte-exact wrappers and R5 owners: MapInfo peers
+            = the 20 classes of the 177 mounted owners with gCNPC_PS or gCAIHelper_FreePoint_PS, Map
+            peers = the 7 classes of the 12 map items with gCItem_PS. Mounted catalogue required
+            (`Index::loc_catalogue`); SaveGuard `require_map_policy` binds the owner envelope and at
+            final save rechecks frames/strings/R2–R4/envelope with a freshly loaded catalogue and
+            refuses a transaction that also writes `data/compiled/strings`. Tests
+            `tests/property_sets/map.rs`: all fields on NPC/FreePoint/item owners, clearing ToolTip/
+            CanUse, 14 value refusals, add/remove/mixed, 5 owner refusals, missing loc.ini; LRENT/TPLE
+            staged and installed save/readback/restore. Generic refusal fixture now uses
+            gCProjectile2_PS. 496 workspace tests (1 ignored), lib Clippy same 29.
       - [ ] 3c Final-save late refusals (frames/owner/strings/lookups), actual atomic writes and restores.
       - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
             spec/proposal/notes update and close 2.2f as an offline profile.

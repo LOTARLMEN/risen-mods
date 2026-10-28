@@ -333,6 +333,144 @@ pub fn check_map_values(
     Ok(changed.iter().map(|&i| MAP_FIELDS[i].0).collect())
 }
 
+/// R5 reviewed unchanged peers of the mounted MapInfo owners (170 FreePoint quest targets, 7 NPCs).
+/// This authorizes no edits to those systems.
+pub const INFO_PEERS: &[&str] = &[
+    "gCMapInfo_PS",
+    "gCAIHelper_FreePoint_PS",
+    "gCAIHelper_Label_PS",
+    "eCAnimation_PS",
+    "eCCollisionShape_PS",
+    "eCIlluminated_PS",
+    "eCRigidBody_PS",
+    "gCCharacterMovement_PS",
+    "gCCombatSystem_PS",
+    "gCDamage_PS",
+    "gCDialog_PS",
+    "gCDynamicCollisionCircle_PS",
+    "gCEffect_PS",
+    "gCInteraction_PS",
+    "gCInventory_PS",
+    "gCNPC_PS",
+    "gCNavigation_PS",
+    "gCParty_PS",
+    "gCScriptRoutine_PS",
+    "gCSkills_PS",
+];
+/// R5 reviewed unchanged peers of the 12 mounted map items.
+pub const MAP_PEERS: &[&str] = &[
+    "gCMap_PS",
+    "gCItem_PS",
+    "gCInteraction_PS",
+    "eCCollisionShape_PS",
+    "eCIlluminated_PS",
+    "eCMesh_PS",
+    "eCRigidBody_PS",
+];
+
+fn check_values(
+    class: &str,
+    before: &PropertyObject,
+    after: &PropertyObject,
+    strings: &[String],
+    loc: &crate::loc::LocCatalogue,
+) -> Result<Vec<&'static str>> {
+    if class == INFO_CLASS {
+        check_map_info_values(before, after, strings, loc)
+    } else {
+        check_map_values(before, after, strings, loc)
+    }
+}
+
+/// R1/R5/R6 for one owner: replacement of an existing MapInfo or Map set only.
+#[derive(Debug, Clone)]
+pub(crate) struct SavePolicy {
+    class: &'static str,
+    frames: Vec<Vec<u8>>,
+    strings: std::sync::Arc<[String]>,
+    owner_frame: Option<Vec<u8>>,
+    before: PropertyObject,
+}
+impl SavePolicy {
+    pub(super) fn new(
+        class: &str,
+        before: Option<&super::Entry>,
+        entries: &[super::Entry],
+        strings: &[String],
+        template: bool,
+        loc: &crate::loc::LocCatalogue,
+    ) -> Result<Self> {
+        let (class, peers, required): (_, _, &[&str]) = if class == INFO_CLASS {
+            (INFO_CLASS, INFO_PEERS, &["gCNPC_PS", "gCAIHelper_FreePoint_PS"])
+        } else {
+            (CLASS, MAP_PEERS, &["gCItem_PS"])
+        };
+        let before = before.ok_or_else(|| format!("{class}: adding the set is refused"))?;
+        let after = entries
+            .iter()
+            .find(|e| e.object.class(strings) == class)
+            .ok_or_else(|| format!("{class}: removing the set is refused"))?;
+        check_values(class, &before.object, &after.object, strings, loc)?;
+        let mut retained = after.clone();
+        retained.object.body.as_mut().unwrap().props =
+            before.object.body.as_ref().unwrap().props.clone();
+        if retained.bytes(template) != before.bytes(template) {
+            return Err(format!("{class}: replacement changes wrapper/header bytes"));
+        }
+        let classes: Vec<_> = entries.iter().map(|e| e.object.class(strings)).collect();
+        if let Some(peer) = classes.iter().find(|c| !peers.contains(c)) {
+            return Err(format!("{class}: owner peer {peer} is not reviewed"));
+        }
+        if !classes.iter().any(|c| required.contains(c)) {
+            return Err(format!(
+                "{class}: owner must carry one of {}",
+                required.join("/")
+            ));
+        }
+        Ok(Self {
+            class,
+            frames: entries.iter().map(|e| e.bytes(template)).collect(),
+            strings: strings.into(),
+            owner_frame: None,
+            before: before.object.clone(),
+        })
+    }
+    pub(crate) fn bind_owner(
+        &mut self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+    ) -> Result<()> {
+        self.owner_frame = Some(index.owner_envelope_frame(key)?);
+        Ok(())
+    }
+    /// R6: frames, string meanings, owner/ancestor envelope and R2–R4 against a fresh catalogue.
+    pub(crate) fn validate(
+        &self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+        loc: &crate::loc::LocCatalogue,
+    ) -> Result<()> {
+        let class = self.class;
+        let (objects, strings, _, frames) = index.authored_owner(key)?;
+        if !strings.starts_with(&self.strings) || frames != self.frames {
+            return Err(format!(
+                "{class}: final save changes planned sets, peer frames or string bindings"
+            ));
+        }
+        let object = objects
+            .iter()
+            .find(|o| o.class(&strings) == class)
+            .ok_or_else(|| format!("{class}: final save removes the set"))?;
+        check_values(class, &self.before, object, &strings, loc)?;
+        if self.owner_frame.as_ref() != Some(&index.owner_envelope_frame(key)?) {
+            return Err(format!(
+                "{class}: final save changes owner/ancestor envelope or hierarchy"
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 #[path = "map_tests.rs"]
 mod tests;
