@@ -1396,8 +1396,9 @@ fn raw_party_inventory_and_nested_values_share_reference_layouts_without_byte_se
     let id = b.entities()[1].id;
     let name = intern(&mut a.archive.strings, "party");
     let raw = [
-        1u16.to_le_bytes().to_vec(),
+        3u16.to_le_bytes().to_vec(),
         name.0.to_le_bytes().to_vec(),
+        vec![0],
         proxy_bytes(id),
     ]
     .concat();
@@ -1481,7 +1482,7 @@ fn raw_party_inventory_and_nested_values_share_reference_layouts_without_byte_se
     assert!(
         incoming
             .iter()
-            .any(|r| r.source.field.ends_with("gCParty_PS/class_data/+0x7"))
+            .any(|r| r.source.field.ends_with("gCParty_PS/class_data/+0x8"))
     );
     assert!(
         incoming

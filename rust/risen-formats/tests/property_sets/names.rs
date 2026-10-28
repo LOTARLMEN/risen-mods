@@ -396,8 +396,9 @@ fn explicit_name_policy_cannot_bypass_nested_raw_guid_rebinding() {
     let mut source = layer(&["eCIlluminated_PS"]);
     let party = intern(&mut source.archive.strings, "party");
     let raw = [
-        1u16.to_le_bytes().to_vec(),
+        3u16.to_le_bytes().to_vec(),
         party.0.to_le_bytes().to_vec(),
+        vec![0],
         proxy_bytes(source.entities()[1].id),
     ]
     .concat();

@@ -504,12 +504,16 @@ fn class_sites(strings: &[String], class: &str, props: &Properties, d: &[u8], ou
                 return Err("version 1 layout not supported".into());
             }
         }
+        // Native OnRead (0x950460): v1 u8 + u32 count + member proxies (discarded), v0/v2 nothing,
+        // v>=3 name + IsLeader + owner proxy. Only empty v1 member lists occur.
         "gCParty_PS" => match r.u16().map_err(e)? {
             1 => {
-                value_sites(strings, "bCString", r, out)?;
-                value_sites(strings, "eCEntityProxy", r, out)?;
+                r.u8().map_err(e)?;
+                if r.u32().map_err(e)? != 0 {
+                    return Err("version 1 member list not supported".into());
+                }
             }
-            2 => {}
+            0 | 2 => {}
             _ => {
                 value_sites(strings, "bCString", r, out)?;
                 r.u8().map_err(e)?;

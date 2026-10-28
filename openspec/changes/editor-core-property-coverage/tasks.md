@@ -396,6 +396,28 @@
             2715 removals, 3 additions; real layer/template staged save/restore; repeat identical.
             Spec requirements, proposal and notes updated.
   - [ ] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
+    - [ ] 1 Native wire/version review (OnWrite/OnRead, StaticConstructor properties, save relevance)
+          and strict read-only schema; corpus inspection and exact reconstruction. No edit profile.
+          Started (2026-10-28): type 64, GetVersion 3, save relevance 2 (savegame catalogue: Object),
+          IsReferencedByTemplate false. OnWrite = u16 3, party name bCString (gCPartyAdmin party at
+          +0x40, empty if none), bool IsLeader, proxy of GetEntity() (vtable +0xF8) = the OWNER, not
+          the leader. OnRead: v1 = u8 + u32 count + count member proxies (discarded); v0/v2 nothing;
+          v>=3 name/bool/owner proxy, a nonempty name joins via gCPartyAdmin::QueryParty(name, owner),
+          IsLeader=1 calls SetPartyLeaderEntity. StaticConstructor: accessor PartyName/IsLeader, then
+          PartyMemberType (None/Party/Mob/Slave), Waiting, AutoRejoin, PartyArea.
+          Corpus (`examples/party_survey`): 2696 NPC sets; v1 60 (only Testlevel_Stefan + Testkram_Thorsten
+          templates, `01 00 01 00000000`, legacy PartyLeaderEntity property), v2 1 (`02 00`, legacy
+          PartyName/IsLeader properties), v3 2635 (28 bytes: name "" , IsLeader 0, owner proxy v1 present,
+          extra 0 — all point to the owner itself). Layouts: 2590 + 45 current (AutoRejoin absent).
+          Values: PartyMemberType 0, Waiting/AutoRejoin false, PartyArea "" or 7 names.
+          Fix: `strs.rs` walked v1 as bCString + proxy, so a transfer could remap the u8/count bytes
+          as a string index; now v1 = u8 + empty count (nonempty refused), v0/v2 empty. Two synthetic
+          fixtures moved to the v3 layout; 459 tests (1 ignored), survey walker unknowns 0.
+          Next: `tools/check-gameplay-party.py` pin, strict read-only schema (`property_sets/party.rs`,
+          owner-proxy check), gameplay_set_survey hook, notes/gameplay-party-review.md.
+    - [ ] 2 Native consumers (gCPartyAdmin, Script/Script_Game users), member/leader GUID semantics,
+          save/runtime coupling; owner dependencies.
+    - [ ] 3 Edit policy chosen with the user, then planners, mounted final-save guards and corpus census.
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
   - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
