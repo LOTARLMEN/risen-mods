@@ -82,11 +82,24 @@ Consumers:
 | module | evidence |
 | --- | --- |
 | Game.dll | 12 type-64 lookups: 7 gCInfo::AreConditionsFulfilled (leader/player proxies), 1 gCRuntimeInfo::PrepareExecute (PartyArea via eCAreaAdmin), 2 navigation, 2 inside AddToParty/SetPartyLeaderEntity |
-| Script.dll | 10 gCParty_PS imports + gCDialog_PS::SetPartyEnabled, 29 type-64 lookups in PSParty wrappers and Entity::CanGoto |
-| Script_Game.dll | no gCParty_PS imports; 14 PSParty/PSDialog wrapper imports, 90 calls: Join/DismissPlayerParty/Mob, JoinPlayerSlavery, Kill, summons, routines, follow/wait states, PartyEnabled in 9 dismiss/story calls |
+| Script.dll | 10 gCParty_PS imports + gCDialog_PS::SetPartyEnabled, 33 type-64 lookups in PSParty wrappers and Entity::CanGoto |
+| Script_Game.dll | no gCParty_PS imports; 14 PSParty/PSDialog wrapper imports, 99 calls: Join/DismissPlayerParty/Mob, JoinPlayerSlavery, Kill, summons, routines, follow/wait states, PartyEnabled in 9 dismiss/story calls |
 
 Consequence for edit policy: party membership is runtime/save state driven by scripts; project
 data contributes only the name/IsLeader (all empty/0 in stock) and the four plain properties.
 A nonempty project name would make NPCs form a party at every world load.
+
+## Step 2b: pin and owners (2026-10-28)
+
+`tools/check-gameplay-party-consumers.py --game .. --out build/tests/gameplay-party-development/consumers.json`
+pins the step 2a sites (30) and the consumer counts above; the lookup scan accepts only the
+GetPropertySet import or a vtable+0x198 call/tail jump (gap16 = gap128). Repeat byte-identical.
+
+`examples/party_owner_survey` (offline, inputs unchanged, repeat identical):
+
+- 2696 owners, all NPC; 7 peer signatures. NPC without Party: Tideworm (template + test layer), Inferno.
+- 1487 owners have no gCDialog_PS; Dialog `PartyEnabled` is true only on Wombat (2 sets).
+- 38 sets with a named PartyArea all have PartyEnabled false; 61 legacy sets have no PartyArea.
+- PC_Hero (template and 3 intern layers) carries a default Party set.
 
 Not established: runtime party behaviour, savegame compatibility of edited sets.

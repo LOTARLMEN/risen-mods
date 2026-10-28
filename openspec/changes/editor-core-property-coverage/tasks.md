@@ -424,9 +424,9 @@
             SetPartyLeaderEntity, GetNewPartyName, Invalidate, admin save).
             Done (2026-10-28, disassembly + scratch scans; pinned in 2b): only Game.dll and
             bin\Script.dll reference Party (byte scan of bin DLLs outside mods); Script.dll imports
-            10 gCParty_PS methods (+ gCDialog_PS::SetPartyEnabled) behind 29 type-64 lookups in the
+            10 gCParty_PS methods (+ gCDialog_PS::SetPartyEnabled) behind 33 type-64 lookups in the
             PSParty wrappers and Entity::CanGoto. Script_Game imports no gCParty_PS, but 14 PSParty
-            wrapper imports in 90 calls (JoinPlayerParty/Mob/Slavery: SetPartyLeader + Waiting/
+            wrapper imports in 99 calls (JoinPlayerParty/Mob/Slavery: SetPartyLeader + Waiting/
             AutoRejoin/MemberType; Dismiss*: SetPartyName + same; Kill, summons, routines, follow
             states; PSDialog PartyEnabled in 9 dismiss/story calls). Game.dll: 12 type-64 lookups
             (7 gCInfo::AreConditionsFulfilled, 1 gCRuntimeInfo::PrepareExecute PartyArea, 2
@@ -447,8 +447,23 @@
             leader's PS sets itself leader, this PS joins the leader's party by name; member ->
             leader index; invalid -> leaves (empty name). SetEntity re-queries the bound name with
             the new owner; OnListenEntityEvent type 4 for this PS leaves the party.
-      - [ ] 2b `tools/check-gameplay-party-consumers.py` pin of the findings, owner-survey (NPC peers,
+      - [x] 2b `tools/check-gameplay-party-consumers.py` pin of the findings, owner-survey (NPC peers,
             Dialog PartyEnabled coupling) and the edit-policy questions for step 3.
+            Done (2026-10-28): the checker pins 30 Game.dll sites (admin not persistent, Release/
+            SetPartyName/AddToParty/SetPartyLeaderEntity/GetNewPartyName, SetEntity, event 4,
+            leader index), lookups Game 12 / Script 33 (incl. tail-jump vtable+0x198 in
+            PSParty::operator->) / Script_Game 0, gap16 = gap128, Script 17 calls to 11 imports,
+            Script_Game 99 calls to 14 imports from 43 functions; repeat identical.
+            `examples/party_owner_survey`: 2696 owners, all NPC (2253 layer / 443 template), 7 peer
+            signatures; NPC without Party: 3 (Tideworm x2, Inferno); 1487 without Dialog;
+            PartyEnabled true only Wombat (2 sets, area empty); 38 named PartyArea sets all
+            PartyEnabled false, 61 legacy sets without PartyArea; PC_Hero has a stock Party set
+            (4 owners, all defaults). Repeat identical, inputs unchanged.
+            Questions for step 3: (a) scope = the four plain properties only (PartyMemberType,
+            Waiting, AutoRejoin, PartyArea) with the class data kept byte-exact, or also the v3
+            name/IsLeader (a nonempty name forms a party at every load); (b) owners = NPC only,
+            PC_Hero excluded or allowed; (c) add/remove of the set (donor proxy must be rebound to
+            the new owner) or replacements only, as for Skills.
     - [ ] 3 Edit policy chosen with the user, then planners, mounted final-save guards and corpus census.
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
