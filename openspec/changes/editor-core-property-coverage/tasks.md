@@ -566,6 +566,22 @@
           only, to a real routine script name; all runtime AI state properties and class data stay
           byte-exact. What counts as a valid routine name (script lookup, owner classes, legacy
           layouts, presence) is decided after step 2 and confirmed with the user.
+          Policy accepted by the user (2026-10-28), rules:
+          R1 owner has gCNPC_PS (PC_Hero included); non-NPC owners refused.
+          R2 current layouts only (Current, WithoutEndAttack, WithoutRoutineChanged,
+             RoutineChangedContainer); the 63 LegacyAction/Delay/LockDamage sets refused as legacy.
+          R3 only `Routine` may differ; every other property, header and class data byte-exact.
+          R4 old and new value are both nonempty names from the allowed list: ContinueRoutine plus the
+             30 registered Rtn_* scripts (Script_Game ScriptInit, exact case, no surrounding spaces);
+             empty/absent Routine is neither filled nor cleared; other Script-table names refused.
+          R5 recheck at final save (owner, layout, untouched properties, allowed list).
+          A stock invalid value (Rtn_Titan) may be replaced by an allowed name, not kept as a target.
+      - [ ] 3a Native pin of the allowed list (generated from the registration census, not typed by
+            hand) and value rules R2-R4 in the library; unit tests for accepted/refused values.
+      - [ ] 3b Edit profile: planners for Routine replacement, owner rule R1, profile wiring.
+      - [ ] 3c Final-save late-refusal fixtures (R5).
+      - [ ] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,
+            spec/proposal/notes update; close 2.2d.
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
   - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
