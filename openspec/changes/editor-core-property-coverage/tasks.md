@@ -358,10 +358,17 @@
           negative is refused. Atrib_HP(0) <= Stat_HP(5) and Atrib_MP(1) <= Stat_MP(6) after the edit;
           the 49 authored Stat_HP <= 0 owners stay as they are unless that word is edited. Stat_LV(2),
           Stat_XP(3) and Stat_LP(4) change only under the relation pinned in 3a, otherwise refused.
-      - [ ] 3a Value-domain evidence: XP/level/LP relation (OnSkillChangedCallback, SetSkillsToLevel),
+      - [x] 3a Value-domain evidence: XP/level/LP relation (OnSkillChangedCallback, SetSkillsToLevel),
             native metadata min/max (static initializer, ms_arrSkillInfos), whether a changed Stat_HP/
             Stat_MP may be 0 (percentage division), per-index corpus ranges. Output: exact rule table
             in `notes/gameplay-skills-review.md`; no edit profile yet.
+            Done (2026-10-28): `tools/check-gameplay-skills-domain.py` evaluates all 34 initializer
+            calls and matches `skills::NATIVE_RANGES`; max <= 0 disables both GetSkillValue clamps;
+            XP max = GetXPNext = 250*(LV+1)*(LV+2), level-up only via the setter callback.
+            `skills_domain_survey`: no value above a positive max, no current > max, XP/LP all 0,
+            LV 0 in 53 sets, Stat_HP <= 0 in 49, Stat_MP 0 in 2004; HP = LV*30 is not an invariant.
+            Seven-rule table (changed words only; LV/XP via xp_next, LP non-negative). 454 tests
+            (1 existing ignored), same 29 Clippy diagnostics, reports repeat byte-identically.
       - [ ] 3b Replacement profile: common LRENT/TPLE planners apply the 3a rule table; plan-time
             unit tests for every refusal (Item owner, presence, negatives, HP/MP over max, LV/XP/LP,
             mixed edits, frozen header/version).

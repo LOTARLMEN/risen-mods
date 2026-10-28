@@ -134,3 +134,17 @@ fn skills_refuse_missing_bodies_wrong_classes_headers_and_nonempty_properties() 
         assert_eq!(bytes(&bad), before);
     }
 }
+
+#[test]
+fn native_domain_table_and_xp_relation() {
+    // Pinned against Game.dll/Script_Game.dll by tools/check-gameplay-skills-domain.py.
+    assert_eq!(NATIVE_RANGES[STAT_LV], (1, -1));
+    assert!(PROTECTIONS.all(|i| NATIVE_RANGES[i] == (-1, -1)));
+    assert_eq!(NATIVE_RANGES[7..10], [(0, 200); 3]);
+    assert_eq!(NATIVE_RANGES[21], (0, 4));
+    assert_eq!(
+        [0, 1, 2, 10, 40].map(xp_next),
+        [500, 1500, 3000, 33000, 430500]
+    );
+    assert!(xp_next(2929) <= i64::from(i32::MAX) && xp_next(2930) > i64::from(i32::MAX));
+}

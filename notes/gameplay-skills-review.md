@@ -162,12 +162,76 @@ reports remain byte-identical. The owner example builds and Clippy has the same 
 library diagnostics with none added. Rust library code is unchanged and Cargo tests were not
 rerun in this evidence-only step. Step 2 summary: `consumers-result.json` beside the reports.
 
+## Value domain (step 3a)
+
+Reproduce (outputs in `build/tests/gameplay-skills-development/step3/`, each repeated byte-for-byte):
+
+```powershell
+python -I tools/check-gameplay-skills-domain.py --game .. --out build/tests/gameplay-skills-development/step3/native-domain.json
+.\rust\target\release\examples\skills_domain_survey.exe .. > build/tests/gameplay-skills-development/step3/domain.json
+```
+
+**Native table.** The Game.dll static initializer (+0x478900) fills `ms_arrSkillInfos` (+0x127f910,
+34 entries of 0x80) through +0x7355a0: +0 min, +4 max, +8 default. The check evaluates the
+constant argument registers of all 34 calls and requires equality with `skills::NATIVE_RANGES`:
+
+| Index | Skills | min | max | default |
+|---|---|---|---|---|
+| 0, 1 | Atrib_HP / Atrib_MP (current) | 0 | -1 | 2000 / 1000 |
+| 2 | Stat_LV | 1 | -1 | 1 |
+| 3, 4 | Stat_XP, Stat_LP | 0 | -1 | 0 |
+| 5, 6 | Stat_HP / Stat_MP (maximum) | 0 | -1 | 2000 / 1000 |
+| 7–9 | STR, DEX, INT | 0 | 200 | 100, 100, 0 |
+| 10–15 | six protections | -1 | -1 | 0 |
+| 16–20 | combat Sword..CrossBow | 0 | 10 | 1 (Sword), else 0 |
+| 21 / 22–24 | Magic_Circle / Fireball, Frost, Missile | 0 | 4 / 10 | 0 |
+| 25, 27, 28, 31 | Smith, Lockpick, Pickpocket, Alchemy | 0 | 3 | 0 |
+| 26, 29, 30, 32, 33 | Mining, Sneak, Acrobat, Scribe, Trophy | 0 | 1 | 0 |
+
+**Clamps.** `GetSkillValue` sums base+modifier; only if `GetSkillMaxValue` > 0 it clamps to that
+maximum and then raises to the info min. With a maximum <= 0 neither clamp applies (protections,
+LV, LP, and HP/MP when their Stat maximum total is <= 0). `GetSkillMaxValue` maps current HP→Stat_HP,
+current MP→Stat_MP, XP→`trunc(250*(LV+1)*(LV+2))` (single floats, result in a 32-bit register), and
+other indices to the info max. The No Limits mod raises some maxima at runtime; the table above is
+the unmodified game. The Script.dll percentage getter uses float `divss`: a zero maximum yields an
+undefined integer result, not a hardware fault, but it is still a broken state.
+
+**XP and level.** Script_Game `GetXPNext` (+0xb23d0, proxy name pinned) uses the same formula.
+`OnSkillChangedCallback` compares the XP total with it only when XP changes through the setter;
+at XP >= GetXPNext it raises LV by 1, LP by 10, Stat_HP and current HP by 12 and prints
+`GO_LevelUp`. Raw project OnRead does not run this. `SetSkillsToLevel` is a quest script
+convention (HP = LV*30, combat tiers by level), not an invariant: 627 sets differ.
+`xp_next` exceeds `i32::MAX` from LV 2930 (native max conversion would overflow).
+
+**Corpus** (2715 sets, 3092 inputs unchanged): no value exceeds a positive native max; no
+current HP/MP exceeds a positive maximum; XP and LP are 0 everywhere; 53 NPC sets have LV 0
+(below native min 1, includes system/test owners); 49 NPCs have Stat_HP <= 0 and current MP > 0
+with Stat_MP 0 (the same owners, sample Harbour_Town_Events#182); 2004 sets have Stat_MP 0
+(ordinary non-casters); 4 have current HP below maximum; the 12 authored -1 protections are the
+two Blue_Dungeon_Don monster sets.
+
+### Rule table for edits (3b/3c)
+
+A word is *changed* when its value differs from the recipient's authored value. Unchanged words
+are never judged (authored LV 0, -1 protections, the 49 Stat_HP <= 0 owners stay as they are).
+
+1. Owner: NPC only; Item/other owners, add and remove refused; version, headers, empty list exact.
+2. Every changed word: `native min <= value`, and `value <= native max` when that max > 0.
+   Additionally `value >= 0` (protections: a new -1 is refused; it cancels damage in DoDamage).
+3. Indices without a positive native max (0–6, 10–15): changed value <= 1,000,000, so that
+   base+modifier sums and HP/MP arithmetic stay far from 32-bit overflow. Changed Stat_LV <= 2929.
+4. HP pair, when word 0 or 5 changes: Stat_HP >= 1 and Atrib_HP <= Stat_HP.
+5. MP pair, when word 1 or 6 changes: Atrib_MP <= Stat_MP (Stat_MP 0 allowed only with Atrib_MP 0).
+6. Level, when word 2 or 3 changes: Stat_LV >= 1 and Stat_XP < xp_next(Stat_LV). LP (4) only rule 2.
+7. A whole-set copy from another NPC is a replacement of all 34 words under the same rules,
+   so a donor carrying LV 0 or Stat_HP 0 into a recipient with other values is refused.
+
 ## Scope and next step
 
 This review does not exhaust computed IDs, cached/inlined/direct pointer users, runtime
 reachability, all generic-index callers, script registration, whole CFGs or native world/save
 load order. It does not prove live mutation, actor construction or save compatibility.
 
-Continue step 3: choose donor/add/remove/replace policy, retained states/bindings and final-save
-conditions, then verify actual plans/operations on fixtures and the corpus. The whole 2.2b
-task remains open. No game installation or runtime test was performed.
+Step 3a fixed the value-domain rule table above (policy chosen by the user 2026-10-28). Continue
+with 3b: planners applying it, then 3c final-save guards and the 3d corpus census. The whole
+2.2b task remains open. No game installation or runtime test was performed.

@@ -16,6 +16,36 @@ pub struct SkillsData {
     pub base_values: [i32; SKILL_COUNT],
 }
 
+/// Native gESkill indices whose values are coupled to other words.
+pub const ATRIB_HP: usize = 0;
+pub const ATRIB_MP: usize = 1;
+pub const STAT_LV: usize = 2;
+pub const STAT_XP: usize = 3;
+pub const STAT_LP: usize = 4;
+pub const STAT_HP: usize = 5;
+pub const STAT_MP: usize = 6;
+pub const PROTECTIONS: std::ops::RangeInclusive<usize> = 10..=15;
+
+/// Native `ms_arrSkillInfos` (min, max) per gESkill index, from the Game.dll static
+/// initializer (+0x478900, entry +0 min / +4 max). A max <= 0 means GetSkillValue applies
+/// neither clamp; current HP/MP and XP use GetSkillMaxValue instead of these maxima.
+/// Mods such as No Limits patch these maxima at runtime; this is the unmodified table.
+#[rustfmt::skip]
+pub const NATIVE_RANGES: [(i32, i32); SKILL_COUNT] = [
+    (0, -1), (0, -1), (1, -1), (0, -1), (0, -1), (0, -1), (0, -1),
+    (0, 200), (0, 200), (0, 200),
+    (-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1, -1),
+    (0, 10), (0, 10), (0, 10), (0, 10), (0, 10),
+    (0, 4), (0, 10), (0, 10), (0, 10),
+    (0, 3), (0, 1), (0, 3), (0, 3), (0, 1), (0, 1), (0, 3), (0, 1), (0, 1),
+];
+
+/// XP that triggers the next level-up: Script_Game `GetXPNext` and native
+/// GetSkillMaxValue(XP) both compute trunc(250 * (level + 1) * (level + 2)) in single floats.
+pub fn xp_next(level: i32) -> i64 {
+    ((level as f32 + 2.0) * 0.5 * 500.0 * (level as f32 + 1.0)) as i64
+}
+
 /// Exact observed object headers, empty ordinary property list, and matching outer/payload
 /// versions 1 or 4 with 34 little-endian longs. Native also reads versions 2/3 with a discarded
 /// 35th word, but no corpus example exists: those layouts remain outside this strict schema.
