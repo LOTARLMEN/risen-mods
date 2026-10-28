@@ -547,6 +547,10 @@
           `property_sets::script_routine` for the 7 layouts, survey hook, review note.
     - [ ] 2 Native consumers (Routine start/script lookup, runtime state fields), owner survey.
     - [ ] 3 Edit policy chosen with the user, then planners, final-save guards and corpus census.
+          Policy direction (user 2026-10-28, agent's recommendation): replacements of `Routine`
+          only, to a real routine script name; all runtime AI state properties and class data stay
+          byte-exact. What counts as a valid routine name (script lookup, owner classes, legacy
+          layouts, presence) is decided after step 2 and confirmed with the user.
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
   - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
