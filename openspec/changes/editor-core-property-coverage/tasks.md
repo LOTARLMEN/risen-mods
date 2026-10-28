@@ -730,6 +730,27 @@
           Details in `notes/gameplay-map-review.md`.
     - [ ] 3 Choose the donor/presence/value policy with the user after steps 1–2, then implement
           planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
+          Accepted by the user (2026-10-28): the recommended narrow replacement profile. Rules:
+          R1 only an existing set with the reviewed list may be replaced; adding/removing either
+             set (map GUI needs Map on map items, markers need MapInfo on the marked entity),
+             presence and mixed edits refuse.
+          R2 MapInfo: MapImage only one of the three stock names (map_overlay_target_default,
+             map_marker_player, map_marker_head); ToolTip empty or an existing key of the mounted
+             localisation; CalcRotation a canonical bool.
+          R3 Map: Title an existing nonempty localisation key; Priority 0..=i32::MAX; CanUse an
+             absent proxy or a registered script name (ScriptRoutine registration census);
+             TopLeft/BottomRight finite with width > 0 and height < 0 (stock orientation).
+          R4 Marker, Image, DefaultMarkerImage, property name/type/version indices, class data,
+             wrappers and every other byte stay exact (markers change at runtime; no bitmap check).
+          R5 owners: MapInfo on reviewed FreePoint/NPC owners, Map only on gCItem_PS map items;
+             peers retained unchanged.
+          R6 mounted snapshot required; final save rechecks frames/string meanings/owner/ancestor
+             envelope/hierarchy and R1–R5 with fresh localisation/script lookups before backup/write.
+      - [ ] 3a Value rules R2–R4 with localisation/script name lookups; unit tests.
+      - [ ] 3b Replacement profile, R1/R5 owner guards and R6 final-save hook; layer/template fixtures.
+      - [ ] 3c Final-save late refusals (frames/owner/strings/lookups), actual atomic writes and restores.
+      - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
+            spec/proposal/notes update and close 2.2f as an offline profile.
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).
   - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).
