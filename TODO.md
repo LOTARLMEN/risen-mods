@@ -1837,3 +1837,15 @@ sessions; break one down into concrete items before starting it. Order = depende
 - [ ] 7.7 Open questions: which platforms first (Twitch vs YouTube vs VK Play); LLM cost and latency per request
       and who pays (streamer's own API key?); offline / local model option; how to distribute (installer
       component, separate "Risen Live" package); talk to a streamer friend about what they would actually use
+- [ ] 7.8 Editor: dialogue authoring (user 2026-10-28: "think it through well" before planning). Wanted: new
+      dialogues and lines, changing the NPC interaction menu (the dialogue option list), dialogue scenes.
+      Known: dialogue data comes from `compiled_infos.bin` (raw `.xinf` is not read at runtime, archived
+      world-dependencies 2.2.1); conditions are partly data (gCInfoCondition*), partly native Script_Game code,
+      own logic possible via Script_RisenMods.dll; `.tab` text (infos StageDir/WaveFile/Voice columns) is
+      already editable; per-NPC gCDialog_PS edits exist (2.2). Unknown: compiled_infos.bin format (first
+      recon step, byte-identical round trip), how options are listed/ordered/conditioned, new voice files
+      (or subtitles without voice), scene camera/animation. Turn into an OpenSpec change after a discussion
+- [ ] 7.9 Editor: game UI editing (user 2026-10-28): change menus, the character (stats) screen, inventory
+      and other HUD/UI from the editor. Start from `notes/ui-recon.md` and the existing native UI work
+      (F10 hub, menu buttons, 5.12 own stats). Unknown: UI layout data format(s) vs hard-coded native windows,
+      which parts can be data edits vs hooks. Think through together with 7.8 before planning
