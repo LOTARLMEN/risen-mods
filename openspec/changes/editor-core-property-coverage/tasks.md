@@ -524,8 +524,12 @@
             updated. 2.2c closed as an offline profile; no runtime party or save claim.
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
         Split 2026-10-28 like 2.2c:
-    - [ ] 1 Native wire/version review (OnWrite/OnRead, StaticConstructor, save relevance/Native
+    - [x] 1 Native wire/version review (OnWrite/OnRead, StaticConstructor, save relevance/Native
           savegame payload) and strict read-only schema; corpus inspection. No edit profile.
+          Done 2026-10-28: `tools/check-gameplay-routine.py` pins type/version/relevance, the u16-only
+          wire, the 23-property registration order and the enums (gEAction and the legacy
+          Action/LockDamageInterrupt are not Rev.2045 registrations); `property_sets::script_routine`
+          accepts the 7 layouts, 2708/2708 corpus sets via the survey hook; notes/gameplay-routine-review.md.
           Started (2026-10-28): type 36, GetVersion 1, save relevance 1, savegame encoding Native,
           IsReferencedByTemplate false. Project OnWrite = u16 1 only; OnRead reads a u16 and
           discards it. StaticConstructor registers Routine ("The start routine script"),
@@ -543,8 +547,6 @@
           enums 0, ActionTarget none) except Routine (eCScriptProxyScript: ContinueRoutine 2607,
           12 Rtn_* names 101, none 2), ActionString "None" 4, LockAIResult true 20. Owners: 2699 NPC,
           9 other (system/sky owners with Clock/GameScript/SectorPersistence).
-          Next: pin these sites in `tools/check-gameplay-routine.py`, strict schema
-          `property_sets::script_routine` for the 7 layouts, survey hook, review note.
     - [ ] 2 Native consumers (Routine start/script lookup, runtime state fields), owner survey.
     - [ ] 3 Edit policy chosen with the user, then planners, final-save guards and corpus census.
           Policy direction (user 2026-10-28, agent's recommendation): replacements of `Routine`

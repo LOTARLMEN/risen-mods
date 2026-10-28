@@ -3,7 +3,7 @@
 #[path = "census/mod.rs"]
 mod census;
 use risen_formats::{
-    property_sets::{combat_system, party, skills},
+    property_sets::{combat_system, party, script_routine, skills},
     props::{ClassData, PropertyObject},
 };
 use serde::Serialize;
@@ -34,6 +34,9 @@ fn schema(class: &str) -> Option<Schema> {
         combat_system::CLASS => Some(combat_system::check_combat_system_schema),
         skills::CLASS => Some(|o, strings| skills::check_skills_schema(o, strings).map(|_| ())),
         party::CLASS => Some(|o, strings| party::check_party_schema(o, strings).map(|_| ())),
+        script_routine::CLASS => Some(|o, strings| {
+            script_routine::check_script_routine_schema(o, strings).map(|_| ())
+        }),
         _ => None,
     }
 }
