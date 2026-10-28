@@ -419,7 +419,19 @@
           fixtures moved to the v3 layout; survey walker unknowns 0.
           Next: step 2 (gCPartyAdmin and Script/Script_Game consumers).
     - [ ] 2 Native consumers (gCPartyAdmin, Script/Script_Game users), member/leader GUID semantics,
-          save/runtime coupling; owner dependencies.
+          save/runtime coupling; owner dependencies. Split 2026-10-28 (context budget):
+      - [ ] 2a Import census and gCPartyAdmin semantics (QueryParty, AddToParty, SetPartyName,
+            SetPartyLeaderEntity, GetNewPartyName, Invalidate, admin save).
+            Started (2026-10-28): only Game.dll and bin\Script.dll reference Party (byte scan of
+            bin DLLs outside mods); Script.dll imports 10 gCParty_PS methods (AddToParty, GetMembers,
+            GetPartyLeaderEntity, GetPartyName, SetAutoRejoin, SetPartyArea, SetPartyLeaderEntity,
+            SetPartyMemberType, SetPartyName, SetWaiting); Script_Game imports none. QueryParty
+            (0x94fef0) finds the party by case-sensitive bCString::operator==, creates a new named
+            party when none exists and the proxy is valid, adds a missing member (sub_9502c0) and
+            checks the leader index [party+0x20] == -1. Next: AddToParty/SetPartyName/leader
+            internals, GetNewPartyName, whether gCPartyAdmin saves its parties, Script.dll call sites.
+      - [ ] 2b `tools/check-gameplay-party-consumers.py` pin of the findings, owner-survey (NPC peers,
+            Dialog PartyEnabled coupling) and the edit-policy questions for step 3.
     - [ ] 3 Edit policy chosen with the user, then planners, mounted final-save guards and corpus census.
   - [ ] 2.2d gCScriptRoutine_PS (type 36, 2708 sets, 25 properties).
   - [ ] 2.2e gCEffect_PS (type 76, 6898 sets, 30 peer classes).
