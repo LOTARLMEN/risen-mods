@@ -26,6 +26,7 @@ mod gameplay;
 mod gui;
 pub mod inventory;
 pub mod npc;
+pub mod party;
 pub mod skills;
 pub mod state_graph;
 pub use gameplay::{

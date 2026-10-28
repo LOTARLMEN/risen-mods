@@ -1,0 +1,57 @@
+# gCParty_PS review (OpenSpec 2.2c)
+
+Rev.2045 Game.dll, read-only evidence. Nothing here enables an edit profile.
+
+## Step 1: native wire and strict schema (2026-10-28)
+
+Pinned by `tools/check-gameplay-party.py --game .. --out build/tests/gameplay-party-development/native.json`
+(27 byte/IAT sites, repeat byte-identical).
+
+- Type 64, `GetVersion` 3, save relevance 2 (savegame catalogue encoding `Object`),
+  `IsReferencedByTemplate` false. Vtable `0xf46508`: OnRead +0x48, OnWrite +0x50, SetEntity +0x190.
+- StaticConstructor order: accessor properties `PartyName` (Get/SetPartyName) and `IsLeader`
+  (Get/SetIsLeader), then `PartyMemberType` (7 gEPartyMemberType values, as in the enum catalogue),
+  `Waiting`, `AutoRejoin`, `PartyArea`.
+- OnWrite (`0x9503a0`): u16 3, party name bCString (the gCPartyAdmin party at +0x40, name at +8;
+  empty without a party), bool `GetIsLeader`, then an eCEntityProxy built from vtable +0xF8 =
+  `eCEntityPropertySet::GetEntity`: **the owner itself, not the leader**. The leader lives in the
+  admin party (`GetPartyLeaderEntity` reads members[+0x20] of party+0x10).
+- OnRead (`0x950460`): v1 = u8 + u32 count + count member proxies (read and discarded);
+  versions with `3 > v` read nothing more (v0, v2); v>=3 read name, bool and the proxy. A nonempty
+  name calls `gCPartyAdmin::QueryParty(name, proxy)`; IsLeader == 1 then calls
+  `SetPartyLeaderEntity(proxy)`. SetEntity also re-queries the party when one is bound.
+
+Consequence for later edit policy: a v3 payload copied to another entity still names the donor
+as member unless the proxy is rebound to the new owner; a nonempty name creates/joins a party at load.
+
+## Corpus (`examples/party_survey`, `gameplay_set_survey gCParty_PS`)
+
+3092 mounted documents, 2696 sets, all NPC owners (2253 layer / 443 template); repeat byte-identical,
+inputs unchanged.
+
+| class version | sets | property list | class data |
+| --- | --- | --- | --- |
+| 3 | 2590 | PartyMemberType, Waiting, AutoRejoin, PartyArea | 28 bytes |
+| 3 | 45 | PartyMemberType, Waiting, PartyArea | 28 bytes |
+| 1 | 60 | PartyLeaderEntity (legacy), PartyMemberType, Waiting | `01 00 01 00000000` |
+| 2 | 1 | PartyName, IsLeader (legacy accessors), PartyMemberType, Waiting | `02 00` |
+
+- v3 payload: name `""`, IsLeader 0, proxy v1 present, GUID = owner, extra 0 in all 2635 sets.
+  No stock set joins a party through project data.
+- v1/v2 occur only in test content (Testlevel_Stefan.lrent, Testkram_Thorsten templates).
+- Values: PartyMemberType 0, Waiting/AutoRejoin false everywhere; PartyArea `""` in 2597 sets,
+  otherwise one of 7 names (DonWarriorMob 28, Sara 3, Cyrus/Dork 2, Patty/PirateCoast/Rupert 1).
+
+## Library
+
+- `property_sets::party::check_party_schema` accepts exactly the four layouts above (exact headers,
+  property versions 30, typed values, legacy payloads byte-exact, v3 28 bytes with proxy header
+  `01 00 01`, IsLeader 0/1, valid name index); `check_owner_proxy` requires the v3 proxy to equal the
+  owning entity's id. Accepts 2696/2696 corpus sets, owner check passes for all 2635 v3 sets.
+  `profile("gCParty_PS")` stays `None`.
+- Fixed `strs.rs`: the string walker treated v1 data as bCString + proxy, so moving such a set
+  between files could remap the u8/count bytes as a string index. Now v1 = u8 + empty count
+  (nonempty refused), v0/v2 empty, v>=3 name + bool + proxy. Walker unknowns on Party: 0.
+
+Not established: runtime party behaviour, savegame compatibility of edited sets, gCPartyAdmin
+consumers (step 2).

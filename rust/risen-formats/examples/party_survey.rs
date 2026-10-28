@@ -4,7 +4,9 @@
 #[path = "census/mod.rs"]
 mod census;
 use census::Document;
-use risen_formats::{archive::StrRef, props::ClassData, strs::StrWalk, vfs::GameVfs};
+use risen_formats::{
+    archive::StrRef, property_sets::party, props::ClassData, strs::StrWalk, vfs::GameVfs,
+};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -16,6 +18,7 @@ struct Survey {
     files: usize,
     sets: usize,
     class_versions: Counts,
+    schema: Counts,
     string_sites: Counts,
     legacy_payloads: Counts,
     legacy_files: Counts,
@@ -55,7 +58,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return Err("non-raw Party payload".into());
             };
             let version = body.class_version;
-            bump(&mut survey.class_versions, format!("{}/{version}", d.kind()));
+            bump(
+                &mut survey.class_versions,
+                format!("{}/{version}", d.kind()),
+            );
+            match party::check_party_schema(&object, strings) {
+                Ok(data) => {
+                    bump(&mut survey.schema, format!("{:?}", data.layout));
+                    let owner = match d {
+                        Document::Layer(l) => l.entities()[at].id,
+                        Document::Template(t) => t.entities[at].id,
+                    };
+                    if let Err(e) = party::check_owner_proxy(&data, &owner) {
+                        bump(&mut survey.refusals, e);
+                    }
+                }
+                Err(e) => bump(&mut survey.refusals, e),
+            }
             // String sites the transfer walker sees (remapped when sets move between files).
             let mut sites = 0;
             let mut count = |_: &mut StrRef| sites += 1;

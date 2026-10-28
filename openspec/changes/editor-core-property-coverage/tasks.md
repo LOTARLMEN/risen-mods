@@ -396,9 +396,13 @@
             2715 removals, 3 additions; real layer/template staged save/restore; repeat identical.
             Spec requirements, proposal and notes updated.
   - [ ] 2.2c gCParty_PS (type 64, 2696 sets, versions 1/2/3, 2635 GUID refs).
-    - [ ] 1 Native wire/version review (OnWrite/OnRead, StaticConstructor properties, save relevance)
+    - [x] 1 Native wire/version review (OnWrite/OnRead, StaticConstructor properties, save relevance)
           and strict read-only schema; corpus inspection and exact reconstruction. No edit profile.
-          Started (2026-10-28): type 64, GetVersion 3, save relevance 2 (savegame catalogue: Object),
+          Done (2026-10-28): `tools/check-gameplay-party.py` pins 27 sites (repeat identical);
+          `property_sets::party` accepts the four observed layouts (2696/2696), `check_owner_proxy`
+          passes for all 2635 v3 sets; `gameplay_set_survey` uses the schema; 462 tests (1 ignored),
+          lib Clippy same 29; `notes/gameplay-party-review.md`. `profile` stays None.
+          Findings: type 64, GetVersion 3, save relevance 2 (savegame catalogue: Object),
           IsReferencedByTemplate false. OnWrite = u16 3, party name bCString (gCPartyAdmin party at
           +0x40, empty if none), bool IsLeader, proxy of GetEntity() (vtable +0xF8) = the OWNER, not
           the leader. OnRead: v1 = u8 + u32 count + count member proxies (discarded); v0/v2 nothing;
@@ -412,9 +416,8 @@
           Values: PartyMemberType 0, Waiting/AutoRejoin false, PartyArea "" or 7 names.
           Fix: `strs.rs` walked v1 as bCString + proxy, so a transfer could remap the u8/count bytes
           as a string index; now v1 = u8 + empty count (nonempty refused), v0/v2 empty. Two synthetic
-          fixtures moved to the v3 layout; 459 tests (1 ignored), survey walker unknowns 0.
-          Next: `tools/check-gameplay-party.py` pin, strict read-only schema (`property_sets/party.rs`,
-          owner-proxy check), gameplay_set_survey hook, notes/gameplay-party-review.md.
+          fixtures moved to the v3 layout; survey walker unknowns 0.
+          Next: step 2 (gCPartyAdmin and Script/Script_Game consumers).
     - [ ] 2 Native consumers (gCPartyAdmin, Script/Script_Game users), member/leader GUID semantics,
           save/runtime coupling; owner dependencies.
     - [ ] 3 Edit policy chosen with the user, then planners, mounted final-save guards and corpus census.
