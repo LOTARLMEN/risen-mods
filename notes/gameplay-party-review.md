@@ -53,5 +53,40 @@ inputs unchanged.
   between files could remap the u8/count bytes as a string index. Now v1 = u8 + empty count
   (nonempty refused), v0/v2 empty, v>=3 name + bool + proxy. Walker unknowns on Party: 0.
 
-Not established: runtime party behaviour, savegame compatibility of edited sets, gCPartyAdmin
-consumers (step 2).
+## Step 2a: gCPartyAdmin and consumers (2026-10-28)
+
+Disassembly and scratch scans; the pin script is step 2b.
+
+- gCPartyAdmin (singleton from a module lookup, `sub_707240`) has an empty StaticConstructor and
+  no OnRead/OnWrite: **parties are not saved**. They are rebuilt at load from each member's v3
+  party name (QueryParty in OnRead). Layout: parties = pointer array at +0x18 (data +0x20,
+  count +0x28); party: name +8, member proxies +0x10 (16-byte entries, count +0x18), leader
+  index +0x20. Invalidate/Destroy free only the pointer array.
+- QueryParty (`0x94fef0`): case-sensitive name match; creates the party when absent and the
+  proxy is valid; adds a missing member.
+- ReleaseParty (`0x94fd90`): removes the member, adjusts the leader index, deletes an empty
+  party. An invalid proxy deletes the party outright while other members keep the pointer
+  (runtime effect not established).
+- SetPartyName (`0x950b70`): same name = no-op; otherwise release, then QueryParty if nonempty.
+- AddToParty (`0x950780`): a partyless owner first gets `GetNewPartyName` = `"<entity name>_<n>"`
+  (first free n; `"PartyAdmin_<n>"` without an entity); then the target's own Party PS joins by
+  name. Returns true even when the target has no Party PS.
+- SetPartyLeaderEntity (`0x9508f0`): a valid leader that is not a member makes the leader's PS
+  lead its own party and this PS join it by name; a member only sets the leader index; an invalid
+  proxy leaves the party.
+- SetEntity re-queries the bound name with the new owner; OnListenEntityEvent type 4 for this PS
+  leaves the party.
+
+Consumers:
+
+| module | evidence |
+| --- | --- |
+| Game.dll | 12 type-64 lookups: 7 gCInfo::AreConditionsFulfilled (leader/player proxies), 1 gCRuntimeInfo::PrepareExecute (PartyArea via eCAreaAdmin), 2 navigation, 2 inside AddToParty/SetPartyLeaderEntity |
+| Script.dll | 10 gCParty_PS imports + gCDialog_PS::SetPartyEnabled, 29 type-64 lookups in PSParty wrappers and Entity::CanGoto |
+| Script_Game.dll | no gCParty_PS imports; 14 PSParty/PSDialog wrapper imports, 90 calls: Join/DismissPlayerParty/Mob, JoinPlayerSlavery, Kill, summons, routines, follow/wait states, PartyEnabled in 9 dismiss/story calls |
+
+Consequence for edit policy: party membership is runtime/save state driven by scripts; project
+data contributes only the name/IsLeader (all empty/0 in stock) and the four plain properties.
+A nonempty project name would make NPCs form a party at every world load.
+
+Not established: runtime party behaviour, savegame compatibility of edited sets.

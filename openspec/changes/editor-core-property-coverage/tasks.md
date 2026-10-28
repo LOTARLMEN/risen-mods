@@ -420,16 +420,33 @@
           Next: step 2 (gCPartyAdmin and Script/Script_Game consumers).
     - [ ] 2 Native consumers (gCPartyAdmin, Script/Script_Game users), member/leader GUID semantics,
           save/runtime coupling; owner dependencies. Split 2026-10-28 (context budget):
-      - [ ] 2a Import census and gCPartyAdmin semantics (QueryParty, AddToParty, SetPartyName,
+      - [x] 2a Import census and gCPartyAdmin semantics (QueryParty, AddToParty, SetPartyName,
             SetPartyLeaderEntity, GetNewPartyName, Invalidate, admin save).
-            Started (2026-10-28): only Game.dll and bin\Script.dll reference Party (byte scan of
-            bin DLLs outside mods); Script.dll imports 10 gCParty_PS methods (AddToParty, GetMembers,
-            GetPartyLeaderEntity, GetPartyName, SetAutoRejoin, SetPartyArea, SetPartyLeaderEntity,
-            SetPartyMemberType, SetPartyName, SetWaiting); Script_Game imports none. QueryParty
-            (0x94fef0) finds the party by case-sensitive bCString::operator==, creates a new named
-            party when none exists and the proxy is valid, adds a missing member (sub_9502c0) and
-            checks the leader index [party+0x20] == -1. Next: AddToParty/SetPartyName/leader
-            internals, GetNewPartyName, whether gCPartyAdmin saves its parties, Script.dll call sites.
+            Done (2026-10-28, disassembly + scratch scans; pinned in 2b): only Game.dll and
+            bin\Script.dll reference Party (byte scan of bin DLLs outside mods); Script.dll imports
+            10 gCParty_PS methods (+ gCDialog_PS::SetPartyEnabled) behind 29 type-64 lookups in the
+            PSParty wrappers and Entity::CanGoto. Script_Game imports no gCParty_PS, but 14 PSParty
+            wrapper imports in 90 calls (JoinPlayerParty/Mob/Slavery: SetPartyLeader + Waiting/
+            AutoRejoin/MemberType; Dismiss*: SetPartyName + same; Kill, summons, routines, follow
+            states; PSDialog PartyEnabled in 9 dismiss/story calls). Game.dll: 12 type-64 lookups
+            (7 gCInfo::AreConditionsFulfilled, 1 gCRuntimeInfo::PrepareExecute PartyArea, 2
+            navigation, 2 inside AddToParty/SetPartyLeaderEntity).
+            Admin (singleton via module lookup sub_707240): parties = pointer array at +0x18
+            (data +0x20, count +0x28); party: name +8, member proxies bTObjArray +0x10 (16-byte
+            entries, count +0x18), leader index +0x20. StaticConstructor empty, no OnRead/OnWrite:
+            the admin has no persistent data; Invalidate/Destroy free only the pointer array.
+            Parties exist only at runtime, rebuilt from each member's v3 name at load.
+            QueryParty: case-sensitive name match, creates when absent and the proxy is valid,
+            adds a missing member. ReleaseParty: removes the member (leader index adjusted) and
+            deletes the party when empty; an invalid proxy deletes the party outright (other
+            members keep their pointer; runtime effect not established). SetPartyName: no-op on
+            the same name, else release old, then QueryParty for a nonempty name. AddToParty: a
+            partyless owner first gets GetNewPartyName ("<entity name>_<n>", unique; "PartyAdmin_<n>"
+            without an entity), then the target's own Party PS joins by name (true even if the
+            target has no Party PS). SetPartyLeaderEntity: valid leader not yet a member -> the
+            leader's PS sets itself leader, this PS joins the leader's party by name; member ->
+            leader index; invalid -> leaves (empty name). SetEntity re-queries the bound name with
+            the new owner; OnListenEntityEvent type 4 for this PS leaves the party.
       - [ ] 2b `tools/check-gameplay-party-consumers.py` pin of the findings, owner-survey (NPC peers,
             Dialog PartyEnabled coupling) and the edit-policy questions for step 3.
     - [ ] 3 Edit policy chosen with the user, then planners, mounted final-save guards and corpus census.
