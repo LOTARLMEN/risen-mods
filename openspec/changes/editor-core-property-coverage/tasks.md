@@ -716,9 +716,18 @@
           {PC_Hero, ""} entry. Survey repeats identical, pre-schema report unchanged apart from
           the schema counts. 90 library unit tests (1 existing ignored), same 29 Clippy warnings;
           `notes/gameplay-map-review.md`. Edit profiles remain None.
-    - [ ] 2 Native/GUI/script consumers (markers, PC_Hero name resolution, CanUse, Priority,
+    - [x] 2 Native/GUI/script consumers (markers, PC_Hero name resolution, CanUse, Priority,
           CalcRotation, map bounds), resource/loc dependencies and owner survey; repeatable
           checker and corpus report.
+          Done (2026-10-28): `check-gameplay-map-consumers.py` pins 29 sites: lookups MapInfo 7 /
+          Map 36 (one SetEffectsByMode type-76 false positive excluded), 11 wrapper re-lookups,
+          map GUI uses its Map result unchecked (GetInfo, Image); Script_Game 4 functions/13 calls
+          incl. runtime CON_MapEdit Insert/RemoveEntity; marker names resolved at use, MapInfo
+          CalcRotation read, bounds divided without a zero guard, CanUse default true.
+          `map_owner_survey`: 170 FreePoint quest targets, 4 PC_Hero (one per world/template),
+          3 test NPCs; Map heights all negative, no zero extent. Reports repeat identically.
+          Bitmap/loc/script names are not resolved; runtime marker persistence unproven.
+          Details in `notes/gameplay-map-review.md`.
     - [ ] 3 Choose the donor/presence/value policy with the user after steps 1–2, then implement
           planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).

@@ -50,5 +50,37 @@ version/data, list/type/version and decode typed values, including each gCMapEnt
 resolved; marker lists of any length decode. `profile()` stays None for both classes. Three unit
 tests cover acceptance with unchanged bytes, empty/two-element marker lists and 18 refusals.
 
-Open for step 2: GUI/script consumers of markers, CanUse and Priority; how `PC_Hero` resolves at
-runtime; MapInfo owner kinds (NPC vs AI helper) and CalcRotation meaning.
+## Step 2: consumers and owners (2026-10-28)
+
+`tools/check-gameplay-map-consumers.py` (29 sites, repeat identical) with bounded scans:
+
+- Lookups: MapInfo 7 (Game.dll: quest-log/map GUI and gCMap_PS helpers), Map 36 (Game.dll 11 in
+  the map/quest GUI, Script.dll 25 in 13 PSMap wrappers). One pattern hit in
+  `gCCharacterMovement_PS::SetEffectsByMode` (0x8e3d2c, `edx = mode + 0x44` with mode 8) is a
+  type-76 Effect lookup and excluded. 11 unchecked results are wrapper re-lookups after a tested
+  one; the map GUI uses its Map result unchecked (0x873ca3 -> `GetInfo`, 0x874057 -> Image
+  +0x48): an entity opened as a map must keep gCMap_PS. Bounded evidence, not full CFG.
+- Script_Game: 4 functions, 13 calls. `MapFilter_Local_Priority`/`MapFilter_Local_LogInfo` use
+  CanUse/ContainsEntity/ContainsQuest; `LogFilter_Loaction_Don` reads Priority; `CON_MapEdit`
+  calls PSMap InsertEntity/RemoveEntity, so Marker lists change at runtime. With save relevance 0
+  the persistence of such runtime edits is unproven (not checked in game).
+- Marker entities are resolved by name at use (`eCEntityStringProxy::GetEntity`, index checked
+  against the Marker count +0x28). CalcMarkerData takes that entity's MapInfo and reads
+  CalcRotation (+0x40); position is `(pos - TopLeft) / (BottomRight - TopLeft)` with no zero-
+  extent guard. CanUse: absent/invalid script proxy => true, otherwise script result > 0.
+
+`examples/map_owner_survey GAME` (repeat identical, decodes through the step 1 schemas):
+
+- MapInfo 177: 170 `gCAIHelper_FreePoint_PS` quest-target points (169 layer, 163 of them World,
+  plus template `Hlp_Story`) with `map_overlay_target_default`; 4 `PC_Hero` (World, Testlevel,
+  Testlevel_Plane, template) with `map_marker_player`, the tooltip and CalcRotation true; test NPCs
+  Wombat x2 / Hombat with `map_marker_head`.
+- `PC_Hero` names 4 entities, each with MapInfo and one per world/template: the runtime name is
+  unambiguous inside a loaded world even though the corpus-wide name index is ambiguous.
+- Map 12 (11 `It_Map_*` templates + Testlevel_Plane instance): every height (BottomRight.y -
+  TopLeft.y) is negative, every width positive, all square except `It_Map_World_OW2`
+  (112689 x 90151); no zero extent. CanUse script on 7, absent on 5; Priority 10/15/20/30.
+
+Open for step 3 (policy with the user): which values may change (bitmaps/loc keys/bounds/
+Priority/CanUse/markers), whether presence edits are allowed at all (map GUI needs Map on map
+items; markers need MapInfo on the marked entity), and how to validate bitmap/loc/script names.
