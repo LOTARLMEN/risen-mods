@@ -904,6 +904,7 @@ impl Index {
             damage_door_policies: Vec::new(),
             movement_policies: Vec::new(),
             combat_policies: Vec::new(),
+            skills_policies: Vec::new(),
             documents: self
                 .documents
                 .iter()
@@ -942,8 +943,16 @@ pub(crate) struct SaveGuard {
     damage_door_policies: Vec<(Key, crate::property_sets::damage_door::SavePolicy)>,
     movement_policies: Vec<(Key, crate::property_sets::character_movement::SavePolicy)>,
     combat_policies: Vec<(Key, crate::property_sets::combat_system::SavePolicy)>,
+    skills_policies: Vec<(Key, crate::property_sets::skills::SavePolicy)>,
 }
 impl SaveGuard {
+    pub(crate) fn require_skills_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::skills::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.skills_policies.push((key, policy));
+        Ok(())
+    }
     pub(crate) fn require_combat_policy(&mut self, index: &Index, key: Key,
         mut policy: crate::property_sets::combat_system::SavePolicy) -> Result<()> {
         policy.bind_owner(index, key)?;
@@ -1113,6 +1122,7 @@ impl SaveGuard {
             || !self.damage_door_policies.is_empty()
             || !self.movement_policies.is_empty()
             || !self.combat_policies.is_empty()
+            || !self.skills_policies.is_empty()
         {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
@@ -1170,6 +1180,9 @@ impl SaveGuard {
                 policy.validate(&final_index, *key)?;
             }
             for (key, policy) in &self.movement_policies {
+                policy.validate(&final_index, *key)?;
+            }
+            for (key, policy) in &self.skills_policies {
                 policy.validate(&final_index, *key)?;
             }
             if !self.combat_policies.is_empty() {

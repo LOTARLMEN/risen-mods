@@ -52,10 +52,13 @@ pub(super) fn movement(class: &str) -> bool {
 pub(super) fn combat(class: &str) -> bool {
     class == "gCCombatSystem_PS"
 }
+pub(super) fn skills(class: &str) -> bool {
+    class == super::skills::CLASS
+}
 
 /// Every gameplay class with an enabled edit profile.
 pub(super) fn editable(class: &str) -> bool {
-    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class)
+    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class) || skills(class)
 }
 pub(super) fn dialog_peer(class: &str) -> bool {
     super::dialog::CHARACTER_PEERS.contains(&class)

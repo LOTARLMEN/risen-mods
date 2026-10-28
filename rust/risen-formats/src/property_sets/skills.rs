@@ -1,5 +1,6 @@
 //! Strict read-only inspection of the observed gCSkills_PS v1/v4 project payloads.
-//! Native evidence: tools/check-gameplay-skills.py; this does not enable donor operations.
+//! Native evidence: tools/check-gameplay-skills*.py. Replacements follow the narrow rule table
+//! of OpenSpec 2.2b step 3 (NPC owners, changed words only); presence changes are refused.
 use crate::props::{ClassData, PropertyObject};
 
 pub const CLASS: &str = "gCSkills_PS";
@@ -100,6 +101,154 @@ pub fn check_skills_schema(object: &PropertyObject, strings: &[String]) -> Resul
             i32::from_le_bytes(raw[2 + i * 4..6 + i * 4].try_into().unwrap())
         }),
     })
+}
+
+/// Retained actor systems only; none becomes editable through this profile.
+pub const PEERS: &[&str] = super::character_movement::PEERS;
+/// Changed words of indices without a positive native max stay far below 32-bit overflow
+/// of base+modifier sums and HP/MP arithmetic; xp_next(2930) no longer fits the native i32.
+pub const VALUE_CAP: i32 = 1_000_000;
+pub const LEVEL_CAP: i32 = 2929;
+
+/// The step 3a rule table (notes/gameplay-skills-review.md). Only changed words are judged:
+/// authored LV 0, -1 protections and Stat_HP <= 0 owners stay valid while left untouched.
+pub fn check_skills_values(before: &[i32; SKILL_COUNT], after: &[i32; SKILL_COUNT]) -> Result<()> {
+    let changed = |i: usize| before[i] != after[i];
+    for (i, &(min, max)) in NATIVE_RANGES.iter().enumerate() {
+        let value = after[i];
+        if !changed(i) {
+            continue;
+        }
+        if value < 0 || value < min {
+            return Err(format!(
+                "{CLASS}: skill {i} value {value} is below the allowed minimum"
+            ));
+        }
+        let cap = if max > 0 {
+            max
+        } else if i == STAT_LV {
+            LEVEL_CAP
+        } else {
+            VALUE_CAP
+        };
+        if value > cap {
+            return Err(format!("{CLASS}: skill {i} value {value} exceeds {cap}"));
+        }
+    }
+    if (changed(ATRIB_HP) || changed(STAT_HP))
+        && (after[STAT_HP] < 1 || after[ATRIB_HP] > after[STAT_HP])
+    {
+        return Err(format!(
+            "{CLASS}: HP edits require Stat_HP >= 1 and current HP <= Stat_HP"
+        ));
+    }
+    if (changed(ATRIB_MP) || changed(STAT_MP)) && after[ATRIB_MP] > after[STAT_MP] {
+        return Err(format!("{CLASS}: MP edits require current MP <= Stat_MP"));
+    }
+    if (changed(STAT_LV) || changed(STAT_XP))
+        && (after[STAT_LV] < 1 || i64::from(after[STAT_XP]) >= xp_next(after[STAT_LV]))
+    {
+        return Err(format!(
+            "{CLASS}: level edits require LV >= 1 and XP below the next level threshold"
+        ));
+    }
+    Ok(())
+}
+
+fn raw_mut(object: &mut PropertyObject) -> &mut Vec<u8> {
+    match &mut object.body.as_mut().expect("checked Skills body").data {
+        ClassData::Raw(raw) => raw,
+        _ => unreachable!("checked raw Skills payload"),
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct SavePolicy {
+    frames: Vec<Vec<u8>>,
+    strings: std::sync::Arc<[String]>,
+    owner_frame: Option<Vec<u8>>,
+    before_values: [i32; SKILL_COUNT],
+}
+impl SavePolicy {
+    pub(super) fn new(
+        before: Option<&super::Entry>,
+        entries: &[super::Entry],
+        strings: &[String],
+        template: bool,
+    ) -> Result<Self> {
+        // Presence is refused by policy (user decision 2026-10-28): six Game.dll paths use the
+        // type86 lookup without a local null test (tools/check-gameplay-skills-consumers.py).
+        let before = before.ok_or_else(|| format!("{CLASS}: adding Skills is refused"))?;
+        let after = entries
+            .iter()
+            .find(|e| e.object.class(strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: removing Skills is refused"))?;
+        let old = check_skills_schema(&before.object, strings)?;
+        let new = check_skills_schema(&after.object, strings)?;
+        if old.version != new.version {
+            return Err(format!("{CLASS}: replacement changes the class version"));
+        }
+        // Only the 34 words may differ; wrappers, headers and magic stay the recipient's bytes.
+        let mut retained = after.clone();
+        let ClassData::Raw(original) = &before.object.body.as_ref().unwrap().data else {
+            unreachable!("checked raw Skills payload")
+        };
+        *raw_mut(&mut retained.object) = original.clone();
+        if retained.bytes(template) != before.bytes(template) {
+            return Err(format!("{CLASS}: replacement changes wrapper/header bytes"));
+        }
+        check_skills_values(&old.base_values, &new.base_values)?;
+        let classes: std::collections::BTreeSet<_> =
+            entries.iter().map(|e| e.object.class(strings)).collect();
+        if !classes.contains("gCNPC_PS") || classes.contains("gCItem_PS") {
+            return Err(format!(
+                "{CLASS}: replacements require an NPC owner without Item"
+            ));
+        }
+        for class in classes {
+            if !PEERS.contains(&class) {
+                return Err(format!("{CLASS}: owner peer {class} is not reviewed"));
+            }
+        }
+        Ok(Self {
+            frames: entries.iter().map(|e| e.bytes(template)).collect(),
+            strings: strings.into(),
+            owner_frame: None,
+            before_values: old.base_values,
+        })
+    }
+    pub(crate) fn bind_owner(
+        &mut self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+    ) -> Result<()> {
+        self.owner_frame = Some(index.owner_envelope_frame(key)?);
+        Ok(())
+    }
+    pub(crate) fn validate(
+        &self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+    ) -> Result<()> {
+        let (objects, strings, _, frames) = index.authored_owner(key)?;
+        if !strings.starts_with(&self.strings) || frames != self.frames {
+            return Err(format!(
+                "{CLASS}: final save changes planned sets, peer frames or string bindings"
+            ));
+        }
+        let object = objects
+            .iter()
+            .find(|o| o.class(&strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: final save removes Skills"))?;
+        let data = check_skills_schema(object, &strings)?;
+        check_skills_values(&self.before_values, &data.base_values)?;
+        if self.owner_frame.as_ref() != Some(&index.owner_envelope_frame(key)?) {
+            return Err(format!(
+                "{CLASS}: final save changes owner/ancestor envelope or hierarchy"
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

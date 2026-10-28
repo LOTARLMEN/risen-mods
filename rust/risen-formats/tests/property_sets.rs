@@ -27,6 +27,8 @@ mod damage_door;
 mod character_movement;
 #[path = "property_sets/combat_system.rs"]
 mod combat_system;
+#[path = "property_sets/skills.rs"]
+mod skills;
 
 fn intern(strings: &mut Vec<String>, s: &str) -> StrRef {
     if let Some(i) = strings.iter().position(|v| v == s) {
@@ -892,7 +894,7 @@ fn protected_dependencies_duplicate_intents_and_late_failures_do_not_change_inpu
     );
     refusal(
         &layer(&[]),
-        &[Edit::Remove("gCSkills_PS".into())],
+        &[Edit::Remove("gCParty_PS".into())],
         "not reviewed",
         &mut Assets::default(),
     );

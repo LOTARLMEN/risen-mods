@@ -46,7 +46,7 @@ fn bytes(object: &PropertyObject) -> Vec<u8> {
 }
 
 #[test]
-fn skills_observed_versions_decode_all_signed_words_without_changes_or_edit_authorization() {
+fn skills_observed_versions_decode_all_signed_words_without_changes() {
     for version in [1, 4] {
         let (object, strings, values) = fixture(version);
         let before = bytes(&object);
@@ -56,7 +56,8 @@ fn skills_observed_versions_decode_all_signed_words_without_changes_or_edit_auth
         assert_eq!(data.base_values, values);
         assert_eq!(bytes(&object), before);
         assert_eq!(strings, pool);
-        assert!(super::super::profile(CLASS).is_none());
+        // Schema acceptance alone authorizes nothing; edits go through SavePolicy rules.
+        assert_eq!(super::super::profile(CLASS), Some(false));
     }
 }
 
@@ -139,7 +140,7 @@ fn skills_refuse_missing_bodies_wrong_classes_headers_and_nonempty_properties() 
 fn native_domain_table_and_xp_relation() {
     // Pinned against Game.dll/Script_Game.dll by tools/check-gameplay-skills-domain.py.
     assert_eq!(NATIVE_RANGES[STAT_LV], (1, -1));
-    assert!(PROTECTIONS.all(|i| NATIVE_RANGES[i] == (-1, -1)));
+    assert!(PROTECTIONS.clone().all(|i| NATIVE_RANGES[i] == (-1, -1)));
     assert_eq!(NATIVE_RANGES[7..10], [(0, 200); 3]);
     assert_eq!(NATIVE_RANGES[21], (0, 4));
     assert_eq!(

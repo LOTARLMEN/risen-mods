@@ -369,9 +369,16 @@
             LV 0 in 53 sets, Stat_HP <= 0 in 49, Stat_MP 0 in 2004; HP = LV*30 is not an invariant.
             Seven-rule table (changed words only; LV/XP via xp_next, LP non-negative). 454 tests
             (1 existing ignored), same 29 Clippy diagnostics, reports repeat byte-identically.
-      - [ ] 3b Replacement profile: common LRENT/TPLE planners apply the 3a rule table; plan-time
+      - [x] 3b Replacement profile: common LRENT/TPLE planners apply the 3a rule table; plan-time
             unit tests for every refusal (Item owner, presence, negatives, HP/MP over max, LV/XP/LP,
             mixed edits, frozen header/version).
+            Done (2026-10-28): `skills::check_skills_values` + `SavePolicy` (NPC owner without Item,
+            reviewed peers, same version, only the 34 words differ); planners refuse presence and
+            mixed edits and need a project snapshot. `tests/property_sets/skills.rs`: 9 accepted and
+            16 refused value cases with exact reasons, authored outliers kept while unchanged but not
+            carried by donors, wrapper/version/owner/presence refusals, LRENT/TPLE staged and
+            installed save/restore. The final-save recheck (`SaveGuard::require_skills_policy`) is
+            wired; its late-refusal fixtures are 3c. 458 tests (1 existing ignored), same 29 Clippy.
       - [ ] 3c Mounted final-save guard: recheck owner class, rules and retained peers before backups/
             writes. Check: LRENT/TPLE fixture save cycles and atomic late refusals.
       - [ ] 3d Corpus census: no-ops, self-derived replacements, refusals, repeat; staged save/restore;
