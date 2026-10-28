@@ -591,7 +591,22 @@
             all 31 names on the 4 current layouts accepted; Rtn_Titan, GetXPNext, case/whitespace
             variants, clear/fill/empty, header, TaskTime/LockAIResult, layout change and the 3
             legacy layouts refused. 4 script_routine tests pass, lib Clippy same 29.
-      - [ ] 3b Edit profile: planners for Routine replacement, owner rule R1, profile wiring.
+      - [x] 3b Edit profile: planners for Routine replacement, owner rule R1, profile wiring.
+            Done (2026-10-28): `gameplay::routine` joins `editable` (profile `Some(false)`);
+            donor and recipient pass `check_script_routine_schema`; a ScriptRoutine edit must be the
+            only edit and a Replace (add/remove refused). `script_routine::SavePolicy` = R2-R4 via
+            `check_routine_values`, wrappers/headers byte-exact (recipient props swapped back must
+            reproduce the old bytes), R1 gCNPC_PS owner without Item and all peers in the shared
+            actor PEERS list (all 14 NPC signatures of the owner survey fit); project snapshot
+            required; SaveGuard `require_routine_policy` binds the owner envelope and rechecks
+            frames/strings/R2-R4/envelope at final save. Tests `tests/property_sets/script_routine.rs`:
+            no-op and all 31 names accepted (current layout) plus the 3 other current layouts and
+            Rtn_Titan -> Rtn_Titan_01; refused Rtn_Titan/GetXPNext/case/space/empty/absent targets,
+            filling an absent proxy, TaskTime/LockAIResult/AniState next to a Routine change,
+            layout change, legacy layout, wrapper magic, add/remove/mixed, missing snapshot, Item /
+            unreviewed / non-NPC owners; layer+template staged save/restore. The generic refusal
+            fixture now uses gCMapInfo_PS (still unreviewed). Crate tests 474 passed (1 ignored),
+            lib Clippy same 29. Not covered yet: late final-save refusals (3c).
       - [ ] 3c Final-save late-refusal fixtures (R5).
       - [ ] 3d Corpus census (no-op/replacement/refusal), real layer/template staged save/restore,
             spec/proposal/notes update; close 2.2d.

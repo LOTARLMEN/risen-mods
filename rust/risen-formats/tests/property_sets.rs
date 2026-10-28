@@ -31,6 +31,8 @@ mod combat_system;
 mod skills;
 #[path = "property_sets/party.rs"]
 mod party;
+#[path = "property_sets/script_routine.rs"]
+mod script_routine;
 
 fn intern(strings: &mut Vec<String>, s: &str) -> StrRef {
     if let Some(i) = strings.iter().position(|v| v == s) {
@@ -896,7 +898,7 @@ fn protected_dependencies_duplicate_intents_and_late_failures_do_not_change_inpu
     );
     refusal(
         &layer(&[]),
-        &[Edit::Remove("gCScriptRoutine_PS".into())],
+        &[Edit::Remove("gCMapInfo_PS".into())],
         "not reviewed",
         &mut Assets::default(),
     );

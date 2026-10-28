@@ -953,6 +953,7 @@ impl Index {
             combat_policies: Vec::new(),
             skills_policies: Vec::new(),
             party_policies: Vec::new(),
+            routine_policies: Vec::new(),
             documents: self
                 .documents
                 .iter()
@@ -993,8 +994,16 @@ pub(crate) struct SaveGuard {
     combat_policies: Vec<(Key, crate::property_sets::combat_system::SavePolicy)>,
     skills_policies: Vec<(Key, crate::property_sets::skills::SavePolicy)>,
     party_policies: Vec<(Key, crate::property_sets::party::SavePolicy)>,
+    routine_policies: Vec<(Key, crate::property_sets::script_routine::SavePolicy)>,
 }
 impl SaveGuard {
+    pub(crate) fn require_routine_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::script_routine::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.routine_policies.push((key, policy));
+        Ok(())
+    }
     pub(crate) fn require_party_policy(&mut self, index: &Index, key: Key,
         mut policy: crate::property_sets::party::SavePolicy) -> Result<()> {
         policy.bind_owner(index, key)?;
@@ -1180,6 +1189,7 @@ impl SaveGuard {
             || !self.combat_policies.is_empty()
             || !self.skills_policies.is_empty()
             || !self.party_policies.is_empty()
+            || !self.routine_policies.is_empty()
         {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
@@ -1243,6 +1253,9 @@ impl SaveGuard {
                 policy.validate(&final_index, *key)?;
             }
             for (key, policy) in &self.party_policies {
+                policy.validate(&final_index, *key)?;
+            }
+            for (key, policy) in &self.routine_policies {
                 policy.validate(&final_index, *key)?;
             }
             if !self.combat_policies.is_empty() {

@@ -1,6 +1,7 @@
-//! Strict read-only inspection of the observed gCScriptRoutine_PS project payloads.
-//! Native evidence: tools/check-gameplay-routine.py, notes/gameplay-routine-review.md.
-//! No edit profile is enabled by schema acceptance.
+//! Strict inspection of the observed gCScriptRoutine_PS project payloads.
+//! Native evidence: tools/check-gameplay-routine*.py, notes/gameplay-routine-review.md.
+//! Replacements follow the narrow rule table of OpenSpec 2.2d step 3 (NPC owners, `Routine`
+//! only, allowed names); presence changes are refused.
 use crate::{
     props::{ClassData, PropertyObject},
     value::Value,
@@ -379,6 +380,92 @@ pub fn check_routine_values(
         _ => Err(format!(
             "{CLASS}: an empty or absent Routine is neither filled nor cleared"
         )),
+    }
+}
+
+/// Retained actor systems only; none becomes editable through this profile.
+pub const PEERS: &[&str] = super::character_movement::PEERS;
+
+#[derive(Debug, Clone)]
+pub(crate) struct SavePolicy {
+    frames: Vec<Vec<u8>>,
+    strings: std::sync::Arc<[String]>,
+    owner_frame: Option<Vec<u8>>,
+    before: PropertyObject,
+}
+impl SavePolicy {
+    pub(super) fn new(
+        before: Option<&super::Entry>,
+        entries: &[super::Entry],
+        strings: &[String],
+        template: bool,
+    ) -> Result<Self> {
+        // Presence is refused by policy (user decision 2026-10-28): every NPC carries the set and
+        // the AI reads it per call; only the start routine name is in scope.
+        let before = before.ok_or_else(|| format!("{CLASS}: adding ScriptRoutine is refused"))?;
+        let after = entries
+            .iter()
+            .find(|e| e.object.class(strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: removing ScriptRoutine is refused"))?;
+        check_routine_values(&before.object, &after.object, strings)?;
+        // Only the Routine value may differ; wrappers and headers stay the recipient's.
+        let mut retained = after.clone();
+        retained.object.body.as_mut().unwrap().props =
+            before.object.body.as_ref().unwrap().props.clone();
+        if retained.bytes(template) != before.bytes(template) {
+            return Err(format!("{CLASS}: replacement changes wrapper/header bytes"));
+        }
+        // R1: NPC owners only (PC_Hero included); system, plate and item owners are refused.
+        let classes: std::collections::BTreeSet<_> =
+            entries.iter().map(|e| e.object.class(strings)).collect();
+        if !classes.contains("gCNPC_PS") || classes.contains("gCItem_PS") {
+            return Err(format!(
+                "{CLASS}: replacements require an NPC owner without Item"
+            ));
+        }
+        for class in classes {
+            if !PEERS.contains(&class) {
+                return Err(format!("{CLASS}: owner peer {class} is not reviewed"));
+            }
+        }
+        Ok(Self {
+            frames: entries.iter().map(|e| e.bytes(template)).collect(),
+            strings: strings.into(),
+            owner_frame: None,
+            before: before.object.clone(),
+        })
+    }
+    pub(crate) fn bind_owner(
+        &mut self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+    ) -> Result<()> {
+        self.owner_frame = Some(index.owner_envelope_frame(key)?);
+        Ok(())
+    }
+    /// R5: the final authored owner still holds the planned frames and passes R2–R4.
+    pub(crate) fn validate(
+        &self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+    ) -> Result<()> {
+        let (objects, strings, _, frames) = index.authored_owner(key)?;
+        if !strings.starts_with(&self.strings) || frames != self.frames {
+            return Err(format!(
+                "{CLASS}: final save changes planned sets, peer frames or string bindings"
+            ));
+        }
+        let object = objects
+            .iter()
+            .find(|o| o.class(&strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: final save removes ScriptRoutine"))?;
+        check_routine_values(&self.before, object, &strings)?;
+        if self.owner_frame.as_ref() != Some(&index.owner_envelope_frame(key)?) {
+            return Err(format!(
+                "{CLASS}: final save changes owner/ancestor envelope or hierarchy"
+            ));
+        }
+        Ok(())
     }
 }
 
