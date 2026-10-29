@@ -277,8 +277,12 @@ old-save compatibility are not claimed.
 WaterZone (2.2h) step 1 (2026-10-29): native wire pinned (type 91/v79, class data u16 1, not
 saved, not template-referenced; sub-zones are bCObjectBase v201 with their own payload) and a
 strict read-only schema for the single observed layout accepts all 37 layer sets; no edit profile.
+Step 2: consumers pinned (navigation registration, DetectWaterContact sub-zone tests and
+OnContact, wade mode, melee/script water effects from EffectMaterial, emitter respawn; sub-zone
+caches derived only by an editor-side function) and owners surveyed (37 level-mesh owners,
+water/lava/fog, all set Emitters missing, caches consistent with the points).
 
-Continue task 2.2 with gCWaterZone_PS (2.2h) step 2 (consumers/owners), then the remaining system-owner sets (2.2i) and legacy gCFocus_PS (2.2j). Preserve fail-closed actor/geometry dependencies; do not
+Continue task 2.2 with gCWaterZone_PS (2.2h) step 3 (edit policy with the user), then the remaining system-owner sets (2.2i) and legacy gCFocus_PS (2.2j). Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.
 Physical Door graph/geometry transitions and broader Damage value/script policies remain

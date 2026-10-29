@@ -902,10 +902,25 @@
           259 typed no-ops, 3092 byte-identical files; survey repeats identical. 2 unit tests, 102
           lib tests (1 ignored), property_sets 98, lib Clippy same 29;
           `notes/gameplay-waterzone-review.md`. Edit profile remains None.
-    - [ ] 2 Native consumers (OnTouch/OnUntouch/OnIntersect and OnContact script, wade movement,
+    - [x] 2 Native consumers (OnTouch/OnUntouch/OnIntersect and OnContact script, wade movement,
           EffectMaterial use, Create/Destroy/CreateEmitter, navigation admin registration,
           GetBoundary/sub-zone tests), material/template/emitter dependencies and owner survey;
           repeatable checker and report.
+          Done (2026-10-29): `check-gameplay-waterzone-consumers.py` pins 56 sites: registration in
+          gCNavigationAdmin on entity events 3/4; GetBoundary fixed unit box; touch handlers
+          inherited; DetectWaterContact (3 Game callers + Script HasWaterContact) tests MinX..MaxZ,
+          RadiusOffset/SquareRadius, -DepthRange < depth < 0 and the covering polygon, stores
+          depth/LastWaterContact and runs OnContact (self = navigating entity); FaceNormal used
+          only if y > 0.95. Contact zone: wade mode 11 only for UseWadeMovement == 1, melee
+          HitWater uses EffectMaterial; Script.dll builds `eff_env_<EffectMaterial>_<action>_
+          <size>_01`; CreateEmitter respawns Emitter from EmitterTemplate; OnTouchLava (registered)
+          kills the entity. FillProperties (all sub-zone caches from CoveringPoint) is called only
+          by editor-only CreateNewWaterSubZone (no callers); no GetDependencies/OnPostRead.
+          `water_zone_owner_survey`: 37 layer owners {eCMesh_PS, eCIlluminated_PS} in 10 level-mesh
+          layers; water 16 (15 with VFX_EMT_Water_Col_01), lava 15 (OnTouchLava, no template), fog
+          6 (no wade, VFX_EMT_Col_Player_Fog_01, no `eff_env_fog_*` effects); all 21 set Emitters
+          missing; 77 sub-zones (4..21 points), caches consistent with the points in all 77; one
+          set without sub-zones. Reports repeat identically. Details in the review note.
     - [ ] 3 Choose the donor/presence/value policy with the user after steps 1-2, then implement
           planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
   - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).

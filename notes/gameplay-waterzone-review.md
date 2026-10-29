@@ -58,3 +58,54 @@ sub-zone version 201 with CoveringPoint u8 1, no trailing bytes) and decodes typ
 resolved. `profile()` stays None. Two unit tests: decode without changing bytes (including an
 empty array) and 17 + 1 refusals (headers, class data, list, empty-array forms, sub-zone
 version 1/200, CoveringPoint u8 0 with and without count).
+
+## Step 2: consumers, dependencies and owners (2026-10-29)
+
+`tools/check-gameplay-waterzone-consumers.py --game .. --out build/tests/gameplay-waterzone-development/step2/consumers.json`
+pins 56 sites in Game/Script/Script_Game plus caller/lookup censuses; the report repeats
+byte-for-byte. Bounded scans, not a full CFG.
+
+- Registration: OnListenEntityEvent registers the set in gCNavigationAdmin's water zone list on
+  entity event 3 and deregisters on 4 (own entity with geometry); IsEntityListener true.
+  GetBoundary is a fixed unit box (not the sub-zones). OnTouch/OnUntouch/OnIntersect are the
+  inherited eCEntityPropertySet ones: OnContact is not a physics-touch script.
+- `gCNavigationAdmin::DetectWaterContact` `0x8fce90` (callers: RunAdvancedNavigation,
+  gCCharacterMovement_PS::GetMovementModeAtPosition, an unexported camera function, and
+  Script.dll Entity::HasWaterContact) walks every registered zone and every sub-zone (stride
+  0x58): MinX <= x <= MaxX and MinZ <= z <= MaxZ, 2D squared distance from RadiusOffset <=
+  SquareRadius, depth = GetUnderWaterDepth with -DepthRange < depth < 0, then
+  Test3DPointInCoveringZone. The first hit stores depth (navigation +0x1cc) and the zone entity
+  (navigation +0x1b8, LastWaterContact) and runs OnContact (if valid) with the navigating
+  entity as self/other and the integer depth. GetUnderWaterDepth uses FaceNormal only when its
+  y > 0.95, otherwise Up.
+- The contact zone (navigation +0x1b8) is read by type 91 in exactly two Game.dll places:
+  CheckChangedMovementStates switches to movement mode 11 (wade) only if UseWadeMovement is
+  exactly 1; gCCombatMoveMelee::HitWater passes EffectMaterial to StartHitEffect.
+- Script.dll (4 type-91 lookups): GetWaterEffect builds `eff_env_` + EffectMaterial + `_` +
+  action + `_` + size + `_01` (Script_Game OnEnterWater/OnLeaveWater_Player, `enter`/`small`
+  etc.); GetWaterEffectMaterial; GetWaterEmitter/DestroyWaterEmitter call GetEmitter (which
+  respawns via CreateEmitter: EmitterTemplate spawned into the current world, Emitter rebound).
+  `OnTouchLava` is registered and puts the contacting entity into ZS_RagDollDead.
+- Sub-zone caches: `FillProperties` (FaceNormal from the points, centroid RadiusOffset, max 2D
+  squared radius, MinX..MaxZ) has a single caller, CreateNewWaterSubZone, which itself has no
+  caller (editor-only). Runtime never recomputes: the stored caches are what DetectWaterContact
+  uses. No own GetDependencies/OnPostRead export: EmitterTemplate is not a reported dependency.
+- `Invalidate@gCWaterSubZone_PS` is identical-code-folded with unrelated functions; its other
+  callers are not water consumers.
+
+`examples/water_zone_owner_survey GAME` (repeats byte-for-byte; `step2/owners.json`):
+
+| Material | Sets | OnContact | Wade | EmitterTemplate | `eff_env_<m>_*` in library |
+| --- | ---: | --- | --- | --- | --- |
+| water | 15 + 1 | none | true | VFX_EMT_Water_Col_01 (1 set: none) | enter/leave big/medium/small, surf |
+| lava | 15 | OnTouchLava | true | none | enter/leave big/medium/small |
+| fog | 6 | none | false | VFX_EMT_Col_Player_Fog_01 | none (stock names unresolved) |
+
+- Owners: 37 layer entities in 10 level-mesh layers (16 in Levelmesh_Water_Oceanmesh), all
+  with exactly eCMesh_PS + eCIlluminated_PS. DepthRange 200 except the ocean (3000).
+- Emitter: 16 empty, 21 set and all 21 missing (editor cache, respawned at runtime).
+- 77 sub-zones, 4..21 covering points (42 with 4); FaceNormal.y 1.0 in 75, 0.9993 in 1, 0 in 1
+  (that one falls back to Up). In all 77 the stored MinX..MaxZ equal the exact point extents and
+  RadiusOffset/SquareRadius match the point mean / max 2D squared distance within 1e-3:
+  the caches are consistent with FillProperties on the stock data.
+- One set (Dungeon_Blue_02_Rivermesh_01) has no sub-zones: it never produces water contact.
