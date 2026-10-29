@@ -792,6 +792,22 @@
             Native reports unchanged; 497 tests (1 ignored), lib Clippy 29, census example clean.
             Evidence `build/tests/gameplay-map-development/step3/`.
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
+        Split 2026-10-29 like the preceding gameplay sets.
+    - [x] 1 Native project/save wire, version/relevance, registrations and strict read-only schema
+          (including the embedded flight path objects); mounted corpus inspection, typed no-ops and
+          byte-identical document round trips. No edit profile is enabled by schema acceptance.
+          Done (2026-10-29): `tools/check-gameplay-projectile.py` pins 38 sites: type70/v1, OnRead/
+          OnWrite without payload (empty class data), own IsReferencedByTemplate true, inherited save
+          relevance 0, 15 registrations/accessors, gEFlightPathType 0/1, Ballistic 3 / Seeking 1
+          properties with bCObjectBase version 201 and no class data; repeat identical.
+          `projectile::check_projectile_schema`: 4 observed layouts (28 current, 2 without spinning,
+          9 also without DistanceToImpact, 1 also without the sweep pair), all 40 sets accepted,
+          564 typed no-ops, 3092 byte-identical files; survey repeats identical. 2 unit tests, lib
+          Clippy same 29; `notes/gameplay-projectile-review.md`. Edit profile remains None.
+    - [ ] 2 Native consumers (Shoot/OnProcess/hit scripts, GetDependencies, flight path selection,
+          sweep/pivot use), script/effect dependencies and owner survey; repeatable checker and report.
+    - [ ] 3 Choose the donor/presence/value policy with the user after steps 1-2, then implement
+          planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).
   - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).
   - [ ] 2.2j Legacy gCFocus_PS (35 sets, no native ID): read-only schema, no edit profile.

@@ -259,7 +259,11 @@ value/removal/addition probe refuses, staged layer/template saves restore for bo
 repeats byte-for-byte. 497 workspace tests (one ignored), Clippy unchanged at 29. Task 2.2f closes
 as an offline profile; runtime marker persistence and old-save compatibility are not claimed.
 
-Continue task 2.2 with gCProjectile2_PS (2.2g), then remaining gameplay/system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
+Projectile2 (2.2g) step 1 (2026-10-29): native wire pinned (type 70/v1, no class data, not saved,
+embedded flight paths without class data) and a strict read-only schema for four observed
+layouts accepts all 40 sets; no edit profile.
+
+Continue task 2.2 with gCProjectile2_PS (2.2g) step 2 (consumers/owners), then remaining gameplay/system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.
 Physical Door graph/geometry transitions and broader Damage value/script policies remain

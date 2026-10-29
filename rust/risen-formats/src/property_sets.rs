@@ -29,6 +29,7 @@ pub mod inventory;
 pub mod map;
 pub mod npc;
 pub mod party;
+pub mod projectile;
 pub mod script_routine;
 pub mod skills;
 pub mod state_graph;
