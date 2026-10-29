@@ -923,6 +923,26 @@
           set without sub-zones. Reports repeat identically. Details in the review note.
     - [ ] 3 Choose the donor/presence/value policy with the user after steps 1-2, then implement
           planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
+          Accepted by the user (2026-10-29): the recommended narrow replacement profile. Rules:
+          R1 only an existing set in a layer may be replaced (single observed layout, class data
+             `01 00`); adding/removing the set, template owners, presence and mixed edits refuse.
+          R2 editable values: UseWadeMovement canonical bool; DepthRange finite > 0.
+          R3 EffectMaterial exactly one of the stock materials {water, lava, fog} (no trim/case).
+          R4 OnContact absent or the registered stock script OnTouchLava.
+          R5 EmitterTemplate empty or one of the 2 stock emitter templates (VFX_EMT_Water_Col_01,
+             VFX_EMT_Col_Player_Fog_01) resolved by GUID in the mounted templates.
+          R6 frozen: SubZones (geometry caches derived only by editor FillProperties), Emitter
+             (runtime cache; an unchanged missing target is retained), class data, property
+             name/type/version indices.
+          R7 owners: stock signature {eCMesh_PS, eCIlluminated_PS} unchanged; mounted snapshot
+             required; final save rechecks frames/strings/owner/envelope/hierarchy and R1-R6 with
+             freshly resolved emitter templates before backup/write.
+      - [ ] 3a Native/stock pin of the R3-R5 domains (materials, OnTouchLava registration, emitter
+            template GUIDs) and value rules R1-R6 in the library; unit tests.
+      - [ ] 3b Replacement profile, R7 owner guards and final-save hook; layer fixtures.
+      - [ ] 3c Final-save late refusals (frames/owner/strings/templates), actual atomic writes and restores.
+      - [ ] 3d Full mounted operation census/repeat, real layer staged save/restore; spec/proposal/notes
+            update and close 2.2h as an offline profile.
   - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).
   - [ ] 2.2j Legacy gCFocus_PS (35 sets, no native ID): read-only schema, no edit profile.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
