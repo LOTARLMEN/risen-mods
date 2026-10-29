@@ -417,6 +417,134 @@ pub fn check_projectile_values(
     Ok(changed)
 }
 
+/// R6: the 7 sorted peer signatures of the 40 mounted owners (projectile_owner_survey). The owner's
+/// other sets must form exactly one of them and stay unchanged; this authorizes no peer edits.
+pub const PEER_SIGNATURES: [&[&str]; 7] = [
+    &[
+        "eCCollisionShape_PS",
+        "eCIlluminated_PS",
+        "eCMesh_PS",
+        "eCRigidBody_PS",
+        "eCStrip_PS",
+        "gCDamage_PS",
+        "gCEffect_PS",
+        "gCInteraction_PS",
+        "gCItem_PS",
+    ],
+    &["eCIlluminated_PS", "eCMesh_PS", "gCDamage_PS"],
+    &[
+        "eCIlluminated_PS",
+        "eCMesh_PS",
+        "gCDamage_PS",
+        "gCInteraction_PS",
+        "gCItem_PS",
+    ],
+    &["eCStrip_PS", "gCDamage_PS", "gCEffect_PS"],
+    &["gCDamage_PS", "gCEffect_PS"],
+    &["gCDamage_PS", "gCEffect_PS", "gCInteraction_PS"],
+    &["gCEffect_PS"],
+];
+/// Classes of [`PEER_SIGNATURES`], for the generic owner-dependency check.
+pub const PEERS: &[&str] = &[
+    CLASS,
+    "eCCollisionShape_PS",
+    "eCIlluminated_PS",
+    "eCMesh_PS",
+    "eCRigidBody_PS",
+    "eCStrip_PS",
+    "gCDamage_PS",
+    "gCEffect_PS",
+    "gCInteraction_PS",
+    "gCItem_PS",
+];
+
+fn check_signature(entries: &[super::Entry], strings: &[String]) -> Result<()> {
+    let mut peers: Vec<_> = entries
+        .iter()
+        .map(|e| e.object.class(strings))
+        .filter(|c| *c != CLASS)
+        .collect();
+    peers.sort_unstable();
+    if !PEER_SIGNATURES.iter().any(|s| s[..] == peers[..]) {
+        return Err(format!(
+            "{CLASS}: owner peer signature {} is not reviewed",
+            peers.join(",")
+        ));
+    }
+    Ok(())
+}
+
+/// R1/R6/R7 for one owner: replacement of an existing Projectile2 set only.
+#[derive(Debug, Clone)]
+pub(crate) struct SavePolicy {
+    frames: Vec<Vec<u8>>,
+    strings: std::sync::Arc<[String]>,
+    owner_frame: Option<Vec<u8>>,
+    before: PropertyObject,
+}
+impl SavePolicy {
+    pub(super) fn new(
+        before: Option<&super::Entry>,
+        entries: &[super::Entry],
+        strings: &[String],
+        template: bool,
+        library: &super::effect::EffectLibrary,
+    ) -> Result<Self> {
+        let before = before.ok_or_else(|| format!("{CLASS}: adding the set is refused"))?;
+        let after = entries
+            .iter()
+            .find(|e| e.object.class(strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: removing the set is refused"))?;
+        check_projectile_values(&before.object, &after.object, strings, library)?;
+        let mut retained = after.clone();
+        retained.object.body.as_mut().unwrap().props =
+            before.object.body.as_ref().unwrap().props.clone();
+        if retained.bytes(template) != before.bytes(template) {
+            return Err(format!("{CLASS}: replacement changes wrapper/header bytes"));
+        }
+        check_signature(entries, strings)?;
+        Ok(Self {
+            frames: entries.iter().map(|e| e.bytes(template)).collect(),
+            strings: strings.into(),
+            owner_frame: None,
+            before: before.object.clone(),
+        })
+    }
+    pub(crate) fn bind_owner(
+        &mut self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+    ) -> Result<()> {
+        self.owner_frame = Some(index.owner_envelope_frame(key)?);
+        Ok(())
+    }
+    /// R7: frames, string meanings, owner/ancestor envelope and R1–R6 against a fresh library.
+    pub(crate) fn validate(
+        &self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+        library: &super::effect::EffectLibrary,
+    ) -> Result<()> {
+        let (objects, strings, _, frames) = index.authored_owner(key)?;
+        if !strings.starts_with(&self.strings) || frames != self.frames {
+            return Err(format!(
+                "{CLASS}: final save changes planned sets, peer frames or string bindings"
+            ));
+        }
+        let object = objects
+            .iter()
+            .find(|o| o.class(&strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: final save removes the set"))?;
+        check_projectile_values(&self.before, object, &strings, library)?;
+        if self.owner_frame.as_ref() != Some(&index.owner_envelope_frame(key)?) {
+            return Err(format!(
+                "{CLASS}: final save changes owner/ancestor envelope or hierarchy"
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 #[path = "projectile_tests.rs"]
 mod tests;

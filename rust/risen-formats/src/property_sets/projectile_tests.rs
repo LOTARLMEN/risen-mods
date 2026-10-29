@@ -129,7 +129,7 @@ fn body(o: &mut PropertyObject) -> &mut ObjectBody {
 
 #[test]
 fn projectile_observed_layouts_decode_without_changing_bytes() {
-    assert_eq!(super::super::profile(CLASS), None);
+    assert_eq!(super::super::profile(CLASS), Some(false));
     for (layout, fields) in ProjectileLayout::ALL {
         let (o, strings) = fixture(layout);
         let before = bytes(&o);

@@ -329,6 +329,7 @@ pub struct Report {
     routine_policy: Option<script_routine::SavePolicy>,
     effect_policy: Option<effect::SavePolicy>,
     map_policy: Option<map::SavePolicy>,
+    projectile_policy: Option<projectile::SavePolicy>,
     /// Exact name -> target identity dependencies, preserved by the explicit name API.
     pub validated_name_references: BTreeMap<String, crate::references::Key>,
     pub bounds: Option<Bounds>,
@@ -748,8 +749,11 @@ fn prepare(
     if name == map::CLASS {
         map::check_map_schema(&entry.object, &donor.strings)?;
     }
+    if gameplay::projectile(name) {
+        projectile::check_projectile_schema(&entry.object, &donor.strings)?;
+    }
     if !strings.starts_with(&donor.strings) {
-        let mut remap = if gameplay::combat(name) || gameplay::routine(name) || gameplay::effect(name) || gameplay::map(name) {
+        let mut remap = if gameplay::combat(name) || gameplay::routine(name) || gameplay::effect(name) || gameplay::map(name) || gameplay::projectile(name) {
             Remap::with_shared_prefix(strings, &donor.strings)
         } else {
             Remap::new(strings, &donor.strings)
@@ -1092,6 +1096,16 @@ fn edit_entries(
     if map_edit && edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
         return Err("MapInfo/Map: adding/removing the set is refused (R1)".into());
     }
+    let projectile_edit = edits.iter().any(|edit| match edit {
+        Edit::Add(d) | Edit::Replace(d) => gameplay::projectile(d.class_name()),
+        Edit::Remove(c) => gameplay::projectile(c),
+    });
+    if projectile_edit && edits.len() != 1 {
+        return Err("gCProjectile2_PS changes cannot be mixed with other set edits".into());
+    }
+    if projectile_edit && edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
+        return Err("gCProjectile2_PS: adding/removing the set is refused (R1)".into());
+    }
     let mut requested = BTreeSet::new();
     let mut report = Report {
         changes: Vec::new(),
@@ -1116,6 +1130,7 @@ fn edit_entries(
         routine_policy: None,
         effect_policy: None,
         map_policy: None,
+        projectile_policy: None,
         validated_name_references: BTreeMap::new(),
         bounds: None,
         conservative_aggregate_bounds: false,
@@ -1191,6 +1206,9 @@ fn edit_entries(
             if name == map::CLASS {
                 map::check_map_schema(&entries[i].object, strings)?;
             }
+            if gameplay::projectile(name) {
+                projectile::check_projectile_schema(&entries[i].object, strings)?;
+            }
         }
         let before = index.map(|i| entries[i].bytes(template));
         let after = match edit {
@@ -1258,6 +1276,7 @@ fn edit_entries(
         let effect_only = only(gameplay::effect);
         let info_only = only(|c| c == map::INFO_CLASS);
         let map_only = only(|c| c == map::CLASS);
+        let projectile_only = only(gameplay::projectile);
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
                 && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
@@ -1276,6 +1295,7 @@ fn edit_entries(
                 && !(effect_only && effect::PEERS.contains(&name.as_str()))
                 && !(info_only && map::INFO_PEERS.contains(&name.as_str()))
                 && !(map_only && map::MAP_PEERS.contains(&name.as_str()))
+                && !(projectile_only && projectile::PEERS.contains(&name.as_str()))
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -1286,7 +1306,7 @@ fn edit_entries(
             let changed: Vec<_> = report.changes.iter().map(|c| c.class_name.as_str()).collect();
             // Damage includes projectile/system owners without Interaction. Most Doors have
             // no Interaction either. Use their own policy, not unrelated Item/NPC rules.
-            if !only(gameplay::damage_door) && !movement_only && !combat_only && !skills_only && !party_only && !routine_only && !effect_only && !info_only && !map_only {
+            if !only(gameplay::damage_door) && !movement_only && !combat_only && !skills_only && !party_only && !routine_only && !effect_only && !info_only && !map_only && !projectile_only {
                 gameplay::validate_owner(entries, strings, &changed)?;
             }
             if combat_only {
@@ -1320,6 +1340,14 @@ fn edit_entries(
                 let index = scope.index.ok_or("MapInfo/Map edits require a mounted project reference snapshot")?;
                 let before = before_entries.iter().find(|e| e.object.class(strings) == class);
                 report.map_policy = Some(map::SavePolicy::new(class, before, entries, strings, template, index.loc_catalogue()?)?);
+            }
+            if changed.iter().any(|c| gameplay::projectile(c)) {
+                if !projectile_only {
+                    return Err("gCProjectile2_PS changes cannot be mixed with other set edits".into());
+                }
+                let index = scope.index.ok_or("gCProjectile2_PS edits require a mounted project reference snapshot")?;
+                let before = before_entries.iter().find(|e| gameplay::projectile(e.object.class(strings)));
+                report.projectile_policy = Some(projectile::SavePolicy::new(before, entries, strings, template, index.effect_library()?)?);
             }
             if changed.iter().any(|c| gameplay::movement(c)) {
                 if !movement_only {
@@ -1674,6 +1702,9 @@ fn semantic_guard(
     }
     if let Some(policy) = &report.map_policy {
         guard.require_map_policy(index, owner_key, policy.clone())?;
+    }
+    if let Some(policy) = &report.projectile_policy {
+        guard.require_projectile_policy(index, owner_key, policy.clone())?;
     }
     for policy in &report.damage_door_policies {
         if policy.neutral_owner {

@@ -2,7 +2,7 @@
 
 Steam Risen x64 Rev.2045. Step 1 pins the native wire and a strict read-only schema; step 2
 reviews consumers/owners; step 3 implements the narrow replacement policy (R1-R7) accepted by the
-user. No edit profile is enabled until step 3b.
+user. Step 3b enables the Replace-only profile.
 
 ## Step 1: native wire and strict schema (2026-10-29)
 
@@ -119,3 +119,12 @@ No registered name collides with another after case folding.
 legacy `Obj_EVT_Projectile_FireBall_01` (WithoutSweepTest, FlightPathType 1, 3 Fireball scripts)
 and `eff_projectile_Release_MagicMissile_01`. Both reports repeat identically. Evidence:
 `build/tests/gameplay-projectile-development/step3/`.
+
+## Step 3b: replacement profile and guards (2026-10-29)
+
+Replace-only profile: a single `Edit::Replace` of an existing set; add/remove/mixed edits refuse.
+`projectile::SavePolicy` reruns `check_projectile_values` with the mounted effect library,
+requires byte-exact wrappers and an owner whose other sets form one of the 7 stock signatures
+(`PEER_SIGNATURES`). The SaveGuard binds the owner/ancestor envelope and at final save rechecks
+frames, string meanings, values and envelope with a freshly loaded `compiled_effects.bin`.
+Tests: `tests/property_sets/projectile.rs` (layer/template, staged and installed save/restore).

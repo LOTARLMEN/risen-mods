@@ -850,7 +850,18 @@
             template (layout, type 1, 3 scripts) and the test-layer MagicMissile effect. Reports
             repeat identically. 2 new unit tests (12 field acceptances x 3 layouts, 25 refusals,
             legacy no-op and layout change); 99 lib tests (1 ignored), lib Clippy same 29.
-      - [ ] 3b Replacement profile, R6 owner guards and R7 final-save hook; layer/template fixtures.
+      - [x] 3b Replacement profile, R6 owner guards and R7 final-save hook; layer/template fixtures.
+            Done (2026-10-29): Projectile2 Replace-only profile (single edit, shared-prefix string
+            remap, schema checked for donor and recipient); `projectile::SavePolicy` checks R1-R5,
+            byte-exact wrappers and R6: the owner's other sets must form one of the 7 stock
+            `PEER_SIGNATURES` (generic peer list `projectile::PEERS`). Mounted effect library
+            required (`Index::effect_library`); SaveGuard `require_projectile_policy` binds the owner
+            envelope and at final save rechecks frames/strings/R1-R6/envelope with a freshly loaded
+            library (shared with Effect policies). Tests `tests/property_sets/projectile.rs`: all
+            fields on 4 owner signatures/3 layouts, clearing ShootEffect/scripts, 9 value refusals,
+            layout change and legacy layout, add/remove/mixed, 4 owner refusals, missing library;
+            LRENT/TPLE staged and installed save/readback/restore. The generic "not reviewed"
+            removal fixture now uses gCWaterZone_PS. 504 workspace tests (1 ignored), lib Clippy 29.
       - [ ] 3c Final-save late refusals (frames/owner/strings/library), actual atomic writes and restores.
       - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
             spec/proposal/notes update and close 2.2g as an offline profile.

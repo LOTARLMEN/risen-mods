@@ -67,10 +67,13 @@ pub(super) fn effect(class: &str) -> bool {
 pub(super) fn map(class: &str) -> bool {
     class == super::map::INFO_CLASS || class == super::map::CLASS
 }
+pub(super) fn projectile(class: &str) -> bool {
+    class == super::projectile::CLASS
+}
 
 /// Every gameplay class with an enabled edit profile.
 pub(super) fn editable(class: &str) -> bool {
-    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class) || skills(class) || party(class) || routine(class) || effect(class) || map(class)
+    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class) || skills(class) || party(class) || routine(class) || effect(class) || map(class) || projectile(class)
 }
 pub(super) fn dialog_peer(class: &str) -> bool {
     super::dialog::CHARACTER_PEERS.contains(&class)

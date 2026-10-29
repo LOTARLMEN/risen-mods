@@ -976,6 +976,7 @@ impl Index {
             routine_policies: Vec::new(),
             effect_policies: Vec::new(),
             map_policies: Vec::new(),
+            projectile_policies: Vec::new(),
             documents: self
                 .documents
                 .iter()
@@ -1019,8 +1020,16 @@ pub(crate) struct SaveGuard {
     routine_policies: Vec<(Key, crate::property_sets::script_routine::SavePolicy)>,
     effect_policies: Vec<(Key, crate::property_sets::effect::SavePolicy)>,
     map_policies: Vec<(Key, crate::property_sets::map::SavePolicy)>,
+    projectile_policies: Vec<(Key, crate::property_sets::projectile::SavePolicy)>,
 }
 impl SaveGuard {
+    pub(crate) fn require_projectile_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::projectile::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.projectile_policies.push((key, policy));
+        Ok(())
+    }
     pub(crate) fn require_map_policy(&mut self, index: &Index, key: Key,
         mut policy: crate::property_sets::map::SavePolicy) -> Result<()> {
         policy.bind_owner(index, key)?;
@@ -1230,6 +1239,7 @@ impl SaveGuard {
             || !self.routine_policies.is_empty()
             || !self.effect_policies.is_empty()
             || !self.map_policies.is_empty()
+            || !self.projectile_policies.is_empty()
         {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
@@ -1298,11 +1308,14 @@ impl SaveGuard {
             for (key, policy) in &self.routine_policies {
                 policy.validate(&final_index, *key)?;
             }
-            if !self.effect_policies.is_empty() {
+            if !self.effect_policies.is_empty() || !self.projectile_policies.is_empty() {
                 // Library writes are outside document transactions. Re-read the effective
                 // mounted catalogue, not the plan-time cache, before any backup/write.
                 let library = crate::property_sets::effect::EffectLibrary::load(&vfs)?;
                 for (key, policy) in &self.effect_policies {
+                    policy.validate(&final_index, *key, &library)?;
+                }
+                for (key, policy) in &self.projectile_policies {
                     policy.validate(&final_index, *key, &library)?;
                 }
             }
