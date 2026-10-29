@@ -804,8 +804,18 @@
           9 also without DistanceToImpact, 1 also without the sweep pair), all 40 sets accepted,
           564 typed no-ops, 3092 byte-identical files; survey repeats identical. 2 unit tests, lib
           Clippy same 29; `notes/gameplay-projectile-review.md`. Edit profile remains None.
-    - [ ] 2 Native consumers (Shoot/OnProcess/hit scripts, GetDependencies, flight path selection,
+    - [x] 2 Native consumers (Shoot/OnProcess/hit scripts, GetDependencies, flight path selection,
           sweep/pivot use), script/effect dependencies and owner survey; repeatable checker and report.
+          Done (2026-10-29): `check-gameplay-projectile-consumers.py` pins 32 sites: type-70 lookups
+          only in 60 Script.dll PSProjectile wrappers; Shoot shoots only for FlightPathType 0/1;
+          EnableSweepTest picks sweep (SweepTestRadius) or ray; OnIntersect/OnHit scripts run only if
+          registered (else accept hit / stop and deactivate); DistanceToImpact is runtime state;
+          Seeking TargetEntity cleared at init; GetDependencies empty; Script_Game sets StartVelocity,
+          Ballistic Gravity/VelocityLoss and DistanceToImpact at runtime. 3 stock script names
+          unregistered (Fireball_Shoot/OnIntersect/OnHit). `projectile_owner_survey`: 27 item
+          owners, 12 magic/Titan templates, 1 test missile; the only Seeking owner is the legacy
+          Obj_EVT_Projectile_FireBall_01; one unresolved test-layer ShootEffect. Reports repeat
+          identically. Details in `notes/gameplay-projectile-review.md`.
     - [ ] 3 Choose the donor/presence/value policy with the user after steps 1-2, then implement
           planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).

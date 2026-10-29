@@ -52,3 +52,42 @@ empty class data and one of the four observed lists, decodes typed values includ
 domain {0, 1} and both embedded flight path objects (header 201/201, empty class data, exact
 field list). Script/effect names and the seeking target are not resolved. `profile()` stays
 None. Two unit tests cover all four layouts with unchanged bytes and 13 + 12 refusals.
+
+## Step 2: consumers and owners (2026-10-29)
+
+`tools/check-gameplay-projectile-consumers.py` (32 sites, repeat identical; bounded scans):
+
+- Lookups of type 70: Game/Engine/Script_Game 0, Script.dll 60, all in PSProjectile wrappers
+  (22 re-lookups without a local null test). Game.dll drives the set only through its own
+  virtuals (OnProcess, enter/exit range) and the Script.dll wrappers; no direct Game callers.
+- Shoot `0x954170`: FlightPathType value (+0x38) 0 selects Ballistic (+0x40), 1 Seeking
+  (+0x58); any other value returns without shooting. Velocity = forward * StartVelocity;
+  start moved by PivotOffset; ShootScript runs through the proxy; ShootEffect starts by name
+  only when nonempty; a negative PivotOffset re-traces the gap with CheckFlightPath.
+- ProcessSubStep: EnableSweepTest picks CheckFlightPathSweep (radius SweepTestRadius) or the
+  ray CheckFlightPath. CheckFlightPath decrements DistanceToImpact by each step and
+  FindPointOfImpact resets it: runtime state, registered "Not for editing", always 0 in stock.
+- Ray filter `0x953b90`: OnIntersectScript decides a hit; absent/unregistered (IsScriptValid
+  false) accepts. CallHitScript: a valid OnHitScript is tail-called; otherwise the projectile
+  stops at the impact point and deactivates. AttachToBone uses PivotStuckOffset; OnProcess
+  rotates by SpiningSpeed * frame time when EnableSpining, else looks along the velocity.
+- PostInitializeProperties defaults StartVelocity 20, SweepTestRadius 30, EnableSpining false.
+  Seeking PostInitializeProperties clears TargetEntity: an authored target is discarded; the
+  seeking move tolerates a missing target. GetDependencies is empty: ShootEffect and the
+  scripts are not reported as dependencies.
+- Script_Game: 31 functions import PSProjectile; runtime setters only StartVelocity,
+  BallisticVelocityLoss, BallisticGravity and DistanceToImpact (on shot instances).
+- Stock script names vs the ScriptInit table (1238): all registered except `Fireball_Shoot`,
+  `Fireball_OnIntersect`, `Fireball_OnHit`.
+
+`examples/projectile_owner_survey GAME` (repeat identical): 40 owners, 7 peer signatures.
+
+- 27 gCItem_PS owners (arrows/bolts, 17 layer + 10 template; 19 with mesh/collision/rigid
+  body/strip/effect/interaction), 12 non-item templates (magic Fireball/Frost/Missile S0-S2,
+  Titan projectiles/laser, all with gCDamage_PS) and one test layer missile.
+- The only Seeking owner is `Obj_EVT_Projectile_FireBall_01`: WithoutSweepTest layout and the
+  three unregistered scripts, so it shoots with default hit handling only; a legacy event
+  template. ShootEffect resolves in the mounted library for every nonempty name except the
+  test-layer `eff_projectile_Release_MagicMissile_01`.
+- Evidence: `build/tests/gameplay-projectile-development/step2/`. Ammo/spell linkage to the
+  projectile templates (which items/spells spawn which template) is not resolved here.
