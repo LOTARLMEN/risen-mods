@@ -702,7 +702,7 @@
             82f0d68058bc8c1ae9cca57871c3b4bf3a4399998cbb003fab804cc6c630fa35).
             Evidence `build/tests/gameplay-effect-development/step3/`; native reports unchanged,
             486 tests (1 ignored), lib/census/owner Clippy same 29, spec/proposal/notes current.
-  - [ ] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
+  - [x] 2.2f gCMapInfo_PS (103, 177 sets) and gCMap_PS (68, 12 sets, PC_Hero name refs).
         Split 2026-10-28 like the preceding gameplay sets; both classes go through each step.
     - [x] 1 Native project/save wire, version/relevance, registrations and strict read-only schemas
           (including gCMapEntry); mounted corpus inspection, typed no-ops and byte-identical
@@ -728,8 +728,9 @@
           3 test NPCs; Map heights all negative, no zero extent. Reports repeat identically.
           Bitmap/loc/script names are not resolved; runtime marker persistence unproven.
           Details in `notes/gameplay-map-review.md`.
-    - [ ] 3 Choose the donor/presence/value policy with the user after steps 1–2, then implement
+    - [x] 3 Choose the donor/presence/value policy with the user after steps 1–2, then implement
           planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
+          Done (2026-10-29): 3a–3d below; offline profile, no runtime/old-save claim.
           Accepted by the user (2026-10-28): the recommended narrow replacement profile. Rules:
           R1 only an existing set with the reviewed list may be replaced; adding/removing either
              set (map GUI needs Map on map items, markers need MapInfo on the marked entity),
@@ -778,8 +779,18 @@
             staged saves although the plan's cached catalogue still approves; load errors now say
             "MapInfo/Map final save". A string-table write merged into the transaction (changed or
             unchanged) refuses. Restored state saves and restores. Map integration 4/4, lib Clippy 29.
-      - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
+      - [x] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
             spec/proposal/notes update and close 2.2f as an offline profile.
+            Done (2026-10-29): `gameplay_map_check`: 3092 exact sources; all 177 MapInfo (173 layer /
+            4 template) and 12 Map (1 / 11) owners accept exact no-ops and changed all-field
+            replacements; restoring only those payloads recovers every byte. 2 MapInfo / 6 Map value
+            probes and removal refused per owner, 3 additions per class refused. Finding: stock
+            Marker {PC_Hero} (4 owners) failed the generic donor name check even for no-ops; frozen
+            gCMap_PS.Marker names are now skipped there (SavePolicy keeps Marker exact), regression
+            in the 3c fixture. Real staged save/restore for layer/template of both classes; repeat
+            identical (4180 bytes, SHA256 6d69512741f86f5efe1dbb33568600916f6a02b1bb7f90877478d286451cc253).
+            Native reports unchanged; 497 tests (1 ignored), lib Clippy 29, census example clean.
+            Evidence `build/tests/gameplay-map-development/step3/`.
   - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).
   - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).

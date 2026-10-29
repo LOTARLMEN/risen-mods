@@ -101,3 +101,25 @@ existing sets only; no presence edits.
   (`HUD2_Written_ToolTip_Player` x4), Title (6 keys over 12 sets), CanUse (7), bounds and Priority
   is inside the R2–R3 domains. Bitmap names (MapImage/Image/markers) are still not resolved;
   MapImage is limited to the three stock names, Image/DefaultMarkerImage/Marker are frozen.
+
+## Step 3b–3d: profile, final save and mounted census (2026-10-28/29)
+
+- Replace-only profile (`map::SavePolicy`, rules R1–R6 in tasks.md 2.2f): value rules above, Marker/
+  Image/DefaultMarkerImage/metadata/wrappers byte-exact, MapInfo owners with gCNPC_PS or
+  gCAIHelper_FreePoint_PS and the 20 reviewed peer classes, Map owners with gCItem_PS and 7 peers.
+  The final save reloads the localisation catalogue and refuses a transaction that writes
+  `data/compiled/strings`.
+- Mounted finding (3d): every stock Marker is {PC_Hero}, which has 4 owners in the corpus, so the
+  generic donor name-dependency check refused even exact no-op Map replacements. The 3b/3c fixtures
+  had used empty marker lists. Marker names are now skipped by the dependency step for gCMap_PS
+  only; SavePolicy keeps Marker byte-exact, so no changed name can pass. The 3c fixture keeps a
+  {PC_Hero} marker that does not resolve and fails without this rule.
+- `gameplay_map_check GAME [STAGE]`: 3092 exact sources; 177 MapInfo (173 layer / 4 template) and
+  12 Map (1 layer / 11 template) owners all accept exact no-ops and changed all-field replacements
+  (MapInfo 3 fields, Map Title/bounds/CanUse/Priority); restoring only those payloads gives the
+  original bytes. Per owner 2 MapInfo / 6 Map value probes and removal refuse; 3 additions per class
+  refuse. Real staged save/restore for layer and template of both classes. Two runs identical
+  (4180 bytes, SHA256 6d69512741f86f5efe1dbb33568600916f6a02b1bb7f90877478d286451cc253);
+  native checker reports unchanged. Evidence `build/tests/gameplay-map-development/step3/`.
+- Open: bitmap resources are not resolved; runtime marker persistence, in-game map display and
+  old-save compatibility are untested.

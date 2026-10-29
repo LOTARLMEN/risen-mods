@@ -796,6 +796,12 @@ fn prepare(
     }
     let body = entry.object.body.as_mut().unwrap();
     for property in &body.props.list {
+        // gCMap_PS.Marker names (stock {PC_Hero}, one per world/template) are bound at runtime and
+        // ambiguous in the corpus; map::SavePolicy keeps the recipient's Marker byte-exact (R4),
+        // so the retained names are not resolved here.
+        if name == map::CLASS && strings[property.name.0 as usize] == "Marker" {
+            continue;
+        }
         let mut sites = Vec::new();
         crate::strs::whole_value_sites(
             strings,

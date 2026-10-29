@@ -420,11 +420,9 @@ fn map_final_save_refuses_late_owner_changes_and_reloads_the_mounted_catalogue()
     let keys = ["HUD2_Written_Map_Default", "HUD2_Written_ToolTip_Player"];
     for class in [INFO_CLASS, CLASS] {
         let info = class == INFO_CLASS;
-        let (mut stock, mut strings) = fixture(class);
-        if !info {
-            // A PC_Hero marker is a donor name dependency that this minimal tree cannot resolve.
-            body(&mut stock).props.list[0].value = entries(&mut strings, &[], 0);
-        }
+        // The retained {PC_Hero} marker does not resolve in this tree, like the ambiguous mounted
+        // PC_Hero; frozen Marker names are not donor name dependencies.
+        let (stock, mut strings) = fixture(class);
         let mut peer = stock.clone();
         let b = body(&mut peer);
         b.class = intern(&mut strings, if info { "gCNPC_PS" } else { "gCItem_PS" });

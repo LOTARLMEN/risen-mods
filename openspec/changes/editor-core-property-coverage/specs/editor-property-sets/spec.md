@@ -583,3 +583,55 @@ outputs SHALL use their opened virtual source. Library writes SHALL remain outsi
 #### Scenario: Late retained frame or envelope edit
 - **WHEN** the final document changes planned values, peer presence, wrappers, metadata indices, string meanings, owner or ancestor state
 - **THEN** the Effect guard refuses atomically; offline acceptance implies no runtime or old-save compatibility result
+
+### Requirement: MapInfo and Map inspection preserves observed project layouts
+Inspection SHALL accept only the reviewed gCMapInfo_PS v1 (3 fields, u16 1) and gCMap_PS v2
+(8 fields, u16 2) lists with exact envelopes and gCMapEntry elements (u16 201, Entity name proxy,
+Overlay). Marker entity names, bitmap names and localisation keys SHALL NOT be resolved by schema
+acceptance.
+
+#### Scenario: Inspect a stock map item and a quest marker
+- **WHEN** a mounted map item with a {PC_Hero} marker or a FreePoint with MapInfo is inspected
+- **THEN** its typed values decode and an exact no-op writes the original bytes
+
+### Requirement: MapInfo and Map replacements change only reviewed values
+Only an existing set MAY be replaced; adding, removing or mixing with other set edits SHALL refuse.
+A changed MapImage SHALL be a stock marker bitmap, ToolTip empty or a mounted localisation key,
+Title a nonempty mounted key, Priority 0..=2147483647, CanUse absent or a registered CanUse script
+(exact case), and the bounds finite with width > 0 and height < 0. Unchanged stock values SHALL be
+retained without review.
+
+#### Scenario: Change every reviewed map value on a stock item
+- **WHEN** a donor changes Title, both bounds, CanUse and Priority of a mounted map item
+- **THEN** only those five value payloads change and the peers stay exact
+
+#### Scenario: Unknown key, script or bitmap
+- **WHEN** a changed value is an unresolved key, an unregistered or differently cased script, a non-stock MapImage, inverted bounds or a negative Priority
+- **THEN** planning refuses without writing
+
+### Requirement: Map markers and images stay frozen
+Marker, Image, DefaultMarkerImage, property metadata, class data and wrappers SHALL stay byte-exact.
+Frozen Marker names SHALL NOT be treated as donor name dependencies, because stock {PC_Hero} is
+runtime-bound and ambiguous in the mounted corpus.
+
+#### Scenario: Replace a map whose marker names an ambiguous hero
+- **WHEN** a mounted map item with a {PC_Hero} marker is replaced by an exact or value-changed donor
+- **THEN** planning accepts it and the marker bytes stay unchanged; a changed Marker or Image refuses
+
+### Requirement: MapInfo and Map owners remain constrained
+MapInfo replacements SHALL require an owner with gCNPC_PS or gCAIHelper_FreePoint_PS and only the
+reviewed unchanged peers; Map replacements SHALL require gCItem_PS and the reviewed map-item peers.
+
+#### Scenario: Map set on an NPC or MapInfo on an item
+- **WHEN** the owner lacks the required peer or carries an unreviewed one
+- **THEN** planning refuses before any write
+
+### Requirement: Final MapInfo and Map saves recheck planned state and fresh localisation
+Changed plans SHALL require a mounted project snapshot. Before backups/writes, the final composed
+save SHALL retain planned set/peer frames, string meanings, owner/ancestor envelope and hierarchy,
+and recheck the value rules against a freshly loaded localisation catalogue. A transaction that
+also writes compiled string tables SHALL refuse.
+
+#### Scenario: A localisation edit removes a planned key
+- **WHEN** the planned owner is unchanged but its new key, loc.ini or its table is missing at save time
+- **THEN** installed and standalone saves refuse with no backup or output; offline acceptance implies no runtime marker or old-save compatibility result

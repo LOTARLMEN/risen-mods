@@ -248,7 +248,18 @@ three additions refused; real staged layer/template saves restore. 486 workspace
 (one existing ignored), Clippy unchanged at 29; full operation reports repeat byte-for-byte.
 Task 2.2e closes as an offline profile; no runtime or existing-save compatibility result.
 
-Continue task 2.2 with MapInfo/Map (2.2f), then remaining gameplay/system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
+MapInfo/Map (2.2f, 2026-10-28/29): strict read-only schemas for all 177 + 12 sets; consumers,
+owners and loc/CanUse domains pinned by three native checkers. Accepted narrow replacement profile:
+stock MapImage, mounted-loc ToolTip/Title, registered CanUse_Map_* scripts, Priority 0..i32::MAX,
+stock-oriented bounds; Marker/images frozen; NPC/FreePoint and map-item owners only; fresh
+localisation and owner checks at final save. Frozen {PC_Hero} markers are retained without name
+resolution (ambiguous in the corpus). Full census: 3092 exact inputs, all 189 owners accept exact
+no-ops and changed all-field replacements (173 layer / 4 template MapInfo, 1 / 11 Map), every
+value/removal/addition probe refuses, staged layer/template saves restore for both classes; report
+repeats byte-for-byte. 497 workspace tests (one ignored), Clippy unchanged at 29. Task 2.2f closes
+as an offline profile; runtime marker persistence and old-save compatibility are not claimed.
+
+Continue task 2.2 with gCProjectile2_PS (2.2g), then remaining gameplay/system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.
 Physical Door graph/geometry transitions and broader Damage value/script policies remain
