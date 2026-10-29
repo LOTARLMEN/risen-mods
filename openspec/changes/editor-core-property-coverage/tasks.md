@@ -862,7 +862,19 @@
             layout change and legacy layout, add/remove/mixed, 4 owner refusals, missing library;
             LRENT/TPLE staged and installed save/readback/restore. The generic "not reviewed"
             removal fixture now uses gCWaterZone_PS. 504 workspace tests (1 ignored), lib Clippy 29.
-      - [ ] 3c Final-save late refusals (frames/owner/strings/library), actual atomic writes and restores.
+      - [x] 3c Final-save late refusals (frames/owner/strings/library), actual atomic writes and restores.
+            Done (2026-10-29): unit fixture `projectile_final_save_refuses_late_owner_changes_and_
+            reloads_the_mounted_library` (TPLE owner {gCEffect_PS}): 31 late changes - 17 generic
+            (reverted values, peer/own magic, flags, position, name, hierarchy, ancestor, string
+            meaning, class data, removed set/peer, unreviewed peer, duplicate name string, set id,
+            root flags, dropped properties) and 14 Projectile2 values (refused: missing effect,
+            StartVelocity 0, SweepTestRadius < 0, wrong-role/unregistered scripts, FlightPathType,
+            DistanceToImpact, Ballistic header rebinding; allowed-but-unplanned: PivotOffset,
+            EnableSpining, SpiningSpeed, EnableSweepTest, another StartVelocity) refuse both direct
+            validation and real guarded writes with the class name; file unchanged, no backup. A
+            removed planned effect or a missing library refuses installed and staged saves although
+            the plan's cached library still approves. The planned state saves (staged and installed)
+            and restores byte-exact. 100 lib tests (1 ignored), integration 3/3, lib Clippy 29.
       - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
             spec/proposal/notes update and close 2.2g as an offline profile.
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).

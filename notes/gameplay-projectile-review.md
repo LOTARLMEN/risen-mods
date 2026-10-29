@@ -128,3 +128,12 @@ requires byte-exact wrappers and an owner whose other sets form one of the 7 sto
 (`PEER_SIGNATURES`). The SaveGuard binds the owner/ancestor envelope and at final save rechecks
 frames, string meanings, values and envelope with a freshly loaded `compiled_effects.bin`.
 Tests: `tests/property_sets/projectile.rs` (layer/template, staged and installed save/restore).
+
+## Step 3c: final-save late refusals (2026-10-29)
+
+Unit fixture `projectile_final_save_refuses_late_owner_changes_and_reloads_the_mounted_library`:
+31 late document changes (generic owner/frame/string/hierarchy changes and Projectile2 values,
+including R2-allowed but unplanned ones) refuse both `SavePolicy::validate` and a real guarded
+write; the file stays unchanged and no backup is created. Replacing or deleting
+`compiled_effects.bin` after planning refuses installed and staged saves, although the cached
+plan-time library still contains the key. The planned state saves and restores byte-exact.

@@ -625,3 +625,249 @@ fn projectile_values_refuse_out_of_domain_frozen_and_legacy_edits() {
             .contains("property list must stay unchanged")
     );
 }
+
+#[test]
+fn projectile_final_save_refuses_late_owner_changes_and_reloads_the_mounted_library() {
+    use crate::{
+        archive::Archive,
+        lrent::PropertyId,
+        property_sets::effect::tests::library_bytes,
+        references::{Builder, Key, Namespace},
+        tple::{TemplateEntity, TemplateSet, Tple},
+    };
+    let (stock, mut strings) = fixture(ProjectileLayout::Current);
+    // Reviewed signature {gCEffect_PS}; the peer stays an empty retained set.
+    let mut peer = stock.clone();
+    let b = body(&mut peer);
+    b.class = intern(&mut strings, "gCEffect_PS");
+    b.props.list.clear();
+    let entity = |id, objects: Vec<PropertyObject>| TemplateEntity {
+        version: 217,
+        id: PropertyId {
+            guid: [id; 16],
+            extra: 0,
+        },
+        flags: vec![1; 8],
+        ref_template: None,
+        render_alpha: 1.,
+        view_range: 1.,
+        insert_type: 0,
+        name: StrRef(0),
+        position: [0.; 3],
+        rotation: [0., 0., 0., 1.],
+        old_a: vec![],
+        data_changed: 0,
+        old_b: vec![],
+        tail: vec![0, 0, 0, 100],
+        sets: objects
+            .into_iter()
+            .map(|object| TemplateSet {
+                id: object.body.as_ref().unwrap().class_version as _,
+                class: object.body.as_ref().unwrap().class,
+                object,
+                magic: 0xDEADC0DE,
+            })
+            .collect(),
+    };
+    let original = Tple {
+        archive: Archive {
+            version: 1,
+            body: vec![],
+            table_version: 1,
+            strings,
+        },
+        version: 1,
+        entities: vec![entity(1, vec![]), entity(2, vec![stock.clone(), peer])],
+        hierarchy: vec![(0, 1), (-1, -1)],
+    };
+    let mut changed = original.clone();
+    let name = intern(&mut changed.archive.strings, "EFF_NEW");
+    let list = &mut body(&mut changed.entities[1].sets[0].object).props.list;
+    list[8].value = name.0.to_le_bytes().to_vec();
+    list[0].value = float(75.0);
+    let bytes = library_bytes(&["eff_projectile_Release_Arrow_01.xeff", "Eff_New.xeff"]);
+    let library = crate::property_sets::effect::EffectLibrary::parse(&bytes).unwrap();
+    let old = crate::property_sets::template_entries(&original.entities[1].sets);
+    let entries = crate::property_sets::template_entries(&changed.entities[1].sets);
+    let mut policy =
+        SavePolicy::new(old.first(), &entries, changed.strings(), true, &library).unwrap();
+    let index = |t: &Tple| {
+        let mut b = Builder::new();
+        b.add_template("data/common/templates/projectile.tple", t)
+            .unwrap();
+        b.finish()
+    };
+    let key = Key {
+        namespace: Namespace::Template,
+        guid: [2; 16],
+    };
+    policy.bind_owner(&index(&original), key).unwrap();
+    policy.validate(&index(&changed), key, &library).unwrap();
+    let mut unused = changed.clone();
+    unused.archive.strings.push("Unused".into());
+    policy.validate(&index(&unused), key, &library).unwrap();
+    let root = std::env::temp_dir().join(format!(
+        "risen-projectile-atomic-{}",
+        crate::props::format_guid(&crate::lrent::new_guid(), true)
+    ));
+    let path = root.join("data/common/templates/projectile.tple");
+    let lib_path = root.join("data/compiled/library/compiled_effects.bin");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(lib_path.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(root.join("bin")).unwrap();
+    std::fs::write(root.join("bin/mountlist_packed.ini"),
+        "[Root]\nRootPath=..\nNoPhysical=false\n[Packed]\ndata/common/projects\ndata/common/templates\ndata/compiled/library\n").unwrap();
+    std::fs::write(&path, original.write()).unwrap();
+    std::fs::write(&lib_path, &bytes).unwrap();
+    let mut vfs = crate::vfs::GameVfs::open(&root).unwrap();
+    let refs = crate::references::Index::from_vfs(&vfs, "data/common/projects").unwrap();
+    let donor = crate::property_sets::Donor::from_template(&changed, 1, CLASS).unwrap();
+    let plan = crate::property_sets::plan_template_with_name_dependencies(
+        &original,
+        &[crate::property_sets::Edit::Replace(donor)],
+        &mut vfs,
+        &refs,
+        "data/common/templates/projectile.tple",
+    )
+    .unwrap();
+    assert!(refs.effect_library().unwrap().contains("EFF_NEW"));
+    assert_eq!(plan.after_bytes(), changed.write());
+    let script = |late: &mut Tple, index: usize, text: &str| {
+        let s = intern(&mut late.archive.strings, text);
+        body(&mut late.entities[1].sets[0].object).props.list[index].value =
+            [vec![1, 0, 1], s.0.to_le_bytes().to_vec()].concat();
+    };
+    for mode in 0..31 {
+        let mut late = changed.clone();
+        fn list(late: &mut Tple) -> &mut Vec<Property> {
+            &mut body(&mut late.entities[1].sets[0].object).props.list
+        }
+        match mode {
+            0 => late = original.clone(),
+            1 => late.entities[1].sets[1].magic ^= 1,
+            2 => late.entities[1].sets[0].magic ^= 1,
+            3 => late.entities[1].flags[0] ^= 1,
+            4 => late.entities[1].position[1] = 10.,
+            5 => late.entities[1].name = intern(&mut late.archive.strings, "Late"),
+            6 => late.hierarchy = vec![(-1, -1)],
+            7 => late.entities[0].position[1] = 10.,
+            8 => late.archive.strings[name.0 as usize] = "eff_new".into(), // still resolves
+            9 => {
+                let missing = intern(&mut late.archive.strings, "Missing");
+                list(&mut late)[8].value = missing.0.to_le_bytes().to_vec();
+            }
+            10 => list(&mut late)[0].value = float(0.0),
+            11 => list(&mut late)[7].value = float(-1.0),
+            12 => script(&mut late, 9, "Fireball_Shoot"),
+            13 => script(&mut late, 10, "OnHit_Missile"),
+            14 => script(&mut late, 11, "Fireball_OnHit"),
+            15 => list(&mut late)[3].value = [vec![1, 0], 0u32.to_le_bytes().to_vec()].concat(),
+            16 => list(&mut late)[12].value = float(5.0),
+            // Allowed by R2 but not planned: frames must stay exactly planned.
+            17 => list(&mut late)[1].value = float(1.0),
+            18 => list(&mut late)[13].value = vec![0],
+            19 => list(&mut late)[14].value = [float(0.0), float(0.0), float(1.0)].concat(),
+            20 => {
+                let raw = flight_path(&mut late.archive.strings, BALLISTIC_FIELDS, 7);
+                list(&mut late)[4].value = raw;
+            }
+            21 => list(&mut late)[6].value = vec![0],
+            22 => list(&mut late).truncate(13),
+            23 => body(&mut late.entities[1].sets[0].object).data = ClassData::Raw(vec![1, 0]),
+            24 => {
+                late.entities[1].sets.remove(0);
+            }
+            25 => {
+                late.entities[1].sets.remove(1);
+            }
+            26 => {
+                let class = intern(&mut late.archive.strings, "gCItem_PS");
+                late.entities[1].sets[1].class = class;
+                body(&mut late.entities[1].sets[1].object).class = class;
+            }
+            27 => {
+                let duplicate = StrRef(late.archive.strings.len() as u16);
+                late.archive.strings.push("StartVelocity".into());
+                list(&mut late)[0].name = duplicate;
+            }
+            28 => late.entities[1].sets[0].id ^= 1,
+            29 => list(&mut late)[0].value = float(80.0),
+            _ => late.entities[0].flags[0] ^= 1,
+        }
+        let err = policy.validate(&index(&late), key, &library).unwrap_err();
+        assert!(err.contains(CLASS), "late {mode}: {err}");
+        let mut save =
+            crate::document::Plan::write(&root, &path, Some(original.write()), late.write(), false)
+                .unwrap();
+        save.guard_references(plan.reference_guard.clone().unwrap())
+            .unwrap();
+        let err = save.apply().unwrap_err().to_string();
+        assert!(err.contains(CLASS), "late save {mode}: {err}");
+        assert_eq!(std::fs::read(&path).unwrap(), original.write());
+        assert!(!root.join("risen-mods/backup").exists());
+    }
+    // Owner frames remain exactly planned. Only a fresh mounted-library recheck can catch this.
+    let removed = library_bytes(&["eff_projectile_Release_Arrow_01.xeff", "Removed.xeff"]);
+    let removed_library = crate::property_sets::effect::EffectLibrary::parse(&removed).unwrap();
+    assert!(
+        policy
+            .validate(&index(&changed), key, &removed_library)
+            .unwrap_err()
+            .contains("effect library")
+    );
+    for missing in [false, true] {
+        if missing {
+            std::fs::remove_file(&lib_path).unwrap();
+        } else {
+            std::fs::write(&lib_path, &removed).unwrap();
+        }
+        // Prove that the plan's cached library would still approve the target.
+        assert!(refs.effect_library().unwrap().contains("EFF_NEW"));
+        for out in [None, Some(root.join("risen-mods/build/staged/late.tple"))] {
+            let save = plan
+                .save_plan(
+                    &crate::document::Target::file(&vfs, &path, &original.write()),
+                    out.as_deref(),
+                )
+                .unwrap();
+            let err = save.apply().unwrap_err().to_string();
+            assert!(err.to_ascii_lowercase().contains("effect"), "{err}");
+            assert_eq!(std::fs::read(&path).unwrap(), original.write());
+            if let Some(out) = out {
+                assert!(!out.exists());
+            }
+            assert!(!root.join("risen-mods/backup").exists());
+        }
+        std::fs::write(&lib_path, &bytes).unwrap();
+    }
+    // The planned state saves atomically and restores; the restored state saves again.
+    for out in [Some(root.join("risen-mods/build/staged/ok.tple")), None] {
+        let saved = plan
+            .save_plan(
+                &crate::document::Target::file(&vfs, &path, &original.write()),
+                out.as_deref(),
+            )
+            .unwrap()
+            .apply()
+            .unwrap();
+        assert_eq!(
+            std::fs::read(out.as_ref().unwrap_or(&path)).unwrap(),
+            changed.write()
+        );
+        crate::project::restore_documents(&saved.backup.unwrap(), false).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), original.write());
+    }
+    let resolved = std::fs::canonicalize(&root).unwrap();
+    assert_eq!(
+        resolved.parent().unwrap(),
+        std::fs::canonicalize(std::env::temp_dir()).unwrap()
+    );
+    assert!(
+        resolved
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("risen-projectile-atomic-")
+    );
+    std::fs::remove_dir_all(resolved).unwrap();
+}
