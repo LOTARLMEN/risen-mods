@@ -109,3 +109,25 @@ byte-for-byte. Bounded scans, not a full CFG.
   RadiusOffset/SquareRadius match the point mean / max 2D squared distance within 1e-3:
   the caches are consistent with FillProperties on the stock data.
 - One set (Dungeon_Blue_02_Rivermesh_01) has no sub-zones: it never produces water contact.
+
+## Step 3: narrow replacement profile (accepted 2026-10-29)
+
+Rules R1-R7 are listed in the OpenSpec task 2.2h step 3.
+
+### 3a: domains and value rules
+
+- `tools/check-gameplay-waterzone-domain.py --game .. --stock build/tests/gameplay-waterzone-development/step3/value-domain.json --out .../domain.json`:
+  the only stock OnContact name, OnTouchLava, is registered exactly in the Script_Game Script
+  table (1238 names, no case-fold twin); `water_zone::ALLOWED_CONTACT_SCRIPTS`,
+  `ALLOWED_MATERIALS` {fog, lava, water} and the names of `EMITTER_TEMPLATES` equal the stock
+  values of the mounted corpus. Report repeats byte-for-byte.
+- `examples/water_zone_value_domain GAME`: the two R5 GUIDs resolve to
+  `VFX/Emitter/VFX_EMT_Col_Player_Fog_01.tple` and `VFX/WaterEmitter/VFX_EMT_Water_Col_01.tple`;
+  no stock value is outside the R2-R5 domains (DepthRange 200 x36, 3000 x1).
+- `water_zone::check_water_zone_values(before, after, strings, template_resolves)`: schema for
+  both, byte-exact property metadata, per changed field: UseWadeMovement (canonical through the
+  typed decode), DepthRange > 0 (finite through the typed decode), EffectMaterial exact stock
+  material, OnContact absent or OnTouchLava, EmitterTemplate empty or a stock GUID with extra 0
+  that the caller's mounted resolver finds; SubZones/Emitter frozen. Unchanged stock values
+  (non-stock template, missing Emitter) are retained. Two unit tests: all fields, every
+  material, clearing/restoring, retained values; 19 refusals plus an unresolved stock template.

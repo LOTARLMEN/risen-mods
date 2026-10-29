@@ -188,6 +188,99 @@ pub fn check_water_zone_schema(
     Ok(data)
 }
 
+/// R3: the stock EffectMaterial values (exact). Script.dll builds `eff_env_<material>_...` names;
+/// fog has no such effects in the mounted library, like in stock.
+pub const ALLOWED_MATERIALS: [&str; 3] = ["fog", "lava", "water"];
+/// R4: OnContact scripts used in stock and registered in Script_Game (exact case).
+/// Checked natively by tools/check-gameplay-waterzone-domain.py.
+pub const ALLOWED_CONTACT_SCRIPTS: [&str; 1] = ["OnTouchLava"];
+/// R5: the stock emitter templates by GUID (examples/water_zone_value_domain resolves the names).
+pub const EMITTER_TEMPLATES: [(&str, [u8; 16]); 2] = [
+    (
+        "VFX_EMT_Col_Player_Fog_01",
+        [
+            244, 1, 7, 7, 128, 160, 90, 69, 181, 74, 112, 35, 118, 90, 139, 66,
+        ],
+    ),
+    (
+        "VFX_EMT_Water_Col_01",
+        [
+            182, 94, 209, 33, 47, 43, 113, 73, 174, 108, 175, 32, 152, 12, 208, 71,
+        ],
+    ),
+];
+
+/// R1–R6 for one replacement: same layout and byte-exact property metadata (the schema fixes the
+/// layout and class data); UseWadeMovement canonical (typed decode); DepthRange > 0 (finiteness
+/// from the typed decode); EffectMaterial in R3; OnContact absent or in R4; EmitterTemplate empty
+/// or a stock template from R5 with extra 0 that `template_resolves` finds in the mounted
+/// templates. SubZones and Emitter are frozen. Unchanged stock values are retained without
+/// review. Returns the changed fields.
+pub fn check_water_zone_values(
+    before: &PropertyObject,
+    after: &PropertyObject,
+    strings: &[String],
+    template_resolves: &dyn Fn(&PropertyId) -> bool,
+) -> Result<Vec<&'static str>> {
+    let _ = check_water_zone_schema(before, strings)?;
+    let new = check_water_zone_schema(after, strings)?;
+    let (old_props, new_props) = (
+        &before.body.as_ref().unwrap().props.list,
+        &after.body.as_ref().unwrap().props.list,
+    );
+    let mut changed = Vec::new();
+    for (index, (a, b)) in old_props.iter().zip(new_props).enumerate() {
+        let field = FIELDS[index].0;
+        if a.name != b.name || a.ty != b.ty || a.version != b.version {
+            return Err(format!(
+                "{CLASS}: {field} property metadata must stay byte-exact"
+            ));
+        }
+        if a.value == b.value {
+            continue;
+        }
+        changed.push(field);
+        match field {
+            "UseWadeMovement" => {}
+            "DepthRange" if new.depth_range <= 0.0 => {
+                return Err(format!("{CLASS}: DepthRange must be > 0"));
+            }
+            "DepthRange" => {}
+            "EffectMaterial" if !ALLOWED_MATERIALS.contains(&new.effect_material.as_str()) => {
+                return Err(format!(
+                    "{CLASS}: EffectMaterial {:?} is not a stock material (exact)",
+                    new.effect_material
+                ));
+            }
+            "EffectMaterial" => {}
+            "OnContact" => match &new.on_contact {
+                Some(name) if !ALLOWED_CONTACT_SCRIPTS.contains(&name.as_str()) => {
+                    return Err(format!(
+                        "{CLASS}: OnContact {name:?} is not a registered stock contact script (exact case)"
+                    ));
+                }
+                _ => {}
+            },
+            "EmitterTemplate" => {
+                if let Some(id) = &new.emitter_template {
+                    if id.extra != 0 || !EMITTER_TEMPLATES.iter().any(|(_, g)| *g == id.guid) {
+                        return Err(format!(
+                            "{CLASS}: EmitterTemplate is not a stock emitter template"
+                        ));
+                    }
+                    if !template_resolves(id) {
+                        return Err(format!(
+                            "{CLASS}: EmitterTemplate does not resolve in the mounted templates"
+                        ));
+                    }
+                }
+            }
+            _ => return Err(format!("{CLASS}: {field} is frozen by the narrow policy")),
+        }
+    }
+    Ok(changed)
+}
+
 #[cfg(test)]
 #[path = "water_zone_tests.rs"]
 mod tests;

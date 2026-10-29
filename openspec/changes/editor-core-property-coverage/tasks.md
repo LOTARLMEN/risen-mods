@@ -937,8 +937,18 @@
           R7 owners: stock signature {eCMesh_PS, eCIlluminated_PS} unchanged; mounted snapshot
              required; final save rechecks frames/strings/owner/envelope/hierarchy and R1-R6 with
              freshly resolved emitter templates before backup/write.
-      - [ ] 3a Native/stock pin of the R3-R5 domains (materials, OnTouchLava registration, emitter
+      - [x] 3a Native/stock pin of the R3-R5 domains (materials, OnTouchLava registration, emitter
             template GUIDs) and value rules R1-R6 in the library; unit tests.
+            Done (2026-10-29): `tools/check-gameplay-waterzone-domain.py`: OnTouchLava registered
+            exactly among 1238 Script_Game Script names (no case-fold twin); `water_zone::
+            ALLOWED_CONTACT_SCRIPTS` (1), `ALLOWED_MATERIALS` (fog/lava/water) and the names of
+            `EMITTER_TEMPLATES` (2) equal the mounted corpus via `--stock`. `water_zone_value_domain`:
+            both R5 GUIDs resolve to their named templates, no stock value outside the domains.
+            `check_water_zone_values`: byte-exact metadata, DepthRange > 0, exact stock material,
+            OnContact absent/OnTouchLava, EmitterTemplate empty or a stock GUID (extra 0) found by
+            the caller's mounted resolver; SubZones/Emitter frozen; unchanged stock values kept.
+            2 new unit tests (all fields, 19 refusals, unresolved stock template); 104 lib tests
+            (1 ignored), lib Clippy same 29, examples clean; reports repeat identically.
       - [ ] 3b Replacement profile, R7 owner guards and final-save hook; layer fixtures.
       - [ ] 3c Final-save late refusals (frames/owner/strings/templates), actual atomic writes and restores.
       - [ ] 3d Full mounted operation census/repeat, real layer staged save/restore; spec/proposal/notes

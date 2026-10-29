@@ -204,3 +204,191 @@ fn water_zone_schema_refuses_unreviewed_headers_lists_class_data_and_sub_zone_wi
     let error = check_water_zone_schema(&o, &strings).unwrap_err();
     assert!(error.contains("CoveringPoint header"), "{error}");
 }
+
+fn index(strings: &[String], o: &PropertyObject, name: &str) -> usize {
+    o.body
+        .as_ref()
+        .unwrap()
+        .props
+        .list
+        .iter()
+        .position(|p| strings[p.name.0 as usize] == name)
+        .unwrap()
+}
+fn set_raw(o: &mut PropertyObject, strings: &[String], name: &str, raw: Vec<u8>) {
+    let at = index(strings, o, name);
+    body(o).props.list[at].value = raw;
+}
+fn set_string(o: &mut PropertyObject, strings: &mut Vec<String>, name: &str, text: &str) {
+    let s = intern(strings, text).0.to_le_bytes().to_vec();
+    set_raw(o, strings, name, s);
+}
+fn set_script(o: &mut PropertyObject, strings: &mut Vec<String>, text: Option<&str>) {
+    let raw = match text {
+        Some(text) => [
+            vec![1, 0, 1],
+            intern(strings, text).0.to_le_bytes().to_vec(),
+        ]
+        .concat(),
+        None => vec![1, 0, 0],
+    };
+    set_raw(o, strings, "OnContact", raw);
+}
+fn template(guid: [u8; 16], extra: u32) -> Vec<u8> {
+    [vec![1, 0, 1], guid.to_vec(), extra.to_le_bytes().to_vec()].concat()
+}
+const WATER: [u8; 16] = EMITTER_TEMPLATES[1].1;
+const FOG: [u8; 16] = EMITTER_TEMPLATES[0].1;
+fn mounted(id: &PropertyId) -> bool {
+    id.guid == WATER || id.guid == FOG
+}
+
+#[test]
+fn water_zone_values_accept_reviewed_replacements_and_retain_unchanged_stock_values() {
+    let (before, mut strings) = fixture();
+    assert_eq!(
+        check_water_zone_values(&before, &before, &strings, &mounted).unwrap(),
+        Vec::<&str>::new()
+    );
+    let mut after = before.clone();
+    set_raw(&mut after, &strings, "UseWadeMovement", vec![0]);
+    set_raw(&mut after, &strings, "DepthRange", floats(&[3000.0]));
+    set_string(&mut after, &mut strings, "EffectMaterial", "water");
+    set_script(&mut after, &mut strings, None);
+    set_raw(&mut after, &strings, "EmitterTemplate", template(WATER, 0));
+    assert_eq!(
+        check_water_zone_values(&before, &after, &strings, &mounted).unwrap(),
+        [
+            "UseWadeMovement",
+            "EffectMaterial",
+            "DepthRange",
+            "OnContact",
+            "EmitterTemplate"
+        ]
+    );
+    // Every material, the stock script back, the fog template and clearing the template.
+    for material in ALLOWED_MATERIALS {
+        let mut m = before.clone();
+        set_string(&mut m, &mut strings, "EffectMaterial", material);
+        check_water_zone_values(&before, &m, &strings, &mounted).unwrap();
+    }
+    let mut back = after.clone();
+    set_script(&mut back, &mut strings, Some("OnTouchLava"));
+    set_raw(&mut back, &strings, "EmitterTemplate", template(FOG, 0));
+    assert_eq!(
+        check_water_zone_values(&after, &back, &strings, &mounted).unwrap(),
+        ["OnContact", "EmitterTemplate"]
+    );
+    let mut cleared = before.clone();
+    set_raw(&mut cleared, &strings, "EmitterTemplate", proxy(None));
+    assert_eq!(
+        check_water_zone_values(&before, &cleared, &strings, &mounted).unwrap(),
+        ["EmitterTemplate"]
+    );
+    // The fixture's non-stock template [7; 16] and a set (missing) Emitter are retained unchanged.
+    let (mut stock, strings) = fixture();
+    set_raw(&mut stock, &strings, "Emitter", proxy(Some(9)));
+    let mut edited = stock.clone();
+    set_raw(&mut edited, &strings, "DepthRange", floats(&[150.0]));
+    assert_eq!(
+        check_water_zone_values(&stock, &edited, &strings, &|_| false).unwrap(),
+        ["DepthRange"]
+    );
+}
+
+#[test]
+fn water_zone_values_refuse_out_of_domain_frozen_and_unresolved_edits() {
+    type Mutate = fn(&mut PropertyObject, &mut Vec<String>);
+    let cases: &[(Mutate, &str)] = &[
+        (
+            |o, s| set_raw(o, s, "DepthRange", floats(&[0.0])),
+            "DepthRange must be > 0",
+        ),
+        (
+            |o, s| set_raw(o, s, "DepthRange", floats(&[-1.0])),
+            "DepthRange must be > 0",
+        ),
+        (
+            |o, s| set_raw(o, s, "DepthRange", floats(&[f32::NAN])),
+            "nonfinite",
+        ),
+        (
+            |o, s| set_raw(o, s, "DepthRange", floats(&[f32::INFINITY])),
+            "nonfinite",
+        ),
+        (
+            |o, s| set_raw(o, s, "UseWadeMovement", vec![2]),
+            "noncanonical",
+        ),
+        (
+            |o, s| set_string(o, s, "EffectMaterial", "Water"),
+            "not a stock material",
+        ),
+        (
+            |o, s| set_string(o, s, "EffectMaterial", " water"),
+            "not a stock material",
+        ),
+        (
+            |o, s| set_string(o, s, "EffectMaterial", "mud"),
+            "not a stock material",
+        ),
+        (
+            |o, s| set_string(o, s, "EffectMaterial", ""),
+            "not a stock material",
+        ),
+        (|o, s| set_script(o, s, Some("ontouchlava")), "OnContact"),
+        (
+            |o, s| set_script(o, s, Some("OnEnterWater_Player")),
+            "OnContact",
+        ),
+        (|o, s| set_script(o, s, Some("OnTouchLava ")), "OnContact"),
+        (
+            |o, s| set_raw(o, s, "EmitterTemplate", template([8; 16], 0)),
+            "not a stock emitter template",
+        ),
+        (
+            |o, s| set_raw(o, s, "EmitterTemplate", template(WATER, 1)),
+            "not a stock emitter template",
+        ),
+        (
+            |o, s| set_raw(o, s, "Emitter", proxy(Some(3))),
+            "Emitter is frozen",
+        ),
+        (
+            |o, s| set_raw(o, s, "SubZones", sub_zones(&[sub_zone(201, &[], 1)])),
+            "SubZones is frozen",
+        ),
+        (
+            |o, s| {
+                let at = index(s, o, "DepthRange");
+                s.push("DepthRange".into());
+                body(o).props.list[at].name = StrRef((s.len() - 1) as u16);
+            },
+            "metadata must stay byte-exact",
+        ),
+        (
+            |o, _| {
+                body(o).props.list.pop();
+            },
+            "property list",
+        ),
+        (
+            |o, _| body(o).data = ClassData::Raw(vec![2, 0]),
+            "class data",
+        ),
+    ];
+    for (i, (mutate, expected)) in cases.iter().enumerate() {
+        let (before, mut strings) = fixture();
+        let mut after = before.clone();
+        mutate(&mut after, &mut strings);
+        let error = check_water_zone_values(&before, &after, &strings, &mounted).unwrap_err();
+        assert!(error.contains(expected), "case {i} {expected}: {error}");
+    }
+    // A stock template GUID that the mounted templates do not resolve.
+    let (before, strings) = fixture();
+    let mut after = before.clone();
+    set_raw(&mut after, &strings, "EmitterTemplate", template(FOG, 0));
+    let error =
+        check_water_zone_values(&before, &after, &strings, &|id| id.guid == WATER).unwrap_err();
+    assert!(error.contains("does not resolve"), "{error}");
+}
