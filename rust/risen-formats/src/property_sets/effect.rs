@@ -372,4 +372,4 @@ impl SavePolicy {
 
 #[cfg(test)]
 #[path = "effect_tests.rs"]
-mod tests;
+pub(super) mod tests;

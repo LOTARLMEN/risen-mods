@@ -836,7 +836,20 @@
              template is refused by R1/R5.
           R7 mounted snapshot required; final save rechecks frames/string meanings/owner/ancestor
              envelope/hierarchy and R1-R6 with a fresh mounted effect library before backup/write.
-      - [ ] 3a Native pin of the R4 script domains; value rules R1-R5 in the library; unit tests.
+      - [x] 3a Native pin of the R4 script domains; value rules R1-R5 in the library; unit tests.
+            Done (2026-10-29): `tools/check-gameplay-projectile-domain.py` derives per role the stock
+            names registered in the Script_Game Script table (1238, exact case, no case-fold
+            collisions) and compares them with generated `projectile::ALLOWED_{SHOOT,INTERSECT,HIT}_
+            SCRIPTS` (1/3/12); the only refused stock names are the 3 Fireball_* scripts; `--stock`
+            proves its stock lists equal the corpus. `check_projectile_values`: same non-legacy
+            layout, byte-exact metadata, StartVelocity/SweepTestRadius > 0 (finiteness from the typed
+            decode), Ballistic only its 3 floats (re-encode must give the new bytes), ShootEffect
+            empty or `EffectLibrary::contains` (lowercase key, no trim), scripts absent or in the
+            role list; FlightPathType/Seeking/DistanceToImpact frozen; unchanged stock values kept.
+            `projectile_value_domain`: 40 sets, outside the domains only the legacy Seeking event
+            template (layout, type 1, 3 scripts) and the test-layer MagicMissile effect. Reports
+            repeat identically. 2 new unit tests (12 field acceptances x 3 layouts, 25 refusals,
+            legacy no-op and layout change); 99 lib tests (1 ignored), lib Clippy same 29.
       - [ ] 3b Replacement profile, R6 owner guards and R7 final-save hook; layer/template fixtures.
       - [ ] 3c Final-save late refusals (frames/owner/strings/library), actual atomic writes and restores.
       - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;

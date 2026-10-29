@@ -1,6 +1,7 @@
-//! Observed gCProjectile2_PS project payloads (OpenSpec 2.2g step 1): strict read-only schema.
-//! Native evidence: tools/check-gameplay-projectile.py, notes/gameplay-projectile-review.md.
-//! Script, effect and target names are not resolved; nothing here approves an edit.
+//! Observed gCProjectile2_PS project payloads (OpenSpec 2.2g): strict read-only schema and the
+//! narrow value rules. Native evidence: tools/check-gameplay-projectile*.py,
+//! notes/gameplay-projectile-review.md. Schema acceptance resolves no names; value rules resolve
+//! only ShootEffect library keys and the R4 script lists. Seeking targets are never resolved.
 use crate::{
     lrent::PropertyId,
     props::{ClassData, PropertyObject},
@@ -221,7 +222,11 @@ pub fn check_projectile_schema(
             }
             ("FlightPathBallistic", value) => {
                 match flight_path(&value, BALLISTIC_CLASS, BALLISTIC_FIELDS)?[..] {
-                    [Value::Float(velocity_loss), Value::Float(deactivation_velocity), Value::Float(gravity)] => {
+                    [
+                        Value::Float(velocity_loss),
+                        Value::Float(deactivation_velocity),
+                        Value::Float(gravity),
+                    ] => {
                         data.ballistic = Ballistic {
                             velocity_loss: *velocity_loss,
                             deactivation_velocity: *deactivation_velocity,
@@ -251,6 +256,165 @@ pub fn check_projectile_schema(
     }
     super::validate_object(object, strings)?;
     Ok(data)
+}
+
+/// Rule R4 script names (tasks.md 2.2g step 3): the stock names of each role that the Script_Game
+/// ScriptInit Script table registers, exact case (QueryScript compares exactly). Generated and
+/// compared with the native census by tools/check-gameplay-projectile-domain.py (`--print-rust`);
+/// do not edit by hand.
+pub const ALLOWED_SHOOT_SCRIPTS: [&str; 1] = ["OnShoot_Base"];
+pub const ALLOWED_INTERSECT_SCRIPTS: [&str; 3] =
+    ["OnIntersect_Arrow", "OnIntersect_Base", "OnIntersect_Magic"];
+pub const ALLOWED_HIT_SCRIPTS: [&str; 12] = [
+    "Arrow_OnHit",
+    "OnGnomeProjectileHit",
+    "OnHitFireball_S0",
+    "OnHitFireball_S1",
+    "OnHitFireball_S2",
+    "OnHitFrost_S0",
+    "OnHitFrost_S1",
+    "OnHitFrost_S2",
+    "OnHitTitanLaserBeam",
+    "OnHitTitanProjectile",
+    "OnHitTitanProjectileStone",
+    "OnHit_Missile",
+];
+
+fn layout_fields(layout: ProjectileLayout) -> &'static [(&'static str, &'static str)] {
+    ProjectileLayout::ALL
+        .iter()
+        .find(|(l, _)| *l == layout)
+        .unwrap()
+        .1
+}
+
+/// R5 for the embedded Ballistic object: re-encoding the old object with only the three new
+/// floats must give the new bytes, so headers, field metadata and string bindings stay exact.
+fn check_ballistic_bytes(
+    before: &crate::props::Property,
+    after: &crate::props::Property,
+    strings: &[String],
+) -> Result<()> {
+    let (Ok(Value::Object(mut expected)), Ok(Value::Object(new))) =
+        (before.typed(strings), after.typed(strings))
+    else {
+        return Err(format!("{CLASS}: FlightPathBallistic is not an object"));
+    };
+    for (name, _) in BALLISTIC_FIELDS {
+        *expected.get_mut(name).map_err(|e| e.to_string())? =
+            new.get(name).map_err(|e| e.to_string())?.clone();
+    }
+    let mut property = before.clone();
+    let mut pool = strings.to_vec();
+    property
+        .set_typed(&mut pool, &Value::Object(expected), None)
+        .map_err(|e| format!("{CLASS}: FlightPathBallistic: {e}"))?;
+    if property.value != after.value || pool.len() != strings.len() {
+        return Err(format!(
+            "{CLASS}: FlightPathBallistic header/property bytes must stay exact"
+        ));
+    }
+    Ok(())
+}
+
+fn check_script(
+    field: &str,
+    old: &Option<String>,
+    new: &Option<String>,
+    allowed: &[&str],
+) -> Result<()> {
+    match new {
+        Some(name) if old != new && !allowed.contains(&name.as_str()) => Err(format!(
+            "{CLASS}: {field} {name:?} is not a registered stock script of this role (exact case)"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// R1–R5 for one replacement: same non-legacy layout and byte-exact property metadata; StartVelocity
+/// and SweepTestRadius > 0 (finiteness of every float comes from the typed decode); Ballistic may
+/// change only its three floats; ShootEffect empty or a key of the mounted effect library
+/// (lowercase ASCII match like eCDocObject::GetFileKey, no trimming); scripts absent or in the R4
+/// role lists. FlightPathType, FlightPathSeeking and DistanceToImpact are frozen. Unchanged stock
+/// values (e.g. an unresolved ShootEffect) are retained without review. Returns the changed fields.
+pub fn check_projectile_values(
+    before: &PropertyObject,
+    after: &PropertyObject,
+    strings: &[String],
+    library: &super::effect::EffectLibrary,
+) -> Result<Vec<&'static str>> {
+    let old = check_projectile_schema(before, strings)?;
+    let new = check_projectile_schema(after, strings)?;
+    if old.layout != new.layout {
+        return Err(format!(
+            "{CLASS}: the property list must stay unchanged (adding/removing properties is refused)"
+        ));
+    }
+    if old.layout == ProjectileLayout::WithoutSweepTest {
+        return Err(format!(
+            "{CLASS}: the legacy layout without the sweep test is not editable"
+        ));
+    }
+    let fields = layout_fields(old.layout);
+    let (old_props, new_props) = (
+        &before.body.as_ref().unwrap().props.list,
+        &after.body.as_ref().unwrap().props.list,
+    );
+    let mut changed = Vec::new();
+    for (index, (a, b)) in old_props.iter().zip(new_props).enumerate() {
+        let field = fields[index].0;
+        if a.name != b.name || a.ty != b.ty || a.version != b.version {
+            return Err(format!(
+                "{CLASS}: {field} property metadata must stay byte-exact"
+            ));
+        }
+        if a.value == b.value {
+            continue;
+        }
+        changed.push(field);
+        match field {
+            "StartVelocity" if new.start_velocity <= 0.0 => {
+                return Err(format!("{CLASS}: StartVelocity must be > 0"));
+            }
+            "SweepTestRadius" if new.sweep_test_radius.is_some_and(|r| r <= 0.0) => {
+                return Err(format!("{CLASS}: SweepTestRadius must be > 0"));
+            }
+            "StartVelocity" | "SweepTestRadius" | "PivotOffset" | "PivotStuckOffset"
+            | "EnableSweepTest" | "EnableSpining" | "SpiningSpeed" => {}
+            "FlightPathBallistic" => check_ballistic_bytes(a, b, strings)?,
+            "ShootEffect" => {
+                if old.shoot_effect != new.shoot_effect
+                    && !new.shoot_effect.is_empty()
+                    && !library.contains(&new.shoot_effect)
+                {
+                    return Err(format!(
+                        "{CLASS}: ShootEffect {:?} is not in the effect library",
+                        new.shoot_effect
+                    ));
+                }
+            }
+            "ShootScript" => check_script(
+                field,
+                &old.shoot_script,
+                &new.shoot_script,
+                &ALLOWED_SHOOT_SCRIPTS,
+            )?,
+            "OnIntersectScript" => check_script(
+                field,
+                &old.on_intersect_script,
+                &new.on_intersect_script,
+                &ALLOWED_INTERSECT_SCRIPTS,
+            )?,
+            "OnHitScript" => check_script(
+                field,
+                &old.on_hit_script,
+                &new.on_hit_script,
+                &ALLOWED_HIT_SCRIPTS,
+            )?,
+            _ => return Err(format!("{CLASS}: {field} is frozen by the narrow policy")),
+        }
+    }
+    Ok(changed)
 }
 
 #[cfg(test)]

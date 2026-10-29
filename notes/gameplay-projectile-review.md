@@ -1,7 +1,8 @@
 # gCProjectile2_PS review (OpenSpec 2.2g)
 
 Steam Risen x64 Rev.2045. Step 1 pins the native wire and a strict read-only schema; step 2
-reviews consumers/owners; step 3 chooses an edit policy with the user. No edit profile yet.
+reviews consumers/owners; step 3 implements the narrow replacement policy (R1-R7) accepted by the
+user. No edit profile is enabled until step 3b.
 
 ## Step 1: native wire and strict schema (2026-10-29)
 
@@ -91,3 +92,30 @@ None. Two unit tests cover all four layouts with unchanged bytes and 13 + 12 ref
   test-layer `eff_projectile_Release_MagicMissile_01`.
 - Evidence: `build/tests/gameplay-projectile-development/step2/`. Ammo/spell linkage to the
   projectile templates (which items/spells spawn which template) is not resolved here.
+
+## Step 3a: value domains and rules (2026-10-29)
+
+`tools/check-gameplay-projectile-domain.py --game .. --stock <value-domain.json> --out ...`
+(`--print-rust` prints the constants): per role the allowed names are the stock names that the
+Script_Game ScriptInit Script table registers, exact case: ShootScript `OnShoot_Base`;
+OnIntersectScript `OnIntersect_Arrow/_Base/_Magic`; OnHitScript the 12 registered stock names.
+Refused stock names are exactly `Fireball_Shoot/_OnIntersect/_OnHit` (legacy event template).
+No registered name collides with another after case folding.
+
+`projectile::check_projectile_values(before, after, strings, library)`:
+
+- R1: both sides decode in the same layout; WithoutSweepTest refuses even a no-op; property
+  name/type/version stay byte-exact (a duplicate string binding refuses).
+- R2: StartVelocity and SweepTestRadius > 0; every float/vector is finite because the typed
+  decode refuses nonfinite values; bools canonical. FlightPathBallistic may change only its
+  three floats: re-encoding the old object with the new floats must reproduce the new bytes.
+- R3: a changed ShootEffect is empty or a key of the mounted effect library
+  (`EffectLibrary::contains`: lowercase ASCII key, no trimming or extension stripping).
+- R4: a changed script is absent or in the role's `ALLOWED_*_SCRIPTS`.
+- R5: FlightPathType, FlightPathSeeking and DistanceToImpact refuse any byte change.
+- Unchanged stock values (the unresolved test-layer ShootEffect, the Fireball scripts) are kept.
+
+`examples/projectile_value_domain GAME`: 818 effect keys, 40 sets; outside the domains only the
+legacy `Obj_EVT_Projectile_FireBall_01` (WithoutSweepTest, FlightPathType 1, 3 Fireball scripts)
+and `eff_projectile_Release_MagicMissile_01`. Both reports repeat identically. Evidence:
+`build/tests/gameplay-projectile-development/step3/`.

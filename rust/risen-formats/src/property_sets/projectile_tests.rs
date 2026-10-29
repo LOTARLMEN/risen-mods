@@ -43,6 +43,11 @@ fn flight_path(strings: &mut Vec<String>, fields: &[(&str, &str)], which: usize)
         1 => list[0].version = 29,
         2 => list.push(list[0].clone()),
         3 => list[0].ty = intern(strings, "int"),
+        // Same field name bound to a duplicate string: the schema accepts, the bytes differ.
+        7 => {
+            strings.push(fields[0].0.into());
+            list[0].name = StrRef((strings.len() - 1) as u16);
+        }
         _ => {}
     }
     let mut w = Writer::default();
@@ -238,4 +243,385 @@ fn projectile_schema_refuses_unreviewed_headers_lists_values_and_flight_paths() 
             );
         }
     }
+}
+
+fn library() -> crate::property_sets::effect::EffectLibrary {
+    let titles = ["eff_projectile_Release_Arrow_01.xeff", "Eff_New.xeff"];
+    crate::property_sets::effect::EffectLibrary::parse(
+        &crate::property_sets::effect::tests::library_bytes(&titles),
+    )
+    .unwrap()
+}
+fn index(o: &PropertyObject, strings: &[String], name: &str) -> usize {
+    o.body
+        .as_ref()
+        .unwrap()
+        .props
+        .list
+        .iter()
+        .position(|p| strings[p.name.0 as usize] == name)
+        .unwrap()
+}
+fn set(o: &mut PropertyObject, strings: &mut Vec<String>, name: &str, value: Value) {
+    let at = index(o, strings, name);
+    body(o).props.list[at]
+        .set_typed(strings, &value, None)
+        .unwrap();
+}
+fn set_raw(o: &mut PropertyObject, strings: &[String], name: &str, raw: Vec<u8>) {
+    let at = index(o, strings, name);
+    body(o).props.list[at].value = raw;
+}
+fn set_ballistic(o: &mut PropertyObject, strings: &mut Vec<String>, field: &str, v: f32) {
+    let at = index(o, strings, "FlightPathBallistic");
+    let Value::Object(mut ballistic) = body(o).props.list[at].typed(strings).unwrap() else {
+        unreachable!()
+    };
+    *ballistic.get_mut(field).unwrap() = Value::Float(v);
+    body(o).props.list[at]
+        .set_typed(strings, &Value::Object(ballistic), None)
+        .unwrap();
+}
+
+#[test]
+fn projectile_values_accept_reviewed_replacements_in_non_legacy_layouts() {
+    let library = library();
+    for layout in [
+        ProjectileLayout::Current,
+        ProjectileLayout::WithoutSpining,
+        ProjectileLayout::WithoutDistanceToImpact,
+    ] {
+        let (before, mut strings) = fixture(layout);
+        assert_eq!(
+            check_projectile_values(&before, &before, &strings, &library).unwrap(),
+            Vec::<&str>::new()
+        );
+        let mut after = before.clone();
+        set(
+            &mut after,
+            &mut strings,
+            "StartVelocity",
+            Value::Float(75.0),
+        );
+        set(&mut after, &mut strings, "PivotOffset", Value::Float(10.0));
+        set(
+            &mut after,
+            &mut strings,
+            "PivotStuckOffset",
+            Value::Float(-5.0),
+        );
+        for field in ["VelocityLoss", "DeactivationVelocity", "Gravity"] {
+            set_ballistic(&mut after, &mut strings, field, -2.5);
+        }
+        set(
+            &mut after,
+            &mut strings,
+            "EnableSweepTest",
+            Value::Bool(false),
+        );
+        set(
+            &mut after,
+            &mut strings,
+            "SweepTestRadius",
+            Value::Float(12.5),
+        );
+        set(
+            &mut after,
+            &mut strings,
+            "ShootEffect",
+            Value::String("EFF_NEW".into()),
+        );
+        set(
+            &mut after,
+            &mut strings,
+            "ShootScript",
+            Value::StringProxy(None),
+        );
+        set(
+            &mut after,
+            &mut strings,
+            "OnIntersectScript",
+            Value::StringProxy(Some("OnIntersect_Magic".into())),
+        );
+        set(
+            &mut after,
+            &mut strings,
+            "OnHitScript",
+            Value::StringProxy(Some("OnHit_Missile".into())),
+        );
+        let mut expected = vec![
+            "StartVelocity",
+            "PivotOffset",
+            "PivotStuckOffset",
+            "FlightPathBallistic",
+            "EnableSweepTest",
+            "SweepTestRadius",
+            "ShootEffect",
+            "ShootScript",
+            "OnIntersectScript",
+            "OnHitScript",
+        ];
+        if layout == ProjectileLayout::Current {
+            set(
+                &mut after,
+                &mut strings,
+                "EnableSpining",
+                Value::Bool(false),
+            );
+            set(
+                &mut after,
+                &mut strings,
+                "SpiningSpeed",
+                Value::Vector3([-1.0, 0.0, 9.5]),
+            );
+            expected.extend(["EnableSpining", "SpiningSpeed"]);
+        }
+        assert_eq!(
+            check_projectile_values(&before, &after, &strings, &library).unwrap(),
+            expected,
+            "{layout:?}"
+        );
+        // Clearing ShootEffect is allowed.
+        let mut cleared = before.clone();
+        set(
+            &mut cleared,
+            &mut strings,
+            "ShootEffect",
+            Value::String(String::new()),
+        );
+        assert_eq!(
+            check_projectile_values(&before, &cleared, &strings, &library).unwrap(),
+            ["ShootEffect"]
+        );
+    }
+    // An unchanged unresolved stock ShootEffect and unregistered stock scripts are retained.
+    let (mut before, mut strings) = fixture(ProjectileLayout::Current);
+    set(
+        &mut before,
+        &mut strings,
+        "ShootEffect",
+        Value::String("eff_missing".into()),
+    );
+    set(
+        &mut before,
+        &mut strings,
+        "OnHitScript",
+        Value::StringProxy(Some("Fireball_OnHit".into())),
+    );
+    let mut after = before.clone();
+    set(&mut after, &mut strings, "StartVelocity", Value::Float(1.0));
+    assert_eq!(
+        check_projectile_values(&before, &after, &strings, &library).unwrap(),
+        ["StartVelocity"]
+    );
+}
+
+#[test]
+fn projectile_values_refuse_out_of_domain_frozen_and_legacy_edits() {
+    let library = library();
+    type Mutate = fn(&mut PropertyObject, &mut Vec<String>);
+    let cases: &[(Mutate, &str)] = &[
+        (
+            |o, s| set(o, s, "StartVelocity", Value::Float(0.0)),
+            "StartVelocity must be > 0",
+        ),
+        (
+            |o, s| set(o, s, "StartVelocity", Value::Float(-20.0)),
+            "StartVelocity must be > 0",
+        ),
+        (
+            |o, s| set_raw(o, s, "StartVelocity", float(f32::NAN)),
+            "nonfinite",
+        ),
+        (
+            |o, s| set_raw(o, s, "PivotOffset", float(f32::INFINITY)),
+            "nonfinite",
+        ),
+        (
+            |o, s| set(o, s, "SweepTestRadius", Value::Float(0.0)),
+            "SweepTestRadius must be > 0",
+        ),
+        (
+            |o, s| set(o, s, "SweepTestRadius", Value::Float(-1.0)),
+            "SweepTestRadius must be > 0",
+        ),
+        (
+            |o, s| {
+                set_raw(
+                    o,
+                    s,
+                    "SpiningSpeed",
+                    [float(0.0), float(f32::NAN), float(0.0)].concat(),
+                )
+            },
+            "nonfinite",
+        ),
+        (
+            |o, s| set_raw(o, s, "EnableSpining", vec![2]),
+            "noncanonical",
+        ),
+        (
+            |o, s| set(o, s, "ShootEffect", Value::String("eff_missing".into())),
+            "not in the effect library",
+        ),
+        (
+            |o, s| set(o, s, "ShootEffect", Value::String(" eff_new".into())),
+            "not in the effect library",
+        ),
+        (
+            |o, s| set(o, s, "ShootEffect", Value::String("eff_new.xeff".into())),
+            "not in the effect library",
+        ),
+        (
+            |o, s| {
+                set(
+                    o,
+                    s,
+                    "ShootScript",
+                    Value::StringProxy(Some("Fireball_Shoot".into())),
+                )
+            },
+            "ShootScript",
+        ),
+        (
+            |o, s| {
+                set(
+                    o,
+                    s,
+                    "ShootScript",
+                    Value::StringProxy(Some("onshoot_base".into())),
+                )
+            },
+            "ShootScript",
+        ),
+        (
+            |o, s| {
+                set(
+                    o,
+                    s,
+                    "ShootScript",
+                    Value::StringProxy(Some("OnIntersect_Base".into())),
+                )
+            },
+            "ShootScript",
+        ),
+        (
+            |o, s| {
+                set(
+                    o,
+                    s,
+                    "OnIntersectScript",
+                    Value::StringProxy(Some("Fireball_OnIntersect".into())),
+                )
+            },
+            "OnIntersectScript",
+        ),
+        (
+            |o, s| {
+                set(
+                    o,
+                    s,
+                    "OnIntersectScript",
+                    Value::StringProxy(Some("Arrow_OnHit".into())),
+                )
+            },
+            "OnIntersectScript",
+        ),
+        (
+            |o, s| {
+                set(
+                    o,
+                    s,
+                    "OnHitScript",
+                    Value::StringProxy(Some("Fireball_OnHit".into())),
+                )
+            },
+            "OnHitScript",
+        ),
+        (
+            |o, s| {
+                set(
+                    o,
+                    s,
+                    "OnHitScript",
+                    Value::StringProxy(Some("OnShoot_Base".into())),
+                )
+            },
+            "OnHitScript",
+        ),
+        (
+            |o, s| {
+                set(
+                    o,
+                    s,
+                    "OnHitScript",
+                    Value::StringProxy(Some("Arrow_OnHit ".into())),
+                )
+            },
+            "OnHitScript",
+        ),
+        (
+            |o, s| {
+                set_raw(
+                    o,
+                    s,
+                    "FlightPathType",
+                    [vec![1, 0], 0u32.to_le_bytes().to_vec()].concat(),
+                )
+            },
+            "FlightPathType is frozen",
+        ),
+        (
+            |o, s| set(o, s, "DistanceToImpact", Value::Float(5.0)),
+            "DistanceToImpact is frozen",
+        ),
+        (
+            |o, s| {
+                let raw = flight_path(s, SEEKING_FIELDS, 7);
+                set_raw(o, s, "FlightPathSeeking", raw)
+            },
+            "FlightPathSeeking is frozen",
+        ),
+        (
+            |o, s| {
+                let raw = flight_path(s, BALLISTIC_FIELDS, 7);
+                set_raw(o, s, "FlightPathBallistic", raw)
+            },
+            "FlightPathBallistic header/property bytes",
+        ),
+        (
+            |o, s| {
+                let at = index(o, s, "StartVelocity");
+                s.push("StartVelocity".into());
+                body(o).props.list[at].name = StrRef((s.len() - 1) as u16);
+            },
+            "metadata must stay byte-exact",
+        ),
+        (
+            |o, _| body(o).props.list.truncate(13),
+            "property list must stay unchanged",
+        ),
+    ];
+    for (i, (mutate, expected)) in cases.iter().enumerate() {
+        let (before, mut strings) = fixture(ProjectileLayout::Current);
+        let mut after = before.clone();
+        mutate(&mut after, &mut strings);
+        let error = check_projectile_values(&before, &after, &strings, &library).unwrap_err();
+        assert!(error.contains(expected), "case {i} {expected}: {error}");
+    }
+    // The legacy layout refuses even a no-op; changing the layout refuses in both directions.
+    let (legacy, strings) = fixture(ProjectileLayout::WithoutSweepTest);
+    assert!(
+        check_projectile_values(&legacy, &legacy, &strings, &library)
+            .unwrap_err()
+            .contains("legacy layout")
+    );
+    let (current, strings) = fixture(ProjectileLayout::Current);
+    let mut shorter = current.clone();
+    body(&mut shorter).props.list.truncate(13);
+    assert!(
+        check_projectile_values(&shorter, &current, &strings, &library)
+            .unwrap_err()
+            .contains("property list must stay unchanged")
+    );
 }

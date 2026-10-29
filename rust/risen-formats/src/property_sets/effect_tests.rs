@@ -148,7 +148,7 @@ fn effect_unreviewed_envelopes_lists_and_malformed_values_refuse_unchanged() {
     );
 }
 
-pub(super) fn library_bytes(titles: &[&str]) -> Vec<u8> {
+pub(in crate::property_sets) fn library_bytes(titles: &[&str]) -> Vec<u8> {
     let (mut object, mut strings) = fixture(CURRENT_FIELDS);
     body(&mut object).class = intern(&mut strings, "gCEffectCommandSequence2");
     body(&mut object).props.list.clear();
