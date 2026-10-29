@@ -648,17 +648,23 @@ schema acceptance.
 - **THEN** its typed values decode and an exact no-op writes the original bytes
 
 ### Requirement: Projectile2 replacements change only reviewed values
-Only an existing set in a non-legacy layout MAY be replaced with the same property list; adding,
-removing, adding properties, mixing with other set edits and any edit of the WithoutSweepTest
-layout SHALL refuse. StartVelocity and SweepTestRadius SHALL be finite and > 0; PivotOffset,
-PivotStuckOffset, SpiningSpeed and the three Ballistic floats finite; bools canonical. A changed
-ShootEffect SHALL be empty or a key of the mounted effect library (lowercase match, no trimming);
-a changed script SHALL be absent or a registered stock name of the same role (generated from the
-Script_Game census). Unchanged stock values SHALL be retained without review.
+Only an existing set MAY be replaced with the same property list; adding, removing, adding
+properties and mixing with other set edits SHALL refuse. StartVelocity and SweepTestRadius SHALL be
+finite and > 0; PivotOffset, PivotStuckOffset, SpiningSpeed and the three Ballistic floats finite;
+bools canonical. Unchanged stock values SHALL be retained without review.
 
 #### Scenario: Change the reviewed flight values of a stock arrow
 - **WHEN** a donor changes velocity, pivots, sweep flag, Ballistic gravity, ShootEffect and OnHitScript
 - **THEN** only those value payloads change and the peers stay exact
+
+### Requirement: Projectile2 effect and script names resolve against mounted data
+A changed ShootEffect SHALL be empty or a key of the mounted effect library (lowercase match, no
+trimming); a changed script SHALL be absent or a registered stock name of the same role, generated
+from the Script_Game census.
+
+#### Scenario: Use a crossbow release effect and a missile hit script
+- **WHEN** a donor sets a mounted effect key and a registered OnHit stock script
+- **THEN** planning accepts it; a differently cased or unregistered script refuses
 
 #### Scenario: Unknown effect, unregistered script or frozen flight path
 - **WHEN** a changed value is an unresolved effect, an unregistered or wrong-role script, a changed FlightPathType or DistanceToImpact
