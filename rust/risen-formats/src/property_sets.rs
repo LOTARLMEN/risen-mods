@@ -33,6 +33,7 @@ pub mod projectile;
 pub mod script_routine;
 pub mod skills;
 pub mod state_graph;
+pub mod water_zone;
 pub use gameplay::{
     check_base_schema, check_lock_schema, interaction_script_names, inventory_scripts,
     lock_combination_count, state_graph_script_entities, state_graph_scripts,

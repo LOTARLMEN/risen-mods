@@ -274,7 +274,11 @@ refuses, staged layer/template saves restore; report repeats byte-for-byte. 504 
 (one ignored), Clippy unchanged at 29. Task 2.2g closes as an offline profile; runtime flight and
 old-save compatibility are not claimed.
 
-Continue task 2.2 with gCWaterZone_PS (2.2h), then the remaining system-owner sets (2.2i) and legacy gCFocus_PS (2.2j). Preserve fail-closed actor/geometry dependencies; do not
+WaterZone (2.2h) step 1 (2026-10-29): native wire pinned (type 91/v79, class data u16 1, not
+saved, not template-referenced; sub-zones are bCObjectBase v201 with their own payload) and a
+strict read-only schema for the single observed layout accepts all 37 layer sets; no edit profile.
+
+Continue task 2.2 with gCWaterZone_PS (2.2h) step 2 (consumers/owners), then the remaining system-owner sets (2.2i) and legacy gCFocus_PS (2.2j). Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.
 Physical Door graph/geometry transitions and broader Damage value/script policies remain

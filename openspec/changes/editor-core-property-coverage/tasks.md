@@ -888,6 +888,26 @@
             Native step 1/2 reports unchanged; 504 tests (1 ignored), lib Clippy 29, census example
             clean. Evidence `build/tests/gameplay-projectile-development/step3/`.
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).
+        Split 2026-10-29 like the preceding gameplay sets.
+    - [x] 1 Native project/save wire, version/relevance, registrations and strict read-only schema
+          (including the embedded sub-zone payload); mounted corpus inspection, typed no-ops and
+          byte-identical document round trips. No edit profile is enabled by schema acceptance.
+          Done (2026-10-29): `tools/check-gameplay-waterzone.py` pins 41 sites: type91/v79, OnWrite
+          stores and writes u16 1 (OnRead reads it unchecked into +0x58), own IsReferencedByTemplate
+          false, inherited save relevance 0, 7 + 8 registrations/offsets (proxies via Set*),
+          defaults wade/"water"/200, GetEmitter -> CreateEmitter; gCWaterSubZone_PS v201 with its
+          own payload (CoveringPoint u8 1 + always-read u32 count); repeat identical.
+          `water_zone::check_water_zone_schema`: one layout, class data `01 00`, raw sub-zone wire
+          (v201, CoveringPoint u8 1), native sub-zone names; all 37 sets (layers only) accepted,
+          259 typed no-ops, 3092 byte-identical files; survey repeats identical. 2 unit tests, 102
+          lib tests (1 ignored), property_sets 98, lib Clippy same 29;
+          `notes/gameplay-waterzone-review.md`. Edit profile remains None.
+    - [ ] 2 Native consumers (OnTouch/OnUntouch/OnIntersect and OnContact script, wade movement,
+          EffectMaterial use, Create/Destroy/CreateEmitter, navigation admin registration,
+          GetBoundary/sub-zone tests), material/template/emitter dependencies and owner survey;
+          repeatable checker and report.
+    - [ ] 3 Choose the donor/presence/value policy with the user after steps 1-2, then implement
+          planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
   - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).
   - [ ] 2.2j Legacy gCFocus_PS (35 sets, no native ID): read-only schema, no edit profile.
 - [ ] 2.3 Physics classes (collider/rigid body sets; native scale limits from `notes/geometry-placement.md`).
