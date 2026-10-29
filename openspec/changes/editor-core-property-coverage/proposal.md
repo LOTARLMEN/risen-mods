@@ -263,9 +263,18 @@ Projectile2 (2.2g) step 1 (2026-10-29): native wire pinned (type 70/v1, no class
 embedded flight paths without class data) and a strict read-only schema for four observed
 layouts accepts all 40 sets; no edit profile. Step 2: consumers/owners pinned (flight path
 selection, sweep/script handling, runtime-only DistanceToImpact and Seeking target, empty
-GetDependencies, 3 unregistered scripts on the legacy Seeking event template).
+GetDependencies, 3 unregistered scripts on the legacy Seeking event template). Step 3 (accepted
+narrow replacement profile): non-legacy layouts only; positive velocity/sweep radius, finite pivots,
+spin and Ballistic floats; ShootEffect from the mounted effect library; scripts from generated
+per-role registered stock lists; FlightPathType/Seeking/DistanceToImpact frozen; 7 stock owner
+signatures; fresh library and owner checks at final save. Full census: 3092 exact inputs, all 40
+owners accept exact no-ops, 39 accept changed replacements (18 layer / 21 template; the legacy
+WithoutSweepTest template refuses), every effect/script/FlightPathType/removal/addition probe
+refuses, staged layer/template saves restore; report repeats byte-for-byte. 504 workspace tests
+(one ignored), Clippy unchanged at 29. Task 2.2g closes as an offline profile; runtime flight and
+old-save compatibility are not claimed.
 
-Continue task 2.2 with gCProjectile2_PS (2.2g) step 3a (narrow replacement policy accepted 2026-10-29, rules in tasks.md), then remaining gameplay/system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
+Continue task 2.2 with gCWaterZone_PS (2.2h), then the remaining system-owner sets (2.2i) and legacy gCFocus_PS (2.2j). Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.
 Physical Door graph/geometry transitions and broader Damage value/script policies remain

@@ -791,7 +791,7 @@
             identical (4180 bytes, SHA256 6d69512741f86f5efe1dbb33568600916f6a02b1bb7f90877478d286451cc253).
             Native reports unchanged; 497 tests (1 ignored), lib Clippy 29, census example clean.
             Evidence `build/tests/gameplay-map-development/step3/`.
-  - [ ] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
+  - [x] 2.2g gCProjectile2_PS (type 70, 40 sets, no class data).
         Split 2026-10-29 like the preceding gameplay sets.
     - [x] 1 Native project/save wire, version/relevance, registrations and strict read-only schema
           (including the embedded flight path objects); mounted corpus inspection, typed no-ops and
@@ -816,8 +816,9 @@
           owners, 12 magic/Titan templates, 1 test missile; the only Seeking owner is the legacy
           Obj_EVT_Projectile_FireBall_01; one unresolved test-layer ShootEffect. Reports repeat
           identically. Details in `notes/gameplay-projectile-review.md`.
-    - [ ] 3 Choose the donor/presence/value policy with the user after steps 1-2, then implement
+    - [x] 3 Choose the donor/presence/value policy with the user after steps 1-2, then implement
           planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
+          Done (2026-10-29): 3a-3d below; offline profile, no runtime/old-save claim.
           Accepted by the user (2026-10-29): the recommended narrow replacement profile. Rules:
           R1 only an existing set in a non-legacy layout (Current, WithoutSpining,
              WithoutDistanceToImpact) may be replaced; adding/removing the set, adding missing
@@ -875,8 +876,17 @@
             removed planned effect or a missing library refuses installed and staged saves although
             the plan's cached library still approves. The planned state saves (staged and installed)
             and restores byte-exact. 100 lib tests (1 ignored), integration 3/3, lib Clippy 29.
-      - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
+      - [x] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
             spec/proposal/notes update and close 2.2g as an offline profile.
+            Done (2026-10-29): `gameplay_projectile_check`: 3092 exact sources; all 40 owners (18 layer /
+            22 template) accept exact no-ops; 39 accept a changed replacement of StartVelocity,
+            pivots, EnableSweepTest, Ballistic Gravity, ShootEffect and OnHitScript, and restoring only
+            those payloads recovers every byte; the legacy WithoutSweepTest template refuses.
+            Unknown-effect, unregistered-script, FlightPathType and removal probes refuse per owner, 3
+            additions refused. Real staged save/restore for a layer and a template; repeat identical
+            (2491 bytes, SHA256 843032c51363d7f5103e85591488ddf6af5ba935e515c20ef5a08b08807b6234).
+            Native step 1/2 reports unchanged; 504 tests (1 ignored), lib Clippy 29, census example
+            clean. Evidence `build/tests/gameplay-projectile-development/step3/`.
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).
   - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).
   - [ ] 2.2j Legacy gCFocus_PS (35 sets, no native ID): read-only schema, no edit profile.

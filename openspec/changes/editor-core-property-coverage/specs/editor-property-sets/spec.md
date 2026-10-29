@@ -635,3 +635,56 @@ also writes compiled string tables SHALL refuse.
 #### Scenario: A localisation edit removes a planned key
 - **WHEN** the planned owner is unchanged but its new key, loc.ini or its table is missing at save time
 - **THEN** installed and standalone saves refuse with no backup or output; offline acceptance implies no runtime marker or old-save compatibility result
+
+### Requirement: Projectile2 inspection preserves observed project layouts
+Inspection SHALL accept only the reviewed gCProjectile2_PS v1 header with empty class data, one of
+the four observed property lists (Current, WithoutSpining, WithoutDistanceToImpact,
+WithoutSweepTest) and exact embedded gCFlightPathBallistic/gCFlightPathSeeking objects (version
+201, empty class data, exact fields). Script, effect and target names SHALL NOT be resolved by
+schema acceptance.
+
+#### Scenario: Inspect a stock arrow and the legacy event projectile
+- **WHEN** a mounted arrow item or the legacy Seeking event template is inspected
+- **THEN** its typed values decode and an exact no-op writes the original bytes
+
+### Requirement: Projectile2 replacements change only reviewed values
+Only an existing set in a non-legacy layout MAY be replaced with the same property list; adding,
+removing, adding properties, mixing with other set edits and any edit of the WithoutSweepTest
+layout SHALL refuse. StartVelocity and SweepTestRadius SHALL be finite and > 0; PivotOffset,
+PivotStuckOffset, SpiningSpeed and the three Ballistic floats finite; bools canonical. A changed
+ShootEffect SHALL be empty or a key of the mounted effect library (lowercase match, no trimming);
+a changed script SHALL be absent or a registered stock name of the same role (generated from the
+Script_Game census). Unchanged stock values SHALL be retained without review.
+
+#### Scenario: Change the reviewed flight values of a stock arrow
+- **WHEN** a donor changes velocity, pivots, sweep flag, Ballistic gravity, ShootEffect and OnHitScript
+- **THEN** only those value payloads change and the peers stay exact
+
+#### Scenario: Unknown effect, unregistered script or frozen flight path
+- **WHEN** a changed value is an unresolved effect, an unregistered or wrong-role script, a changed FlightPathType or DistanceToImpact
+- **THEN** planning refuses without writing
+
+### Requirement: Projectile2 flight path selection and runtime state stay frozen
+FlightPathType, FlightPathSeeking, DistanceToImpact, property metadata, embedded headers, class
+data and wrappers SHALL stay byte-exact; the legacy WithoutSweepTest layout SHALL refuse every edit.
+
+#### Scenario: Switch an arrow to the seeking flight path
+- **WHEN** a donor changes FlightPathType, the Seeking target or DistanceToImpact
+- **THEN** planning refuses without writing
+
+### Requirement: Projectile2 owners remain constrained
+Replacements SHALL require that the other sets of the owner form one of the seven reviewed stock
+peer signatures and stay unchanged.
+
+#### Scenario: Projectile on an NPC
+- **WHEN** the owner carries an unreviewed peer or a combination not seen in stock
+- **THEN** planning refuses before any write
+
+### Requirement: Final Projectile2 saves recheck planned state and a fresh effect library
+Changed plans SHALL require a mounted project snapshot. Before backups/writes, the final composed
+save SHALL retain planned set/peer frames, string meanings, owner/ancestor envelope and hierarchy,
+and recheck the value rules against a freshly loaded effect library.
+
+#### Scenario: The effect library loses a planned effect
+- **WHEN** the planned owner is unchanged but its new ShootEffect or the library is missing at save time
+- **THEN** installed and standalone saves refuse with no backup or output; offline acceptance implies no runtime flight or old-save compatibility result

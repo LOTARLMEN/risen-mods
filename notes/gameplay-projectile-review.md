@@ -137,3 +137,14 @@ including R2-allowed but unplanned ones) refuse both `SavePolicy::validate` and 
 write; the file stays unchanged and no backup is created. Replacing or deleting
 `compiled_effects.bin` after planning refuses installed and staged saves, although the cached
 plan-time library still contains the key. The planned state saves and restores byte-exact.
+
+## Step 3d: mounted census and closure (2026-10-29)
+
+`examples/gameplay_projectile_check GAME [STAGE]` (repeat identical, 2491 bytes): 3092 exact
+sources; all 40 owners accept exact no-ops; 39 accept a changed replacement (StartVelocity, both
+pivots, EnableSweepTest, Ballistic Gravity, ShootEffect, OnHitScript) and restoring only those
+payloads recovers every byte; the legacy `Obj_EVT_Projectile_FireBall_01` template refuses.
+Unknown-effect, unregistered-script, FlightPathType and removal probes refuse for every owner;
+three additions refuse. A layer and a template save to a stage and restore. Native step 1/2
+reports are unchanged. 2.2g closes as an offline profile: no runtime flight, hit-script or
+old-save compatibility result is claimed.
