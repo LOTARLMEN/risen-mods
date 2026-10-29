@@ -265,7 +265,7 @@ layouts accepts all 40 sets; no edit profile. Step 2: consumers/owners pinned (f
 selection, sweep/script handling, runtime-only DistanceToImpact and Seeking target, empty
 GetDependencies, 3 unregistered scripts on the legacy Seeking event template).
 
-Continue task 2.2 with gCProjectile2_PS (2.2g) step 3 (edit policy with the user), then remaining gameplay/system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
+Continue task 2.2 with gCProjectile2_PS (2.2g) step 3a (narrow replacement policy accepted 2026-10-29, rules in tasks.md), then remaining gameplay/system-owner sets. Preserve fail-closed actor/geometry dependencies; do not
 claim unreviewed actor construction/removal or close 2.2 from replacement-only evidence.
 Details: `notes/gameplay-character-movement-review.md`.
 Physical Door graph/geometry transitions and broader Damage value/script policies remain

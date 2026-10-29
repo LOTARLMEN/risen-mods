@@ -818,6 +818,29 @@
           identically. Details in `notes/gameplay-projectile-review.md`.
     - [ ] 3 Choose the donor/presence/value policy with the user after steps 1-2, then implement
           planners, mounted final-save guards, refusal fixtures and full operation census/repeat.
+          Accepted by the user (2026-10-29): the recommended narrow replacement profile. Rules:
+          R1 only an existing set in a non-legacy layout (Current, WithoutSpining,
+             WithoutDistanceToImpact) may be replaced; adding/removing the set, adding missing
+             properties, presence and mixed edits refuse; WithoutSweepTest is legacy and refused.
+          R2 editable values: StartVelocity finite > 0; PivotOffset, PivotStuckOffset and Ballistic
+             VelocityLoss/DeactivationVelocity/Gravity finite; SweepTestRadius finite > 0;
+             EnableSweepTest/EnableSpining canonical bools; SpiningSpeed finite vector.
+          R3 ShootEffect empty or an exact-lowercase key of the mounted effect library (no trim);
+             an unchanged stock unresolved name is retained without repair.
+          R4 scripts absent or a registered Script name used in stock for the same role: Shoot
+             {OnShoot_Base}, Intersect {OnIntersect_Arrow, OnIntersect_Base, OnIntersect_Magic},
+             OnHit the 12 registered stock names; generated from the native census, not by hand.
+          R5 frozen: FlightPathType (0 Ballistic), FlightPathSeeking, DistanceToImpact (runtime),
+             property name/type/version indices, embedded headers, class data and wrappers.
+          R6 owners: the 7 stock peer signatures, peers retained unchanged; the legacy Seeking event
+             template is refused by R1/R5.
+          R7 mounted snapshot required; final save rechecks frames/string meanings/owner/ancestor
+             envelope/hierarchy and R1-R6 with a fresh mounted effect library before backup/write.
+      - [ ] 3a Native pin of the R4 script domains; value rules R1-R5 in the library; unit tests.
+      - [ ] 3b Replacement profile, R6 owner guards and R7 final-save hook; layer/template fixtures.
+      - [ ] 3c Final-save late refusals (frames/owner/strings/library), actual atomic writes and restores.
+      - [ ] 3d Full mounted operation census/repeat, real layer/template staged save/restore;
+            spec/proposal/notes update and close 2.2g as an offline profile.
   - [ ] 2.2h gCWaterZone_PS (type 91, 37 layer sets, 42 refs).
   - [ ] 2.2i System owners: gCClock_PS, gCGameScript_PS, gCSectorPersistence_PS (5 sets each).
   - [ ] 2.2j Legacy gCFocus_PS (35 sets, no native ID): read-only schema, no edit profile.
