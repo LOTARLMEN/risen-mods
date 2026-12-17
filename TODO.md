@@ -653,13 +653,26 @@ Can mods add their own lines to the game's character / attributes screen (e.g. "
       false -> log "not lootable"
 
 
-- [ ] (2026-10-22, crash in user's game, AutoLoot 0.8.1 installed 10-14) Access violation reading 0x4 in
-      Script.dll Entity::GetDistanceTo (+0x20cd81 -> GetDirectionTo +0x20cfd6 -> +0x2371c9) called from
-      `CollectNearby` (autoloot.dll+0x6420, main.cpp) via the window procedure (+0x7705, key/RMB path), during a
-      fight with Karlans right after a reload after death. A non-null entry of the interaction list has no
-      position/geometry (rbx=0). Fix: skip entries that are dead/being removed or lack geometry before
-      GetDistanceTo (check exports for a cheap validity test). Evidence: build/tests/name-trace-ingame-1/
-      (exception log, RisenMods.log). name_trace was loaded but not in the stack.
+<a id="loot-scan"></a>
+
+### Priority crash review (2026-12-17)
+
+- [x] 5.13a Guard the AutoLoot radius scan and diagnostic scan before distance calls (2026-12-17).
+      Version 0.8.2 checks type and scene identity. Simulated stale and duplicate candidates passed.
+      Testlevel_Plane picked up two items across separate scans. See [trace](notes/crash-diagnostics.md#loot-scan).
+- [ ] 5.13a1 Verify the user's 2026-10-22 combat case after reloading, with body loot both off and on.
+      The 0.8.1 stack identifies the automatic tick. The candidate type and removal cause remain unknown.
+- [ ] 5.13b Check both loot modes when scripts change a body, chest or inventory.
+      Version 0.8.2 passed simulated removal during plunder, corpse transfer, combat and knockout.
+      Keep the in-game check open.
+      Test dead monsters, knocked-out NPCs, quest stacks, a drawn weapon and held QuickLoot.
+      Check target identity after script calls and before later inventory or position reads.
+      Verify that each eligible stack transfers once and depleted targets cause no further access.
+- [x] 5.13c Replace address-only state in `g_seen`, `g_wasLocked` and `g_looted` with stable identities.
+      Version 0.8.2 uses copied GUIDs and clears state on observed loads and stale ticks.
+      Address reuse, loading and delayed messages passed `tools/check-autoloot.bat` (2026-12-17).
+- [ ] 5.13c1 Verify a reload of the same save with the same IDs in game.
+      Check plunder retries, previously locked chests and moving ground items.
 
 ## Stage 5.14 — "Slash and Craft" mode: attributes grow from combat (user's idea 2026-10-12, big, own sessions)
 Inspired by the "New Balance" mod for Gothic 2 Night of the Raven. Part of character growth comes from fighting:
