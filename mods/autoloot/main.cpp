@@ -6,11 +6,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <unordered_map>
+#include <map>
+#include <set>
 #include <vector>
 
 #include "common.h"
 #include "game.h"
+#include "identity.h"
 #include "focus_name.h"
 #include "hub_client.h"
 
@@ -200,6 +202,7 @@ static void ConfigLoad(bool first)
 
 struct Nearby {
     Entity e;
+    LootId id;
     float distance;
 };
 
@@ -209,14 +212,32 @@ static std::vector<Nearby> CollectNearby(const Entity& player, float radius)
 {
     std::vector<Nearby> out;
     g_game.updateEntityLists();
+    const LootScene scene = CurrentLootScene();
+    LootId playerId;
+    if (!scene.identify(player, playerId))
+        return out;
     const EntityArray& all = *g_game.entities;
+    if (!all.data || all.count > all.capacity)
+        return out;
+    unsigned skipped = 0;
     for (uint32_t i = 0; i < all.count; ++i) {
         Entity e = all.data[i];
         if (!e || e.e == player.e)
             continue;
+        LootId id;
+        if (!scene.identify(e, id)) {
+            ++skipped;
+            continue;
+        }
         float d = g_game.distanceTo(&player, &e);
         if (d <= radius)
-            out.push_back({e, d});
+            out.push_back({e, id, d});
+    }
+    static bool reported, reportedSkip;
+    if (!reported || (skipped && !reportedSkip)) {
+        Log("scan: %u entries, %u skipped by identity check, %zu nearby", all.count, skipped, out.size());
+        reported = true;
+        reportedSkip = skipped != 0;
     }
     std::sort(out.begin(), out.end(), [](const Nearby& a, const Nearby& b) { return a.distance < b.distance; });
     return out;
@@ -224,10 +245,11 @@ static std::vector<Nearby> CollectNearby(const Entity& player, float radius)
 
 static bool GameReady(Entity* player)
 {
-    if (!GameApiInit())
+    if (!GameApiInit() || !LootSessionReady())
         return false;
     *player = Player();
-    return player->e && !g_game.isDead(player) && !g_game.isDialogCamera();
+    LootId id;
+    return CurrentLootScene().identify(*player, id) && !g_game.isDead(player) && !g_game.isDialogCamera();
 }
 
 static int CombatMode(const Entity& player)
@@ -258,8 +280,7 @@ static bool TheftAllowed(const Entity& e, const char* name)
         Log("quickloot: %s would be theft, left alone (unknown game version)", name);
         return false;
     }
-    Log("quickloot: %s is theft (owner %d, security %d), reported to the NPCs around", name, HasOwner(e),
-        SecurityLevel(e));
+    Log("quickloot: %s is theft, reported to the NPCs around", name);
     return true;
 }
 
@@ -272,8 +293,7 @@ static bool QuestItemOk(Entity& player, Entity e)
     Entity other = e;
     if (g_game.canInteractWith(&player, &other))
         return true;
-    char name[96];
-    Log("quest item %s: the game does not let it be taken now", EntityName(e, name, sizeof(name)));
+    Log("quest item: the game does not let it be taken now");
     return false;
 }
 
@@ -402,6 +422,8 @@ static void Dump()
         "view %d (%.2f %.2f)", cam[0], cam[1], cam[2], cam[4], cam[5], cam[6], cam[8], cam[9], cam[10], at.x, at.y,
         at.z, view, vx, vz);
     for (const Nearby& n : list) {
+        if (!CurrentLootScene().matches(n.e, n.id))
+            continue;
         const Entity& e = n.e;
         char name[96];
         EntityName(e, name, sizeof(name));
@@ -440,19 +462,22 @@ static void EffectTest()
     Entity target;
     g_game.worldFocus(g_game.world, &target);
     int kind = next++ % SparkleKinds;
+    LootId id;
+    if (!CurrentLootScene().identify(target, id))
+        target = {};
     Vec3 at = EntityPosition(target ? target : player);
     bool started = PlayEffect(g_config.effectName, at, g_config.effectSize, !g_config.effectSound, kSparkleColors[kind]);
     Log("effect test: %s %s at %s (%.0f %.0f %.0f) started=%d", g_config.effectName, kSparkleNames[kind],
         target ? "focus" : "player", at.x, at.y, at.z, started);
 }
 
-// Dead NPC or monster with something on it. Knocked-out people are left alone (looting them is theft).
+// Dead NPC or monster with something on it.
 static bool IsDeadBody(const Entity& e)
 {
     return g_game.isNpc(&e) && g_game.isDead(&e) && g_game.invValid(&e) && g_game.invStackCount(&e) > 0;
 }
 
-// Knocked out (non-lethal fight) and carrying something. Only QuickLoot takes from them, and only when the game
+// Knocked out (non-lethal fight) and carrying something. Both modes require that the game
 // itself lets the player interact (the same check the focus makes before LMB opens the loot window).
 static bool IsDownBody(Entity& player, const Entity& e)
 {
@@ -465,7 +490,7 @@ static bool IsDownBody(Entity& player, const Entity& e)
 
 // Chests seen locked. Once the player unlocks one (key, lockpick), it is theirs to open: AutoLoot used to empty
 // it the moment the lock opened, right under the open loot window.
-static std::unordered_map<void*, bool> g_wasLocked;
+static std::set<LootId> g_wasLocked;
 
 static bool IsLocked(const Entity& e)
 {
@@ -498,11 +523,12 @@ static bool HasLoot(Entity& e)
 // Focus name suffix: " (Empty)" for a chest or dead body with nothing to take.
 static const wchar_t* EmptySuffix()
 {
-    if (!g_config.emptyMark || !GameApiInit())
+    if (!g_config.emptyMark || !GameApiInit() || !LootSessionReady())
         return nullptr;
     Entity e;
     g_game.worldFocus(g_game.world, &e);
-    if (!e || g_game.isItem(&e) || !g_game.invValid(&e) || (g_game.isNpc(&e) && !g_game.isDead(&e)))
+    LootId id;
+    if (!CurrentLootScene().identify(e, id) || g_game.isItem(&e) || !g_game.invValid(&e) || (g_game.isNpc(&e) && !g_game.isDead(&e)))
         return nullptr;
     return HasLoot(e) ? nullptr : g_config.emptyText;
 }
@@ -541,7 +567,8 @@ static void QuickLoot(bool repeat)
         return;
     Entity target;
     g_game.worldFocus(g_game.world, &target);
-    if (!target)
+    LootId id;
+    if (!CurrentLootScene().identify(target, id))
         return;
     if (int mode = CombatMode(player)) { // weapon drawn: no looting in a fight, the key is Action 2 there
         if (!repeat)
@@ -553,11 +580,14 @@ static void QuickLoot(bool repeat)
     if (IsGroundItem(target)) {
         if (!g_config.quickGround)
             return;
-        if (QuestItemOk(player, target) && TheftAllowed(target, name))
+        if (QuestItemOk(player, target) && CurrentLootScene().matches(target, id) &&
+            TheftAllowed(target, name) && CurrentLootScene().matches(target, id))
             PickUp(player, target, "quickloot");
         return;
     }
     bool down = IsDownBody(player, target);
+    if (!CurrentLootScene().matches(target, id))
+        return;
     bool body = down || IsDeadBody(target), chest = !body && g_config.quickChests && IsOpenChest(target);
     // A locked chest nobody owns, and the player has its key: open it with the key, like the game would.
     if (!body && !chest && g_config.quickChests && IsLocked(target) && !g_game.isNpc(&target) && !HasOwner(target) &&
@@ -565,6 +595,8 @@ static void QuickLoot(bool repeat)
         Log("quickloot: %s unlocked with the key", name);
         chest = IsOpenChest(target);
     }
+    if (!CurrentLootScene().matches(target, id))
+        return;
     if (!body && !chest) {
         if (!repeat)
             Log("quickloot: focus %s is not lootable (%s)", name, WhyNot(target, why, sizeof(why)));
@@ -574,10 +606,15 @@ static void QuickLoot(bool repeat)
         return; // already emptied by the first press
     if (chest && !TheftAllowed(target, name))
         return;
+    if (!CurrentLootScene().matches(target, id) || !g_game.invValid(&target))
+        return;
     SparkleKind kind = ContainerSparkle(target, true);
-    int64_t moved = ScriptAutoLoot(player, target), quest = LootQuestStacks(player, target);
+    Vec3 at = EntityPosition(target);
+    int64_t moved = ScriptAutoLoot(player, target);
+    int64_t quest = CurrentLootScene().matches(target, id) && g_game.invValid(&target)
+        ? LootQuestStacks(player, target) : 0;
     if (moved + quest > 0)
-        Sparkle(EntityPosition(target), kind, kContainerSparkleSize);
+        Sparkle(at, kind, kContainerSparkleSize);
     Log("quickloot: %s %s -> %lld stacks, %lld quest", down ? "knocked-out" : body ? "body" : "chest", name, moved,
         quest);
 }
@@ -588,20 +625,20 @@ struct Seen {
     Vec3 at;
     DWORD when;
 };
-static std::unordered_map<void*, Seen> g_seen;
+static std::map<LootId, Seen> g_seen;
 
-static bool Resting(const Entity& e, DWORD now)
+static bool Resting(const Entity& e, const LootId& id, DWORD now)
 {
     Vec3 at = EntityPosition(e);
     if (g_seen.size() > 2000)
         g_seen.clear();
-    auto it = g_seen.find(e.e);
+    auto it = g_seen.find(id);
     bool still = false;
     if (it != g_seen.end() && now - it->second.when < 1000) {
         float dx = at.x - it->second.at.x, dy = at.y - it->second.at.y, dz = at.z - it->second.at.z;
         still = dx * dx + dy * dy + dz * dz < 5.0f * 5.0f;
     }
-    g_seen[e.e] = {at, now};
+    g_seen[id] = {at, now};
     return still;
 }
 
@@ -615,7 +652,14 @@ struct LootTry {
     DWORD next = 0;
     DWORD firstDead = 0; // when it was first seen dead, for the delay in the log
 };
-static std::unordered_map<void*, LootTry> g_looted;
+static std::map<LootId, LootTry> g_looted;
+
+static void ResetLootState()
+{
+    g_seen.clear();
+    g_looted.clear();
+    g_wasLocked.clear();
+}
 
 static void AutoLootTick()
 {
@@ -629,15 +673,18 @@ static void AutoLootTick()
     if (g_wasLocked.size() > 5000)
         g_wasLocked.clear();
     for (const Nearby& n : CollectNearby(player, g_config.autoRadius)) {
+        // A previous pickup or script may have removed another entry in the sorted list.
+        if (!CurrentLootScene().matches(n.e, n.id))
+            continue;
         if (IsLocked(n.e) && !g_game.isNpc(&n.e))
-            g_wasLocked[n.e.e] = true; // remembered even outside the cone: the player may turn to it later
+            g_wasLocked.insert(n.id); // remembered even outside the cone
         if (!InFront(player, n.e, n.distance))
             continue;
         if (IsGroundItem(n.e)) {
             if (g_game.itemMission(&n.e) && !g_config.autoQuest)
                 continue;
-            if (Wanted(n.e) && Resting(n.e, now) && !WouldBeTheft(n.e) && LineOfSight(player, n.e) &&
-                QuestItemOk(player, n.e))
+            if (Wanted(n.e) && Resting(n.e, n.id, now) && !WouldBeTheft(n.e) && LineOfSight(player, n.e) &&
+                QuestItemOk(player, n.e) && CurrentLootScene().matches(n.e, n.id))
                 PickUp(player, n.e, "autoloot");
             continue;
         }
@@ -647,12 +694,15 @@ static void AutoLootTick()
         // already carry stacks before that (claws, natural weapons), so the stack count says nothing.
         if (g_config.autoBodies && g_game.isNpc(&container) && g_game.isDead(&container) &&
             g_game.invValid(&container)) {
-            LootTry& t = g_looted[container.e];
+            LootTry& t = g_looted[n.id];
             if (!t.firstDead)
                 t.firstDead = now;
             if (!t.plunder && t.plunderTries < 5) {
                 ++t.plunderTries;
-                if ((t.plunder = GeneratePlunder(player, container))) {
+                t.plunder = GeneratePlunder(player, container);
+                if (!CurrentLootScene().matches(container, n.id))
+                    continue;
+                if (t.plunder) {
                     char name[96];
                     Log("autoloot: plunder created for %s (ask %d, %lu ms after it was seen dead)",
                         EntityName(container, name, sizeof(name)), t.plunderTries, now - t.firstDead);
@@ -660,11 +710,13 @@ static void AutoLootTick()
             }
         }
         bool body = g_config.autoBodies && (IsDeadBody(n.e) || (g_config.autoDown && IsDownBody(player, n.e)));
-        bool chest = !body && g_config.autoChests && !g_wasLocked.count(n.e.e) && IsOpenChest(n.e) &&
+        if (!CurrentLootScene().matches(container, n.id))
+            continue;
+        bool chest = !body && g_config.autoChests && !g_wasLocked.count(n.id) && IsOpenChest(n.e) &&
                      !WouldBeTheft(n.e);
         if (!body && !chest)
             continue;
-        LootTry& t = g_looted[n.e.e];
+        LootTry& t = g_looted[n.id];
         if (t.done || now < t.next || !LineOfSight(player, n.e))
             continue;
         char name[96];
@@ -672,16 +724,17 @@ static void AutoLootTick()
         // Not sure yet whether the game's AutoLoot script gives anything while the player's weapon is drawn: when
         // it doesn't, the same steps are done by hand.
         SparkleKind kind = ContainerSparkle(container, g_config.autoQuest);
+        Vec3 at = EntityPosition(container);
         int64_t moved = ScriptAutoLoot(player, container);
         const char* how = "script";
-        if (moved <= 0 && combat) {
+        if (moved <= 0 && combat && CurrentLootScene().matches(container, n.id) && g_game.invValid(&container)) {
             moved = LootContainer(player, container);
             how = "by hand, weapon drawn";
         }
-        if (g_config.autoQuest)
+        if (g_config.autoQuest && CurrentLootScene().matches(container, n.id) && g_game.invValid(&container))
             moved += LootQuestStacks(player, container);
         if (moved > 0)
-            Sparkle(EntityPosition(n.e), kind, kContainerSparkleSize);
+            Sparkle(at, kind, kContainerSparkleSize);
         // Nothing taken: try again in a second, a few times, then leave what the game won't give.
         t.done = moved > 0 || ++t.tries >= 8;
         t.next = now + 1000;
@@ -776,24 +829,37 @@ static const HubStatus kStatus = {"autoloot", 20, HubIconHand, StatusQuery};
 
 static LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
-    switch (msg) {
-    case WM_LOOT_QUICK:
-        QuickLoot(wp != 0);
+    // Drop old work after a blocked message pump. Scripts can dispatch nested messages.
+    static bool handling;
+    if (msg == WM_LOOT_AUTO_TICK || msg == WM_LOOT_QUICK || msg == WM_LOOT_DUMP || msg == WM_LOOT_EFFECT_TEST) {
+        if (handling)
+            return 0;
+        handling = true;
+        if (lp && GetTickCount() - static_cast<DWORD>(lp) > 500) {
+            ResetLootState();
+        } else if (msg == WM_LOOT_AUTO_TICK) {
+            if (g_autoActive || !g_looted.empty() || !g_seen.empty() || !g_wasLocked.empty()) {
+                if (!GameApiInit() || !LootSessionReady())
+                    ResetLootState();
+                else
+                    AutoLootTick();
+            }
+        } else if (msg == WM_LOOT_QUICK) {
+            QuickLoot(wp != 0);
+        } else if (msg == WM_LOOT_DUMP) {
+            Dump();
+        } else {
+            EffectTest();
+        }
+        handling = false;
         return 0;
+    }
+    switch (msg) {
     case WM_LOOT_AUTO_TOGGLE:
         if (g_config.autoLoot) {
             g_autoActive = !g_autoActive;
             Log("autoloot: %s", g_autoActive ? "ON" : "OFF");
         }
-        return 0;
-    case WM_LOOT_AUTO_TICK:
-        AutoLootTick();
-        return 0;
-    case WM_LOOT_DUMP:
-        Dump();
-        return 0;
-    case WM_LOOT_EFFECT_TEST:
-        EffectTest();
         return 0;
     case WM_LOOT_RELOAD:
         ConfigLoad(false);
@@ -835,10 +901,10 @@ static DWORD WINAPI Worker(LPVOID)
         bool busy = HubBusy(); // the menu is open: its clicks and key rebinds are not ours
         // Held: again every kQuickRepeatMs, whatever the focus is by then (one item after another).
         if (quick.Pressed(g_config.quickKey, focused) && !busy) {
-            PostMessageW(hwnd, WM_LOOT_QUICK, 0, 0);
+            PostMessageW(hwnd, WM_LOOT_QUICK, 0, GetTickCount());
             quickLast = GetTickCount();
         } else if (quick.wasDown && !busy && GetTickCount() - quickLast >= kQuickRepeatMs) {
-            PostMessageW(hwnd, WM_LOOT_QUICK, 1, 0);
+            PostMessageW(hwnd, WM_LOOT_QUICK, 1, GetTickCount());
             quickLast = GetTickCount();
         }
         if (toggle.Pressed(g_config.autoKey, focused) && !busy)
@@ -847,8 +913,8 @@ static DWORD WINAPI Worker(LPVOID)
             PostMessageW(hwnd, WM_LOOT_DUMP, 0, 0);
         if (fxTest.Pressed(g_config.effectTestKey, focused) && !busy)
             PostMessageW(hwnd, WM_LOOT_EFFECT_TEST, 0, 0);
-        if (tick % 8 == 0 && g_autoActive && !busy)
-            PostMessageW(hwnd, WM_LOOT_AUTO_TICK, 0, 0); // ~4 times a second
+        if (tick % 8 == 0 && !busy)
+            PostMessageW(hwnd, WM_LOOT_AUTO_TICK, 0, GetTickCount()); // also observe loads while disabled
         if (tick % 30 == 0 && IniChanged())
             PostMessageW(hwnd, WM_LOOT_RELOAD, 0, 0);
         Sleep(30);
@@ -861,7 +927,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(instance);
         ModInit(instance, "autoloot");
-        Log("AutoLoot 0.8.1");
+        Log("AutoLoot 0.8.2");
         g_page.iniPath = IniPath(kDefaultIni);
         ConfigLoad(true);
         if (HANDLE t = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr))

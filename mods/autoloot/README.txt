@@ -1,5 +1,7 @@
-Risen AutoLoot 0.8.1
+Risen AutoLoot 0.8.2
 ==================
+
+Версия 0.8.2 проверяет объекты перед сбором и пропускает удалённые цели после загрузки.
 
 Проще всего - установщиком: RisenModsInstaller.exe со страницы
 https://github.com/LOTARLMEN/risen-mods/releases/latest - сам найдёт игру, поставит выбранные моды
@@ -109,7 +111,9 @@ https://github.com/LOTARLMEN/risen-mods/releases/latest - сам найдёт и
 
 -------------------------------------------------------------------------------
 
-Risen AutoLoot 0.8.1 (English, beta)
+Risen AutoLoot 0.8.2 (English, beta)
+
+Version 0.8.2 checks objects before looting and skips removed targets after loading.
 
 Easiest: RisenModsInstaller.exe from https://github.com/LOTARLMEN/risen-mods/releases/latest - it finds the
 game, installs the mods you pick with the F10 settings menu and keeps them updated. Manual install is optional.

@@ -1,4 +1,5 @@
 #include "game.h"
+#include "identity.h"
 
 #include <windows.h>
 #include <cstdio>
@@ -13,6 +14,38 @@ GameApi g_game;
 namespace {
 
 bool g_missing;
+void* (*moduleAdmin)();
+int (*moduleCount)(const void*);
+void* (*moduleAt)(const void*, int);
+void* sceneTable;
+void* dynamicTable;
+void* (*lookup)(void*, const LootPropertyId*, int);
+void* (*session)();
+bool (*running)(const void*);
+bool (*loading)(const void*);
+
+bool ReadLocal(const void* src, void* dest, size_t size)
+{
+    SIZE_T copied = 0;
+    return ReadProcessMemory(GetCurrentProcess(), src, dest, size, &copied) && copied == size;
+}
+
+bool IdentityLayout(HMODULE engine)
+{
+    if (!engine)
+        return false;
+    auto base = reinterpret_cast<const uint8_t*>(engine);
+    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    if (nt->FileHeader.TimeDateStamp != 0x63ca945d || nt->OptionalHeader.SizeOfImage != 0xd3a000)
+        return false;
+    auto reg = GetProcAddress(engine, "?GetEntityID@eCDynamicEntity@@UEBAPEAUeSEntityID@@XZ");
+    auto id = GetProcAddress(engine, "?GetID@eCDynamicEntity@@UEBAAEBVbCPropertyID@@XZ");
+    constexpr uint8_t getReg[] = {0x48,0x8b,0x81,0xc8,1,0,0,0xc3};
+    constexpr uint8_t getId[] = {0x48,0x8b,0x81,0xc8,1,0,0,0x48,0x85,0xc0,0x74,0x16,0x48,0x8b,0x40,0x10};
+    return reinterpret_cast<const uint8_t*>(reg) == base + 0x69f360 &&
+        reinterpret_cast<const uint8_t*>(id) == base + 0x69f090 &&
+        !memcmp(base + 0x69f360, getReg, sizeof(getReg)) && !memcmp(base + 0x69f0a3, getId, sizeof(getId));
+}
 
 template <typename T>
 void Resolve(HMODULE mod, const char* modName, T& fn, const char* name)
@@ -26,6 +59,24 @@ void Resolve(HMODULE mod, const char* modName, T& fn, const char* name)
 
 } // namespace
 
+LootScene CurrentLootScene()
+{
+    void* admin = moduleAdmin();
+    int count = admin ? moduleCount(admin) : 0;
+    for (int i = 0; i < count && count <= 512; ++i) {
+        void* m = moduleAt(admin, i);
+        if (m && *static_cast<void**>(m) == sceneTable)
+            return {m, dynamicTable, lookup, ReadLocal};
+    }
+    return {};
+}
+
+bool LootSessionReady()
+{
+    void* current = session();
+    return current && running(current) && !loading(g_game.gui2);
+}
+
 bool GameApiInit()
 {
     static int state; // 0 not tried, 1 ok, -1 failed for good
@@ -36,6 +87,23 @@ bool GameApiInit()
         return false; // not loaded yet: try again later
     HMODULE engine = GetModuleHandleA("Engine.dll");
     HMODULE base = GetModuleHandleA("SharedBase.dll");
+    HMODULE game = GetModuleHandleA("Game.dll");
+    if (!engine || !base || !game)
+        return false;
+    if (!IdentityLayout(engine)) {
+        Log("game api: unknown entity ID layout, loot disabled");
+        state = -1;
+        return false;
+    }
+    Resolve(engine, "Engine", moduleAdmin, "?GetInstance@eCModuleAdmin@@SAAEAV1@XZ");
+    Resolve(engine, "Engine", moduleCount, "?GetModuleCount@eCModuleAdmin@@QEBAHXZ");
+    Resolve(engine, "Engine", moduleAt, "?GetModule@eCModuleAdmin@@QEBAPEAVeCEngineComponentBase@@H@Z");
+    Resolve(engine, "Engine", lookup, "?GetEntity@eCSceneAdmin@@QEAAPEAVeCNode@@AEBVbCPropertyID@@W4eEEntityType@@@Z");
+    Resolve(engine, "Engine", sceneTable, "??_7eCSceneAdmin@@6B@");
+    Resolve(engine, "Engine", dynamicTable, "??_7eCDynamicEntity@@6B@");
+    Resolve(game, "Game", session, "?GetInstance@gCSession@@SAAEAV1@XZ");
+    Resolve(game, "Game", running, "?IsGameRunning@gCSession@@QEBA_NXZ");
+    Resolve(script, "Script", loading, "?IsLoading@GUI2@@QEBA_NXZ");
     GameApi& g = g_game;
 
     Resolve(script, "Script", g.getPlayer, "?GetPlayer@Entity@@SA?AV1@XZ");
@@ -261,33 +329,49 @@ int64_t ScriptAutoLoot(const Entity& receiver, const Entity& container)
 
 bool GeneratePlunder(Entity& player, Entity& body)
 {
+    LootId id;
+    if (!CurrentLootScene().identify(body, id))
+        return false;
     // The player asks about the body, like the focus does (verified in game: a vulture got its meat).
     int before = g_game.invStackCount(&body);
     Entity other = body;
     g_game.canInteractWith(&player, &other);
-    return g_game.invStackCount(&body) != before;
+    return CurrentLootScene().matches(body, id) && g_game.invValid(&body) && g_game.invStackCount(&body) != before;
 }
 
 int64_t LootContainer(Entity& receiver, Entity& container)
 {
+    LootId id;
+    if (!CurrentLootScene().identify(container, id))
+        return 0;
     // What Script_Game's AutoLoot does, step by step: last stack first, the game's loot filter decides (it skips
     // equipped / natural weapons and quest items), "+ item" line, then the transfer.
     int64_t moved = 0;
     for (int i = g_game.invStackCount(&container) - 1; i >= 0; --i) {
-        if (ScriptCall("InvFilter_Loot", container.e, nullptr, i) <= 0)
+        const auto eligible = ScriptCall("InvFilter_Loot", container.e, nullptr, i);
+        if (!CurrentLootScene().matches(container, id) || !g_game.invValid(&container) || i >= g_game.invStackCount(&container))
+            break;
+        if (eligible <= 0)
             continue;
         int amount = g_game.invAmount(&container, i);
         Entity tpl;
         g_game.invTemplateItem(&container, &tpl, i);
+        if (!tpl)
+            continue;
         g_game.printItemLog(g_game.gui2, &tpl, amount);
         if (g_game.invTransfer(&container, i, amount, &receiver))
             ++moved;
+        if (!CurrentLootScene().matches(container, id) || !g_game.invValid(&container) || i > g_game.invStackCount(&container))
+            break;
     }
     return moved;
 }
 
 int64_t LootQuestStacks(Entity& receiver, Entity& container)
 {
+    LootId id;
+    if (!CurrentLootScene().identify(container, id))
+        return 0;
     int64_t moved = 0;
     for (int i = g_game.invStackCount(&container) - 1; i >= 0; --i) {
         if (g_game.invStackType(&container, i) != 0) // equipped and the like
@@ -300,12 +384,17 @@ int64_t LootQuestStacks(Entity& receiver, Entity& container)
         g_game.printItemLog(g_game.gui2, &tpl, amount);
         if (g_game.invTransfer(&container, i, amount, &receiver))
             ++moved;
+        if (!CurrentLootScene().matches(container, id) || !g_game.invValid(&container) || i > g_game.invStackCount(&container))
+            break;
     }
     return moved;
 }
 
 bool UnlockWithKey(Entity& player, Entity& chest)
 {
+    LootId id;
+    if (!CurrentLootScene().identify(chest, id))
+        return false;
     alignas(16) char key[64] = {}; // Template, size unknown: room to spare
     g_game.lockKey(&chest, key);
     bool has = g_game.templateValid(key) && g_game.invHasItems(&player, key, 1);
@@ -314,7 +403,7 @@ bool UnlockWithKey(Entity& player, Entity& chest)
         return false;
     int open = 1;
     g_game.lockSetStatus(&chest, &open);
-    return g_game.lockStatus(&chest) == 1;
+    return CurrentLootScene().matches(chest, id) && g_game.lockValid(&chest) && g_game.lockStatus(&chest) == 1;
 }
 
 Vec3 EntityPosition(const Entity& e)
