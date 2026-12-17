@@ -8,10 +8,20 @@ fn prop(w: &mut Writer, name: &str, ty: &str, value: &[u8]) {
     text(w, name); text(w, ty); w.u16(30); w.u32(value.len() as u32); w.bytes(value);
 }
 fn mesh_fixture() -> Vec<u8> {
-    let mut part = Writer::default();
-    part.u16(201); part.u32(1); prop(&mut part, "IndexCount", "long", &3u32.to_le_bytes());
+    mesh_fixture_with_submeshes(&[(None, 3)], &[0, 1, 2])
+}
+fn mesh_fixture_with_submeshes(parts: &[(Option<u32>, u32)], indices: &[u32]) -> Vec<u8> {
     let mut sub = Writer::default();
-    sub.u8(1); sub.u32(1); sub.u16(1); sub.u32(part.buf.len() as u32); sub.bytes(&part.buf);
+    sub.u8(1);
+    sub.u32(parts.len() as u32);
+    for &(start, count) in parts {
+        let mut part = Writer::default();
+        part.u16(201);
+        part.u32(1 + u32::from(start.is_some()));
+        if let Some(start) = start { prop(&mut part, "FirstIndex", "long", &start.to_le_bytes()); }
+        prop(&mut part, "IndexCount", "long", &count.to_le_bytes());
+        sub.u16(1); sub.u32(part.buf.len() as u32); sub.bytes(&part.buf);
+    }
     let mut w = Writer::default();
     w.bytes(b"GR01MS02"); w.u32(12);
     w.u16(1); w.u8(1); w.u16(1); w.u8(1); text(&mut w, "eCMeshResource2");
@@ -20,10 +30,25 @@ fn mesh_fixture() -> Vec<u8> {
     w.u16(1);
     let mut decl = [0; 128];
     decl[..8].copy_from_slice(&[0, 0, 0, 0, 2, 0, 0, 0]); decl[12] = 17;
-    w.bytes(&decl); w.u32(36); w.bytes(&[0; 12]); w.u32(12); w.bytes(&[0; 56]);
+    w.bytes(&decl); w.u32(36); w.bytes(&[0; 12]); w.u32(12);
+    w.bytes(&[0; 40]); w.u32((indices.len() * 4) as u32); w.bytes(&[0; 12]);
     for v in [[0., 2., 0.], [10., 2., 0.], [0., 12., 10.]] { w.f32s(&v); }
-    w.u32(0); w.u32(1); w.u32(2);
+    for &index in indices { w.u32(index); }
     w.buf
+}
+
+#[test]
+fn static_submeshes_follow_explicit_ranges_and_keep_empty_ordinals() {
+    let indices = [0, 1, 2, 1, 0, 2, 2, 1, 0];
+    let bytes = mesh_fixture_with_submeshes(&[(Some(6), 3), (Some(99), 0), (Some(0), 3)], &indices);
+    let (mesh, counts) = Mesh::read_xmsh_submeshes(&bytes).unwrap();
+    assert_eq!(counts, [1, 0, 1]);
+    assert_eq!(mesh.triangles, [[2, 1, 0], [0, 1, 2]]);
+    assert_eq!(Mesh::read_xmsh(&bytes).unwrap().triangles, [[0, 1, 2], [1, 0, 2]]);
+    let mut outside = mesh_fixture_with_submeshes(&[(Some(9), 3)], &indices);
+    outside.extend_from_slice(&[0; 12]);
+    assert!(Mesh::read_xmsh_submeshes(&outside).unwrap_err().msg.contains("outside index buffer"));
+    assert!(Mesh::read_xmsh_submeshes(&mesh_fixture()).unwrap_err().msg.contains("FirstIndex"));
 }
 
 #[test]

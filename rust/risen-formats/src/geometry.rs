@@ -22,26 +22,49 @@ impl Mesh {
     }
 
     pub fn read_xmsh(data: &[u8]) -> Result<Self> {
+        Self::read_xmsh_inner(data, false).map(|(mesh, _)| mesh)
+    }
+
+    /// Decode the declared index ranges in submesh order. Return each submesh's triangle count.
+    pub fn read_xmsh_submeshes(data: &[u8]) -> Result<(Self, Vec<usize>)> {
+        Self::read_xmsh_inner(data, true)
+    }
+
+    fn read_xmsh_inner(data: &[u8], use_submeshes: bool) -> Result<(Self, Vec<usize>)> {
         let (class, props, at) = properties(data)?;
         let mut r = Reader::new(&data[at..]);
         if class != "eCMeshResource2" { return r.err("not a static mesh"); }
         let mut indices = 0usize;
+        let mut ranges = Vec::new();
         if let Some(p) = props.iter().find(|p| p.name == "SubMeshes") {
             let mut s = Reader::new(&p.value);
-            s.u8()?; // array version; the enclosing property size was already consumed
+            let array_version = s.u8()?;
+            if use_submeshes && array_version != 1 { return s.err("unreviewed submesh array version"); }
             let count = s.u32()? as usize;
             if count > s.remaining() / 12 { return s.err("invalid submesh count"); }
             for _ in 0..count {
                 s.u16()?;
                 let size = s.u32()? as usize;
                 let mut part = Reader::new(s.bytes(size)?);
-                for p in inline_properties(&mut part)? {
-                    if p.name == "IndexCount" {
+                let props = inline_properties(&mut part)?;
+                if use_submeshes {
+                    let first = submesh_index(&props, "FirstIndex", &s)?;
+                    let count = submesh_index(&props, "IndexCount", &s)?;
+                    if !count.is_multiple_of(3) { return s.err("submesh index count is not divisible by three"); }
+                    let end = first.checked_add(count).ok_or_else(|| crate::bin_io::ParseError {
+                        offset: at, msg: "submesh index range overflow".into(),
+                    })?;
+                    ranges.push(first..end);
+                } else {
+                    for p in props.iter().filter(|p| p.name == "IndexCount") {
                         let mut v = Reader::new(&p.value);
                         indices = indices.checked_add(v.u32()? as usize).ok_or_else(|| crate::bin_io::ParseError { offset: at, msg: "index count overflow".into() })?;
                     }
                 }
             }
+            if use_submeshes && s.remaining() != 0 { return s.err("trailing submesh array data"); }
+        } else if use_submeshes {
+            return r.err("missing submesh array");
         }
         if !indices.is_multiple_of(3) { return r.err("triangle index count is not divisible by three"); }
         r.u16()?;
@@ -57,7 +80,9 @@ impl Mesh {
         let bytes = r.u32()? as usize;
         r.bytes(12)?;
         let stride = r.u32()? as usize;
-        r.bytes(56)?;
+        r.bytes(40)?;
+        let index_bytes = r.u32()? as usize;
+        r.bytes(12)?;
         if stride == 0 || !bytes.is_multiple_of(stride) || position + 12 > stride { return r.err("invalid vertex layout"); }
         let stream = r.bytes(bytes)?;
         let mut mesh = Mesh::default();
@@ -65,10 +90,23 @@ impl Mesh {
         for vertex in stream.chunks_exact(stride) {
             mesh.vertices.push(Reader::new(&vertex[position..position + 12]).f32s()?);
         }
-        if indices > r.remaining() / 4 { return r.err("truncated triangle indices"); }
-        for _ in 0..indices / 3 { mesh.triangles.push([r.u32()?, r.u32()?, r.u32()?]); }
+        let mut submesh_counts = Vec::new();
+        if use_submeshes {
+            if !index_bytes.is_multiple_of(4) { return r.err("invalid 32-bit index buffer length"); }
+            let stream = r.bytes(index_bytes)?;
+            for range in ranges {
+                submesh_counts.push(range.len() / 3);
+                if range.is_empty() { continue; }
+                if range.end > stream.len() / 4 { return r.err("submesh index range outside index buffer"); }
+                let mut sub = Reader::new(&stream[range.start * 4..range.end * 4]);
+                while sub.remaining() > 0 { mesh.triangles.push([sub.u32()?, sub.u32()?, sub.u32()?]); }
+            }
+        } else {
+            if indices > r.remaining() / 4 { return r.err("truncated triangle indices"); }
+            for _ in 0..indices / 3 { mesh.triangles.push([r.u32()?, r.u32()?, r.u32()?]); }
+        }
         mesh.validate()?;
-        Ok(mesh)
+        Ok((mesh, submesh_counts))
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -108,6 +146,15 @@ impl Mesh {
         }
         lowest.zip(highest)
     }
+}
+
+fn submesh_index(props: &[crate::resource::InlineProperty], name: &str, reader: &Reader<'_>) -> Result<usize> {
+    let mut fields = props.iter().filter(|p| p.name == name);
+    let Some(first) = fields.next() else { return reader.err(format!("missing submesh {name}")); };
+    if first.ty != "long" || first.value.len() != 4 || fields.next().is_some() {
+        return reader.err(format!("unreviewed submesh {name}"));
+    }
+    Ok(Reader::new(&first.value).u32()? as usize)
 }
 
 #[derive(Debug, Clone)]

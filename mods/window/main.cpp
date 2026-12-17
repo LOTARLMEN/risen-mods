@@ -2,6 +2,7 @@
 // Needs FullScreen="false" in data\ini\ConfigLocal.xml. Settings: mods\window.ini (hot-reloaded).
 
 #include <windows.h>
+#include <cstring>
 
 #include "common.h"
 #include "hub_client.h"
@@ -28,6 +29,43 @@ static Config g_config;
 static WNDPROC g_origProc;
 
 constexpr UINT WM_WINDOWMOD_TICK = WM_APP + 0x5301;
+
+static bool RequestGameExit(HWND hwnd)
+{
+    const HMODULE engine = GetModuleHandleA("Engine.dll");
+    if (!engine)
+        return false;
+
+    const auto* base = reinterpret_cast<const BYTE*>(engine);
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    if (nt->FileHeader.TimeDateStamp != 0x63ca945d || nt->OptionalHeader.SizeOfImage != 0xd3a000)
+        return false;
+
+    const auto instance = GetProcAddress(engine, "?GetInstance@eCApplication@@SAAEAV1@XZ");
+    const auto window = GetProcAddress(engine, "?GetWindowHandle@eCMessageHandler@@UEAAPEAUHWND__@@XZ");
+    const auto terminate = GetProcAddress(engine, "?Terminate@eCMessageHandler@@QEAAX_N@Z");
+    constexpr BYTE instanceCode[] = {0x48, 0x8b, 0x05, 0x81, 0xc0, 0x79, 0x00, 0xc3};
+    constexpr BYTE windowCode[] = {0x48, 0x8b, 0x41, 0x18, 0xc3};
+    constexpr BYTE terminateCode[] = {0x88, 0x51, 0x13, 0xc3};
+    if (!instance || !window || !terminate ||
+        memcmp(reinterpret_cast<const void*>(instance), instanceCode, sizeof(instanceCode)) ||
+        memcmp(reinterpret_cast<const void*>(window), windowCode, sizeof(windowCode)) ||
+        memcmp(reinterpret_cast<const void*>(terminate), terminateCode, sizeof(terminateCode)))
+        return false;
+
+    void* app = reinterpret_cast<void* (*)()>(instance)();
+    if (!app || reinterpret_cast<HWND (*)(void*)>(window)(app) != hwnd)
+        return false;
+
+    // Terminate writes this flag. Forward the engine's own WM_CLOSE during teardown.
+    if (static_cast<const BYTE*>(app)[0x13])
+        return false;
+
+    // The stock ExitGame uses this flag. Let the game loop release the window during shutdown.
+    reinterpret_cast<void (*)(void*, bool)>(terminate)(app, true);
+    return true;
+}
 
 static void ConfigLoad()
 {
@@ -84,6 +122,12 @@ static void EnforceBorderless(HWND hwnd)
 static LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg) {
+    case WM_CLOSE:
+        if (RequestGameExit(hwnd)) {
+            Log("window: WM_CLOSE requested native game exit");
+            return 0;
+        }
+        break;
     case WM_WINDOWMOD_TICK:
         EnforceBorderless(hwnd);
         return 0;
@@ -137,7 +181,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(instance);
         ModInit(instance, "window");
-        Log("Window 1.2.1");
+        Log("Window 1.2.2");
         g_page.iniPath = IniPath(kDefaultIni);
         ConfigLoad();
         if (HANDLE t = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr))

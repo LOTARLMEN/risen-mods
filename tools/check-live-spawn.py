@@ -55,6 +55,68 @@ assert code(pe, dynamic + 0x1e, 4) == bytes.fromhex('80 7b 71 01')
 pe, context = function('game', '?GetEntityContext@gCDynamicLayer@@QEBAAEBVeCEntityDynamicContext@@XZ')
 assert code(pe, context, 5) == bytes.fromhex('48 8b 41 30 c3')
 print(f'{count} live API exports found; native spawn argument ownership, proxy layout and world guard verified')
+
+for module, symbol, offset, expected in (
+    ('base', '??0bCString@@QEAA@PEBD@Z', 0, '4889742410574883ec20'),
+    ('engine', '?Load@eCTemplateEntity@@SAPEAV1@AEBVbCString@@_N@Z', 0, '4055535657415441564157'),
+    ('engine', '?GetID@eCTemplateEntity@@UEBAAEBVbCPropertyID@@XZ', 0x13, '488b81a00000004885c07416488b4010'),
+    ('engine', '?SetEntity@eCTemplateEntityProxy@@QEAAXPEAVeCTemplateEntity@@@Z', 0, '48895c2408574883ec20488bda'),
+):
+    pe, rva = function(module, symbol)
+    assert code(pe, rva + offset, len(expected) // 2) == bytes.fromhex(expected), symbol
+assert names['engine']['??_7eCTemplateEntity@@6B@'] == 0x9d14d0
+call_import(modules['script'], spawn + 0xe3, '?SetTemporary@eCEntity@@QEAAXXZ')
+print('Compound fixture loader, root identity, proxy setter and temporary spawn branch verified')
+for module, symbol, offset, expected in (
+    ('engine', '?GetEntityFlags@eCEntity@@QEBA', 0, '488d4128c3'),
+    ('engine', '?SetTemporary@eCEntity@@', 6, '81492800001000'),
+    ('engine', '?AttachChild@eCNode@@', 0x22, '48837a1000488bcb7415'),
+    ('engine', '?DetachChild@eCNode@@', 0x69, '48c7431000000000'),
+    ('engine', '?GetGeometryEntity@eCEntityPropertySet@@QEAA', 0, 'f64118107505488b4110c3'),
+    ('engine', '?GetWorldPosition@eCGeometryEntity@@QEBAAEBV', 0, '488d8190000000c3'),
+    ('game', '?GetInteractPoints@gCAnchor_PS@@QEBA', 0, '488d4138c3'),
+    ('game', '?GetAnchorPoint@gCInteraction_PS@@', 0, '4881c19801000048ff25'),
+):
+    pe, rva = function(module, symbol)
+    assert code(pe, rva + offset, len(expected) // 2) == bytes.fromhex(expected), symbol
+pe, callback = function('game', '?GetBoundary@gCAnchor_PS@@')
+assert code(pe, callback + 0x5d, 3) == bytes.fromhex('395e48')
+assert code(pe, callback + 0x70, 8) == bytes.fromhex('488b4e40488b0c0f')
+anchor_vtable = names['game']['??_7gCAnchor_PS@@6B@']
+assert struct.unpack('<Q', code(pe, anchor_vtable + 0x240, 8))[0] == pe.base + callback
+assert names['game']['??_7gCInteraction_PS@@6B@'] == 0xf2b5e8
+print('Anchor fixture hierarchy, temporary flag, membership readback and boundary callback verified')
+
+pe, get_master = function('engine', '?GetMasterInstance@eCParticleModule@@')
+_, particle_module = function('engine', '?GetInstance@eCParticleModule@@')
+_, calc_extents = function('engine', '?CalcExtents@eCParticle_PS@@')
+_, register_instance = function('engine', '?RegisterInstance@eCParticleModule@@')
+_, unregister_instance = function('engine', '?UnregisterInstance@eCParticleModule@@')
+_, kill = function('engine', '?Kill@eCEntity@@')
+_, drain_kills = function('engine', '?KillEntities@eCEntityAdmin@@')
+for at, target in [(particle_module, 0x1ac230), (calc_extents + 0x27, get_master),
+                   (unregister_instance + 0x13b, kill), (0x4c092d, drain_kills)]:
+    assert code(pe, at, 1) in (b'\xe8', b'\xe9')
+    assert at + 5 + struct.unpack('<i', code(pe, at + 1, 4))[0] == target
+for at, expected in [(get_master + 0x6b, '8b4b6033d2c1e80433edf7f1'),
+                     (get_master + 0x90, '4c3b00740c488b40304885c075f2'),
+                     (get_master + 0xb5, '488b064c897424604885c0'),
+                     (register_instance + 0xb5, '8b4b1885c9741d488b5310'),
+                     (calc_extents + 0x46, 'ff9058020000'),
+                     (kill + 6, 'f6412808'),
+                     (kill + 0x3c, '486397a8000000488b8fa0000000'),
+                     (drain_kills + 0x0a, '48637930488bf185ff'),
+                     (drain_kills + 0x3f, '895e30')]:
+    assert code(pe, at, len(expected) // 2) == bytes.fromhex(expected), hex(at)
+for cls, slot, symbol in [('eCDynamicEntity', 0x170, '?GetCreator@eCDynamicEntity@@'),
+                          ('eCDynamicEntity', 0x258, '?GetLocalNodeBoundary@eCDynamicEntity@@'),
+                          ('eCGeometryEntity', 0x258, '?GetLocalNodeBoundary@eCGeometryEntity@@'),
+                          ('eCDynamicEntity', 0x2c0, '?SetLocalNodeBoundary@eCDynamicEntity@@')]:
+    _, target = function('engine', symbol)
+    vtable = names['engine'][f'??_7{cls}@@6B@']
+    assert struct.unpack('<Q', code(pe, vtable + slot, 8))[0] == pe.base + target
+print('Particle registry key, cached master dispatch and last-instance removal verified')
+
 pe, setter = function('engine', '?SetIsClimbable@eCCollisionShape_PS@@')
 assert code(pe, setter + 0x2d, 3) == bytes.fromhex('88 47 44')
 assert code(pe, setter + 0x1d, 6) == bytes.fromhex('ff 90 b0 00 00 00')

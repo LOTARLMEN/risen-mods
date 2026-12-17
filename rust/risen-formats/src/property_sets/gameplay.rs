@@ -71,9 +71,18 @@ pub(super) fn projectile(class: &str) -> bool {
     class == super::projectile::CLASS
 }
 
+pub(super) fn water_zone(class: &str) -> bool {
+    class == super::water_zone::CLASS
+}
+
+pub(super) fn clock(class: &str) -> bool { class == super::system_owner::CLOCK }
+pub(super) fn collider(class: &str) -> bool { class == super::collider::CLASS }
+pub(super) fn rigid_body(class: &str) -> bool { class == super::rigid_body::CLASS }
+pub(super) fn physics_scene(class: &str) -> bool { class == super::physics_scene::CLASS }
+
 /// Every gameplay class with an enabled edit profile.
 pub(super) fn editable(class: &str) -> bool {
-    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class) || skills(class) || party(class) || routine(class) || effect(class) || map(class) || projectile(class)
+    leaf(class) || base(class) || lock(class) || inventory(class) || state_graph(class) || npc(class) || dialog(class) || damage_door(class) || movement(class) || combat(class) || skills(class) || party(class) || routine(class) || effect(class) || map(class) || projectile(class) || water_zone(class) || clock(class) || collider(class) || rigid_body(class) || physics_scene(class)
 }
 pub(super) fn dialog_peer(class: &str) -> bool {
     super::dialog::CHARACTER_PEERS.contains(&class)

@@ -1,4 +1,4 @@
-Risen Window 1.2.1
+Risen Window 1.2.2
 ================
 
 Проще всего - установщиком: RisenModsInstaller.exe со страницы
@@ -11,6 +11,7 @@ https://github.com/LOTARLMEN/risen-mods/releases/latest - сам найдёт и
 (в настоящем полноэкранном режиме с ReShade игра может зависнуть при Alt+Tab).
 Также прячет курсор Windows поверх игры (остаётся только игровой) и не даёт мыши
 уходить за край окна, пока игра активна.
+При закрытии окна игра завершает игровой цикл штатным способом.
 
 УСТАНОВКА
   1. Распаковать архив в папку игры Risen:
@@ -42,6 +43,7 @@ game, installs the mods you pick with the F10 settings menu and keeps them updat
 
 English: borderless fullscreen window for Risen (64-bit 2023, Steam), hides the Windows cursor and keeps
 the mouse inside the window. Set FullScreen="false" in data\ini\ConfigLocal.xml. Extract into the Risen folder.
+Closing the window requests the game's normal shutdown.
 Settings: bin\mods\window.ini (hot-reloaded).
 
 Uses Dear ImGui (https://github.com/ocornut/imgui), MIT license, Copyright (c) 2014-2026 Omar Cornut.

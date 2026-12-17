@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 #include <intrin.h>
+#include <memory>
 
 #include "common.h"
 #include "iat_patch.h"
@@ -182,6 +183,8 @@ bool ValidWorld(const char* world)
     return true;
 }
 
+#include "physics_contention.h"
+
 } // namespace
 
 // Called by menu.dll on the game thread: true before the Test button's New Game, false before the vanilla one.
@@ -209,13 +212,21 @@ extern "C" __declspec(dllexport) bool RisenTestArm(bool arm)
     return true;
 }
 
+extern "C" __declspec(dllexport) bool RisenTestWithPhysicsSceneContention(
+    void* sdkScene, bool (*notify)(void*), void* data, DWORD* ownerThread)
+{
+    if (!g_testRun || strcmp(g_world, "Testlevel_Plane") != 0)
+        return false;
+    return WithPhysicsSceneContention(sdkScene, notify, data, ownerThread);
+}
+
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
 {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(instance);
         ModInit(instance, "test_start");
         IniPath(kIni);
-        Log("Risen Test Start 0.1 (dev)");
+        Log("Risen Test Start 0.2 (dev)");
     }
     return TRUE;
 }

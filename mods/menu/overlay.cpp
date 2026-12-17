@@ -118,7 +118,8 @@ void DrawStatusRow(float screenScale)
 {
     const MenuConfig& config = MenuGetConfig();
     float scale = screenScale * config.iconScale;
-    float pad = 10.0f * scale, iconH = 34.0f * scale, fontSize = 32.0f * scale;
+    float pad = 10.0f * scale, iconH = 34.0f * scale;
+    float fontSize = std::fmax(1.0f, 32.0f * scale);
     float x = 24.0f * scale, y = 24.0f * scale;
     float phase = std::fmod(static_cast<float>(ImGui::GetTime()) / 1.6f, 1.0f);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
@@ -193,6 +194,8 @@ void OnDraw(IDirect3DDevice9*)
 
     ImGui_ImplDX9_NewFrame();
     ImGui_ImplWin32_NewFrame(); // also reads the cursor position (GetCursorPos)
+    if (io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f)
+        return; // A final Present can run after the game window is gone.
     ImGui::NewFrame();
 
     float screenScale = io.DisplaySize.y / 1080.0f;

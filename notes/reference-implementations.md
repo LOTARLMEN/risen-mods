@@ -11,6 +11,7 @@ long findings stay in the topic notes linked here.
 | New mod DLL | any `mods/<name>/main.cpp`, e.g. `mods/test-start/main.cpp` | Folder `mods/foo-bar` → `bin\mods\foo_bar.dll`, built by `build.bat`'s loop. `DllMain`: `ModInit(instance, "foo_bar")`, then `Log("Risen Foo 0.1")`. No README.txt = dev-only, `tools\package.ps1` skips it. |
 | Log, INI | `shared/common.h` | One shared `bin\mods\RisenMods.log`, lines tagged `[mod]`. `IniPath(kDefaultIni)` creates `mods\<mod>.ini` from defaults; `IniInt/IniString/IniKey`; `IniChanged()` for hot reload (`mods/menu/main.cpp`). Never overwrite an installed user INI on deploy. |
 | Run on the game thread | `mods/world-debug/main.cpp` (`SubclassWindow`, `WM_DEBUG_*`) | Subclass the game window, post `WM_APP + 0xNNxx` from a worker; each mod has its own 0xNNxx block (list in `shared/common.h`). Engine calls only from the window proc / script callbacks. |
+| Close the game window | `mods/window/main.cpp`, `tools/check-window-exit.py` | Route `WM_CLOSE` on the verified application window through `eCMessageHandler::Terminate(true)`. Forward the engine's later close message during teardown. Check process exit separately from window visibility. |
 | Keys, input capture | `shared/input_capture.h`, `IniKey` | Input capture blocks the game while rebinding (`mods/menu/native_page.cpp`, `ReleaseInputAfterRebind`). |
 | ImGui overlay | `shared/d3d9_hook.h`, `mods/menu/overlay.cpp` | `Direct3DCreate9` IAT hook in Engine.dll; callbacks Init/Draw/BeforeReset/AfterReset. Game look via `shared/risen_style.h`. |
 | Capture one game frame | `mods/live-bridge/frame.cpp`, `notes/live-bridge.md` | `onBeforePresent` outside BeginScene: backbuffer -> optional MSAA resolve -> SYSTEMMEM -> copied BGRA. Worker resizes/encodes PNG with WIC. Shared factory vtables must be hooked once, preserving other mods' chains; regression `tools/check-live-frame.bat`. |
@@ -24,6 +25,7 @@ long findings stay in the topic notes linked here.
 | Replace an imported engine function | `shared/iat_patch.h` `PatchImport`; `mods/autoloot/focus_name.cpp` | Patch the importing module's IAT; keep the returned previous entry as "original" (chains with other mods). |
 | Hook only ONE call site | `mods/test-start/main.cpp` (`CommandLine`, `PlayVideo`, `ExistsGameVariable`), `mods/world-debug/main.cpp` `CameraRotationInit` | IAT hook + `_ReturnAddress() == module + <rva after the call>`. Before patching, `memcmp` the call bytes (`ff 15 rel32`) and a neighbouring identifying instruction / string; on mismatch log "unexpected code (other version?)" and skip. |
 | Find callers of a function | `python -I tools/pe_disasm.py ../bin/<dll> <rva\|export> [lines]`, `tools/pe_symbol.py` | Disassembly annotates imports and strings. For xrefs, scan the code section for `E8/E9 rel32` to the target (small script; not in tools yet). |
+| Compare an in-game resource rebuild on a detached property set | `mods/live-verbs/light_streaks_probe.h`, `tools/check-special-boundaries.py` | Resolve both stock resources before their setters run. Capture the boundary and the class payload through its native writer. Compare cached boxes and polygon observations across launches. |
 | Call a game script (ScriptCall) | `mods/autoloot/game.cpp` `ScriptCall` | `eCScriptProxyScript(bCString)` + `operator()(self, other, param)`; e.g. `CanOpenLock`, `AutoLoot`, `InvFilter_Loot`. |
 | Strings | `??0bCString@@QEAA@PEBD@Z` (ctor), `??4bCString@@QEAAAEAV0@PEBD@Z` (assign), `?GetText@bCString@@QEBAPEBDXZ`, `??1bCString@@QEAA@XZ` | bCString = one pointer (allocate 16 bytes, aligned 8). Functions returning bCString by value take a hidden return pointer. `bCUnicodeString` the same for GUI text. |
 | Change what New Game loads | `mods/test-start/main.cpp` | `GetDefaultWorldName` (Game +0x87bd70, only caller NewGame) parses `eCApplication::GetCommandLineA`; serve a copy with `-worldfile=<World>` at that call site only. Launch options can't do it (Risen.exe hard-codes `-worldfile=World`). |
@@ -42,12 +44,69 @@ long findings stay in the topic notes linked here.
 ## World, assets, data (Rust CLI `risen.exe`)
 | Need | Reference | How / gotchas |
 |---|---|---|
+| Non-corpus editor boundary review (static/offline) | `tools/check-editor-boundaries.py`, example `editor_boundary_survey`, `tools/check-editor-boundary-evidence.py`, `notes/property-set-bounds-review.md` | Six inherited vtables and mounted absence checked; Editor output retention and native +/-100 fallback are separate from the diagnostic +/-50 cube. Brush mode-selected radii do not authorize complete schemas, contribution models or structural edits. |
+| Spatial mesh refresh dependencies (read-only) | `bounds/spatial.rs::mesh_dependency/mesh_header_boundary`, `mesh_lod::cache_boundaries`, example `spatial_mesh_survey`, `tools/check-spatial-mesh.py`, same bounds review | Full Occluder3/Room3/4 authored frames; stored/file/cache boxes stay separate. Room OnPostRead refreshes only an invalid stored box; setter/matrix/state/geometry dependencies remain. Native IsValid checks all 380 boxes; 332 missing Room4 mesh dependencies are retained without repair or a native load-failure claim. |
+| PortalRoom triangle plane input (read-only) | `bounds::spatial::portal_room_mesh_input`, `spatial_mesh_survey --room-inputs`, `tools/check-portal-room-inputs.py`, same bounds review | Explicit mesh and world matrix give ordered world positions and native reversed-winding planes. Isolated SharedBase agrees for 232 positions and 116 planes from nine rooms. BSP splitting and cells remain separate dependencies. |
+| PortalRoom root split (read-only) | `bounds::spatial::portal_room_root_split`, `spatial_mesh_survey --room-split`, `tools/check-portal-bsp-split.py`, same bounds review | Native ±1 side tolerance, splitter ranking and clipping produce the ordered child polygon lists. The survey compares the root and child evidence with existing snapshots. |
+| PortalRoom recursive nodes and spheres (read-only) | `bounds::spatial::portal_room_tree`, `spatial_mesh_survey --room-tree`, same verifier and bounds review | Preview ordered leaf point merges and negative-then-positive child sphere merges. Keep stored sphere bits as separate observations. Portal link construction remains open. |
+| Stored portal cell links (read-only) | `bounds::spatial::stored_portal_cell`, `portal_link_survey`, `tools/check-portal-links.py`, same bounds review | Read complete room and occluder frames. Preserve record order and proxy metadata. Isolated arithmetic verifies boxes and two-triangle areas. Keep mounted target candidates and stored differences explicit. |
+| Portal opening from an explicit frustum (read-only) | `bounds::spatial::portal_room_frustum`, `spatial_mesh_survey --room-frustum`, `tools/check-portal-frustum.py`, same bounds review | Clip in six-plane and tree order. Select the best normal alignment and intersect the selected polygon plane with the face edges. Compare negative and positive routing, corner bits, and all six faces. |
+| Occluder triangle input (read-only) | `bounds::spatial::occluder_mesh_input`, `Mesh::read_xmsh_submeshes`, `spatial_mesh_survey --occluder-inputs`, `tools/check-occluder-inputs.py`, same bounds review | Follow submesh index ranges. Merge exact local points in reversed winding order. Check local area and world normal and point arithmetic before edge pairing. |
+| Occluder directed edges (read-only) | `bounds::spatial::occluder_edges`, `spatial_mesh_survey --occluder-edges`, `tools/check-occluder-edges.py`, same bounds review | Pair each side with the first unused reverse in its submesh. Refuse the first edge that remains open. Replay the stored pass using stored triangle order and shape IDs. |
+| Occluder connected groups (read-only) | `bounds::spatial::occluder_shape_groups`, `spatial_mesh_survey --occluder-groups`, `tools/check-occluder-groups.py`, same bounds review | Traverse paired edges in source triangle groups. Check signed plane distances with the group-wide tolerance and compare group membership with stored shape IDs. |
+| Occluder sorted shape arrays (read-only) | `bounds::spatial::occluder_geometry`, `spatial_mesh_survey --occluder-geometry`, `tools/check-occluder-geometry.py`, same bounds review | Follow native tie order and merge points in sorted triangle order. Rebuild shape-keyed edges and compare contiguous ranges and sphere values. |
+| Portal marker frustum provenance (read-only) | `tools/check-portal-importer.py`, same bounds review | Follow `Importer.dll` from source transform and mesh streams to ordered cell dispatch. Compare explicit probe volumes against stored room trees and keep the stored link geometry. |
+| Portal marker volume preview (read-only) | `bounds::spatial::PortalMarkerMesh`, `portal_marker_frustum`, `spatial_mesh_survey --portal-markers`, same bounds review | Decode the compiled position and normal streams in vertex order. Apply an explicit source scene matrix. Pass the resulting planes to `portal_room_frustum` for each available room tree. |
+| Occluder frustum selection and reciprocal openings (read-only) | `bounds::spatial::occluder_frustum_hit`, `occluder_portal_opening`, `spatial_mesh_survey --occluder-frustum`, same bounds review | Check the attached owner's world node box and test triangles in cell order. Build the opposite side from the target room tree. Preserve the room's point order for the area calculation. |
+| Ordered portal cell replay (read-only) | `bounds::spatial::PortalCellOrder`, `portal_link_survey --registration-order`, same bounds review | Register at the end. Remove the last matching entry. Scan every entry before requesting ordered outdoor or reciprocal calls. Supply registration events and intersection results explicitly. |
+| Mixed portal marker dispatch (read-only) | `PortalCellOrder::preview_marker`, `spatial_mesh_survey --portal-marker-dispatch`, `tools/check-portal-marker-dispatch.py`, same bounds review | Supply the scene matrix and the geometry and state of each registered cell. Count room clips and occluder hits before requesting openings. Retain the request order and any requests without geometry. |
+| Dynamic parent boundary preview (read-only) | `bounds::hierarchy::preview_parent_boundary_update`, `property_set_bounds_audit --parent-boundary`, `tools/check-parent-boundary.py`, same bounds review | Merge explicit child tree boxes in sibling order. An old endpoint shared with the parent requests a rebuild. Otherwise use containment to retain or widen the parent box. Report root context updates from explicit attachment state. |
+| Dynamic boundary propagation (read-only) | `bounds::hierarchy::preview_parent_boundary_chain`, `notes/property-set-bounds-review.md` | Supply stable ancestor snapshots. Replace the updated child at its original sibling position on a rebuild. Report native tree setter order, spheres and the resulting context box. |
+| Read immediate live box adaptation | `mods/live-verbs/collider_adapt_probe.h`, `notes/property-set-bounds-review.md` | Pin the native box vtable and read the center and half-extents before and after the callback. Supply explicit owner bounds and scale for the Rust preview. |
+| Verify buffered live box adaptation | `mods/live-verbs/collider_adapt_queue.h`, `tools/check-collider-queue.py`, same bounds review | Fill the temporary crate's empty buffer with native append functions. Read the live box around `Execute`. Opcode `0x22` drains box requests from last to first. |
+| Verify collider callback submission under SDK lock contention | `mods/test-start/physics_contention.h`, `mods/live-verbs/collider_adapt_queue.h`, same bounds review | Hold the reviewed native lock on a test worker while the game thread calls the collider callback. Join before fetch. Check queued boxes and execute on the game thread. Read box half-extents, capsule radius and cylinder height, or sphere radius through verified SDK getters. |
+| Verify triangle and convex collider adaptation | `mods/live-verbs/collider_adapt_probe.h`, `tools/check-collider-queue.py`, same bounds review | Spawn the two reviewed stock templates. Read the local shape position and compare the native cooked mesh reference across immediate and queued callbacks. Compare owner boxes to the mounted render headers and captured matrices. |
+| Attached dynamic world node preview (read-only) | `bounds::hierarchy::preview_world_node_update`, `property_set_bounds_audit --world-node`, `tools/check-world-node-boundary.py`, same bounds review | Reproduce the affine midpoint/extent path and projective corner order. Compare the candidate box and validity flags before computing the sphere to write. |
+| Dynamic matrix dependency preview (read-only) | `bounds::hierarchy::preview_matrix_dependencies`, `property_set_bounds_audit --matrix-dependencies`, `tools/check-matrix-dependencies.py`, same bounds review | The root starts a child union from the empty box. An attached world matrix change forces the node setter and descendant update even when the box compares equal. |
+| Direct dynamic root boundary review | `root_boundary_survey`, `tools/check-root-boundary.py`, same bounds review | The direct parentless callback reads an indeterminate stack box before merging child trees. Context versions below 210 can reach it through `UpdateAll`. The matrix callback uses an explicit empty box. |
+| Prefetch boundary preview (read-only) | `bounds::hierarchy::preview_prefetch_update`, `prefetch_survey`, `tools/check-prefetch-boundary.py`, same bounds review | Supply the node sphere, ranges and registration state. Use a positive cache-in range directly or expand the node radius by the view or admin range. Keep the original sphere for the scene entry. |
+| Mesh resource state preview (read-only) | `bounds::mesh_lod::{preview_mesh_prefetch, preview_mesh_boundary}`, `mesh_resource_state_survey`, `tools/check-mesh-resource-state.py`, same bounds review | Select one slot by the backward range scan. Submit only with the selected resource and cache. Merge all present, nonzero-state resource boxes in slot order to calculate local bounds. |
+| Mesh cache transition preview (read-only) | `bounds::mesh_lod::preview_mesh_cache_event`, `mesh_resource_state_survey --cache-transitions`, `tools/check-mesh-cache-transitions.py`, same bounds review | Supply the open or load outcome. A blocked pending completion stays queued. Loaded prefetch dispatch follows the state readback. Eviction retains the header box, and failed state zero removes the slot from the next boundary query. |
+| Mesh assignment and dynamic local refresh previews (read-only) | `bounds::mesh_lod::preview_mesh_assignment`, `bounds::hierarchy::preview_dynamic_local_boundary`, `mesh_resource_state_survey --mesh-assignment`, `tools/check-mesh-assignment.py`, same bounds review | Bind supplied lookup results up to the first failure. Merge effective callback boxes in reverse set order and use a 1 cm half-extent at the local translation for an empty union. |
+| Empty-name mesh removal preview (read-only) | `bounds::mesh_lod::preview_mesh_removal`, `mesh_removal_survey`, `tools/check-mesh-removal.py`, same bounds review | Supply the type index, cache flag and listener predicates. Dispatch to the old set array before detaching. Recheck the listener flag on the retained array after cache-in. Template patching dispatches its boundary refresh separately. |
+| Retained physical bounds refresh (read-only) | `bounds::physical::preview_physical_local_boundary`, `physical_boundary_refresh_survey`, `tools/check-physical-boundary-refresh.py`, same bounds review | Replay retained collider, rigid body and illumination with a shared output box. Preserve empty shape boxes. For a patched instance, supply the post-transfer sets and pose. |
+| Attached bounds refresh through the parent decision (read-only) | `bounds::hierarchy::preview_attached_boundary_refresh`, `physical_boundary_refresh_survey`, same bounds review | Merge the owner tree from the stored world node and child trees. The parent callback reads the tree written by the node refresh when that setter runs. |
 | Read game files the way the game does | `rust/risen-formats/src/vfs.rs`, `risen vfs`, `notes/vfs-rev2045.md` | Mounted VFS priorities, not "all PAKs". Loose overrides need `[Root] NoPhysical=false`. |
 | Add/move/remove entities, layers | `risen layer-create`, `notes/world-editing.md`, skill `risen-world-edit` | Loose files under `..\data\`, backup in `backup\world-edits\<id>`, undo `world-restore`. `--dry-run` / `--out-dir build\tests\...` first. |
 | Enable/disable world sectors (strip a world) | `risen sector-set`, `rust/risen-formats/src/project.rs` `plan_sectors` | Test world = `Testlevel_Plane` stripped to hero, plane, nav, sky (TODO 5.23). |
 | Shared installation and restore API | `rust/risen-formats/src/project.rs`, `asset_bundle.rs`, `document.rs`; `notes/editor-core-inventory.md` | CLI uses library plans/transactions; world/asset scopes and old manifests retained, library does not print. Ordinary layer/template/TAB saves and explicit outputs use document-restore; exact before/after results, stale-file protection and override removal. |
 | Typed property value editing | `rust/risen-formats/src/value.rs`, `value/{object,structured,interpolator,accessor}.rs`, `notes/typed-properties.md`, example `typed_values_check` | Checked scalars, navigation/water records, mover keys and exact reference arrays; atomic strings/refusals and retained donor headers/class data/table prefixes. Ref arrays use u32 count without a presence byte. Neutral names for unconfirmed fields; document dependencies need their own operations. |
 | Structural property-set edits (offline) | `rust/risen-formats/src/property_sets.rs`, `notes/property-sets.md`, example `property_sets_check` | Donor add/remove/replace for five reviewed visual classes; native type IDs differ from serialized class versions. Atomic remap/self refs, resource and bounds checks, document save/restore; gameplay/physics/navigation peers and unresolved external refs refuse. No in-game behaviour claim. |
+| Sole-mesh removal for independent layer leaves | `property_sets/last_source.rs`, `references::SaveGuard`, `notes/property-set-bounds-review.md` | Check the unnamed leaf, creator, save relevance, and bounds. Retain illumination. Write the native owner fallback and rebuild the layer aggregate. Check the original destination and final reference graph before backup. |
+| Spheres after property-set geometry edits | `lrent.rs::replace_entity_bounds`, `bounds::hierarchy::native_boundary_sphere`, `tools/check-world-node-boundary.py` | Keep the serialized sphere for an equal box. Calculate changed spheres in native order from the new box. Validate the result before committing the edit. |
+| Native bounds predicates and contributions | `bounds.rs`, `data/property-set-boundaries-rev2045.json`, `tools/check-property-set-boundary-catalogue.py`, `notes/property-set-bounds-review.md` | RTTI excludes non-PS collectors. Native IsVisual includes !EditorBillboard and runtime-unknown predicates; constants/circle geometry follow native callbacks. Nonvisual colliders without owner scale remain approximate; zero-point-only and navigation structural edits still refuse. |
+| Checked mesh LOD boundaries and save dependencies | `bounds/mesh_lod.rs`, `GameVfs::mesh_lods`, `object_bounds_with_loader`, `tools/check-mesh-lod.py`, `tools/probe-mesh-lod-names.py`, `tools/check-mesh-lod-evidence.py` | Native case-sensitive L01/last-extension naming, first absent level, cap four; unique mounted inline/cache boundaries must agree. Immutable snapshot/index caching retains ambiguity; fresh final-save checks cover mount/cache/resource bytes, stopping absence and every merged chain. A closure-only loader remains approximate for L01; owner eligibility is separate. |
+| Inline mesh input for a geometry save | `property_sets::Resources::inline_mesh_bounds`, `bounds/mesh_lod.rs`, `notes/property-set-bounds-review.md` | Keep the mounted file used for the boundary. Recheck the unique name and full bytes before writing a layer or template. Staged and installed transactions use the same check. |
+| Ordinary mesh cache agreement | `mesh_resource_state_survey --inline-cache`, `bounds/mesh_lod.rs`, same bounds review | Compare the inline box with the extensionless cache key. Recheck the relevant cache record before saving a layer or template. The survey also compares stored local boxes on simple layer owners. |
+| Attached-owner collider boundary inspection (read-only) | `bounds/collider.rs`, `layer_bounds_with_loader`, `tools/check-collider-boundary-context.py`, example `collider_boundary_survey`, `notes/property-set-bounds-review.md` | Native first world-axis magnitude scales the nonvisual merged raw box with a squared-length epsilon check; visual overrides stay unscaled. Strict wire/finite checks, 12 native arithmetic probes and repeated mounted census; template/context-free and structural policies stay separate. No runtime test. |
+| Direct template attachment versus instance creators (read-only) | `template_attached_bounds_with_loader`, `bounds/{collider,simple}.rs`, example `template_boundary_survey`, `tools/check-template-boundaries.py`, `tools/check-template-boundary-evidence.py`, same bounds review | Native cast/flag/pointer attachment is separate from an instance creator. Template collider uses unscaled overrides only; body skips visual suppression but retains collider lookup. Ref-template owners refuse; generic planners keep unknown context. Serialized creator GUID/role/date census does not reconstruct native loading/patching or enable structural edits. |
+| Serialized template chains and native patch dependencies (read-only) | `references::Index::authored_template_chain`, `references/template_chain.rs`, example `template_chain_survey`, `tools/check-template-patch.py`, `tools/check-template-patch-evidence.py`, same bounds review | Ordered creator/ref_template edges preserve metadata, template namespace and explicit missing/ambiguous/cyclic terminals in an immutable snapshot; 1024-node fixture without recursion. Native early alias/late overlay, clone-versus-CopyFrom and owner/boundary dispatch are distinct. A direct terminal does not authorize construction, resource adaptation or save policies. |
+| Native template load and boundary timing (static) | `tools/check-template-loading.py`, same bounds review | Header registration precedes deferred content loading. ReadAll follows the attached tree. The shared ID lookup ignores its type argument, and template reference and patch callers cast the result. Instance child attachment precedes the recursive patch. The template and dynamic boundary sweeps use different callback modes. |
+| Live AABB setter argument previews (read-only) | `bounds/collider/adaptation.rs`, example `collider_adaptation_survey`, `tools/check-collider-adaptation.py`, `tools/check-collider-adaptation-evidence.py`, same bounds review | Explicit local box and live matching primitive kind; native quarter factors, sphere GetMaxExtend minimum/half and f32 order. Capsule height stays unknown without stable live radius readback. Copy/backpointer/cache-reset and buffered update gates are separate; no invented runtime fields, resource/cooking result, stored-box rewrite or structural permission. |
+| CM00 headers versus cooked collision geometry (read-only) | `bounds/collider/resource.rs`, example `collider_resource_survey`, `tools/check-collider-resources.py`, `tools/check-collider-resource-evidence.py`, same bounds review | Complete inline/catalogue frames, ordered fields and indexed arrays; preserve invalid/nonfinite box bits. Missing indexed entry retains native caller-output uncertainty, with no aggregate/cooked fallback. Explicit extensionless cache comparison keys and VFS ambiguity preserved. Prefetch/SDK loading/cooking/SaveAs paths are static evidence; no geometry repair or structural permission. |
+| Accessor/reference versus full/patch-only object copying (read-only) | `tools/check-property-copy.py`, `tools/probe-property-copy.py`, `tools/check-property-copy-evidence.py`, same bounds review | Accessor CopyFrom rebinds references. Clone invokes a factory and full object copy; patch-only filters descriptors then uses a separate class callback. Collider inherits a no-op patch callback; its full callback appends nested clones. 22 isolated SharedBase synthetic cases, no Engine execution. Descriptor side effects, real factories, resource/adaptation state and constructed bounds stay open. |
+| Physical descriptors, notifications and factory initialization (read-only) | `tools/check-physical-copy.py`, `tools/probe-physical-copy.py`, `tools/data/physical-copy-rev2045.json`, `tools/check-physical-copy-evidence.py`, same bounds review | Only collider Group/Range are patchable. Generated setters bracket writes with notifications that can update/create physics. BindPOType initializes all descriptors, then Create/postinit; registered source copy differs from fresh raw-state initialization. 37 fields, three static factory paths, 86-byte body raw projection and 22 isolated SharedBase cases. No Engine allocation/setter/resource execution or structural permission. |
+| Short authored bounds and attached RigidBody suppression (read-only) | `bounds/simple.rs`, `tools/check-short-boundaries.py`, example `short_boundary_survey`, `tools/check-short-boundary-evidence.py`, same bounds review | AreaBox and canonical Range/Offset, distinct finite sky/light constants, body visual/collider suppression. Native f32 billboard arithmetic and masked-overflow refusals; fresh Strip OnRead clears history. Repeated corpus and native probes; no new structural classes or runtime proof. |
+| Weather and cached portal/occluder boundary inspection (read-only) | `bounds/spatial.rs`, `strs::class_reference_layout`, `tools/check-spatial-boundaries.py`, example `spatial_boundary_survey`, same bounds review | Four weather branches use canonical Shape201 and outer dimensions; 2D Y is signed g_fHuge and zero signs follow subtraction. Stored spatial boxes require full nested framing and remain approximate because matrix updates rebuild from meshes. Occluder v2 prefix is ignored natively. No structural expansion. |
+| Authored navigation boundary callbacks (read-only) | `bounds/navigation.rs`, `tools/check-navigation-boundaries.py`, example `navigation_boundary_survey`, `tools/check-navigation-boundary-evidence.py`, same bounds review | Strict historical schemas; origin plus motion positions/zone points or full3D path radii. Strict merge comparisons preserve zero bits; malformed/paired-array refusals cannot be masked. Native probes and repeated 3882-set census; XNAV, path legality and structural operations remain separate. |
+| Partial Anchor boundary diagnostics (read-only) | `bounds/anchor.rs`, `tools/check-anchor-boundaries.py`, example `anchor_boundary_survey`, same bounds review | Strict v2 schema gates the native +/-300 seed. Runtime Interaction membership supplies world positions and is not serialized in v2; IsVisual depends on application state. Diagnostics always remain approximate, including zero MaxUsers or a matching stored box; structural peers still refuse. |
+| Particle state and partial SpeedTree headers (read-only) | `bounds/tree.rs`, `strs.rs::particle_scale`, `tools/check-runtime-boundaries.py`, example `runtime_boundary_survey`, `tools/check-runtime-boundary-evidence.py` | Strict ST01 file/cache framing and exact mounted Boundary comparisons; general tree diagnostics stay approximate without loaded-state proof. Particle live buffers/master determine bounds; curve version1 arrays differ from discarded legacy blobs. Count mismatches and the known short stock tail still refuse copying; structural profiles stay separate. |
+| SpeedTree and billboard cached resource bounds (read-only) | `bounds::tree::{preview_cached_boundary, preview_billboard_mesh_change}`, `tools/check-runtime-boundaries.py --tree-survey` | Supply the bound resource and its state. Verify native name assignment, resource retention, cache-out and state gates on private objects. Compare state-one tree boxes with the mounted headers. |
+| Partial Animation and tree billboard diagnostics (read-only) | `bounds/animation.rs`, `tools/check-animation-boundaries.py`, example `animation_boundary_survey`, `tools/check-animation-boundary-evidence.py` | Strict authored/MA02/cache and complete opaque BB-array framing. Runtime pose/fallback/BodyPart list remain separate; BodyPart's helper is not its base-invalid virtual callback. Eight native expansion probes; 32 cache/file disagreements stay observations. Header support does not enable structural peers. |
+| Animation bounds from actor snapshots (read-only) | `bounds::animation::preview_animation_boundary`, `animation_boundary_survey --pose-snapshots`, `tools/check-animation-boundaries.py --pose-snapshots` | Supply the pose, fallback and ordered attached BodyParts after any resource refresh. Check native fallback, expansion and ordered merge on private records. Preserve standalone BodyPart virtual invalidation. |
+| Specialized cache and grid diagnostics (read-only) | `bounds/special.rs`, `strs/coverage.rs`, `tools/check-special-boundaries.py`, example `special_boundary_survey` | Read the stored LightStreaks and Vegetation grid2 boxes after full framing. Reconstruct the grid1 node union in slot order. Retain the aggregate across Vegetation reinsertion. Preview explicit refresh from current node boxes. Verify native grid stages with `--grid-v1` and `--grid-reinsertion`. Keep generic results approximate. |
+| LightStreaks property and polygon diagnostics (read-only) | `bounds::special::{preview_streak_property_change, streak_polygon_boundary}`, `special_boundary_survey --light-streaks`, `tools/check-special-boundaries.py --light-streaks` | Replay the mounted class payload and check native notifications. Supply a resolved mesh outcome for rebuild previews. Compare the stored box with the serialized vertex union and the mounted mesh box. |
+| LightStreaks bounds during template cloning | `tools/check-special-boundaries.py --light-streaks-clone`, `notes/property-set-bounds-review.md` | Observe the native factory and descriptor notifications on private property sets. Compare the mesh box widened by the initialized 200 cm with the captured bounds of the attached clone. |
 | NPC wire/schema inspection (read-only) | `property_sets/npc.rs::check_npc_schema`, example `npc_survey`, `tools/check-gameplay-npc.py`, `notes/gameplay-npc-review.md` | Eight exact observed property lists and version pairs; preserve historical enum types/numbers, report legacy fields, refuse malformed headers/values/payloads. Native u16-only class data and 32 accessor offsets checked; schema acceptance alone does not authorize donor edits. |
 | Constrained NPC donor edits (offline) | `property_sets/npc.rs`, `references.rs::SaveGuard`, example `gameplay_npc_check`, `notes/gameplay-npc-review.md` | Current-list fresh-state donors; character replacements retain appearance and peers. Presence changes are metadata-only; unnamed isolated removals and mounted final-save peer/name/absence guards. 1000 stock metadata replacements, fixture save cycles; no stock add candidates or safe actor removals claimed. |
 | NPC native consumer evidence (read-only) | `tools/check-gameplay-npc-consumers.py`, `notes/gameplay-npc-review.md` | Constant-type lookup scan stable at gaps 16/64, first wrapper guards, IAT callers, nullable casts and inherited lifecycle slots; preserve explicit scan/CFG limits. Voice/Info use NPC unchecked; Entity::IsNPC tests Navigation instead. Do not infer owner requirements from an interaction script reading its actor. |
@@ -71,6 +130,7 @@ long findings stay in the topic notes linked here.
 | Explicit compatibility scope (offline) | `EditPlan::compatibility/save_with_policy`, `registry/compatibility.rs`, `notes/project-compatibility.md`, example `compatibility_check` | Compare final composed plan to original effective bytes, GUID/name candidate lists and registrations. PreserveExistingProject refuses existing project/TPLE changes; identical PAK reveal can pass. OfflineAuthoring makes no script/save migration claim. Ordinary guarded document plans reject later project edits after merge before backup. Native filename lookup proof: `tools/check-savegame-compatibility.py`. |
 | Checked entity rename (offline) | `registry::Index::rename_entity`, `NameReferencePolicy`, `lrent/names.rs`, example `entity_names_check`, `notes/project-registry.md` | RejectIncoming or RewriteLayers; shared schema-backed name sites only, preserve original table/unknown bytes. Final references pair by owner GUID + field and retain the old target GUID/namespace. Missing/ambiguous/gap dependencies refuse; TPLE incoming references remain unmodified and block save. Uses the same registry EditPlan/document guards and restore. |
 | TPLE name rewrite / donor name guards (offline) | `Index::rename_entity_with_templates`, `EditPlan::preview_references`, `property_sets::plan_{layer,template}_with_name_dependencies`, example `template_names_check` | Bound template baselines, merge/then with registry and reference previews, schema sites only. Donor names explicitly retain exact text + target GUID/namespace; final merged transaction rejects changed/missing/ambiguous targets. Ordinary donor APIs still reject names; raw GUID rebind stays unsupported. 3092 byte-identical round trips / 3 isolated real-donor restores; full stock save still refuses retained gaps. |
+| Edit an existing mounted template | `property_sets::plan_template_edit`, `Donor::set_property`, `tools/check-template-loading.py`, `notes/world-editing.md` | Use one document save for the registered entity name and reviewed typed or set edits. Bind the mounted path and shared GUID. Recheck old/new name usage and conflicts in the final overlay. |
 | Full mounted reference coverage (offline) | `strs/coverage.rs`, `references::Index::retains_missing_reference`, `notes/reference-coverage.md`, `tools/check-reference-layouts.py`, example `reference_coverage_check` | 635→0 gaps: context own-ID schema + seven reviewed raw profiles; 620 portal refs added. Read-only layouts do not authorize geometry transfer. Exact stock particle short-tail profile retained without repair; other malformed payloads refuse. Rename/delete preserve only proven unchanged missing GUID/name dependencies; candidate sets/order/locations remain guarded. Active VFS spelling fixes absent Windows loose-path case mismatch. |
 | Sector startup / persistence (offline) | `Index::register_sector_with_persistence`, `notes/sector-activation.md`, `tools/check-savegame-compatibility.py` | Fresh activation uses EnabledOnStartup; persistence applies under the savegame-read gate. Explicit registration chooses entry/value/absence in one transaction and leaves SEC/startup bytes intact. |
 | Savegame layer-block index (read-only) | `savegame::SaveGame`, `notes/savegames.md`, `compatibility_check --savegames` | RISNSG01/zlib with bounded/checksummed decoding, logical offsets, exact filename keys, removed IDs and checked context size/count headers. Entity/set/module/image payloads stay opaque; no writer or migration. |
@@ -91,6 +151,273 @@ long findings stay in the topic notes linked here.
 
 ## Dev workflows
 
+PhysicsScene read-only inspection: `property_sets/physics_scene.rs`,
+`tools/check-physics-scene.py`, `tools/check-physics-scene-consumers.py`,
+`gameplay_set_survey GAME eCPhysicsScene_PS` and `physics_scene_owner_survey`;
+`notes/physics-scene-review.md`. Strict v211/ten-field schema, u16-only payload;
+native missing-set construction, singleton/INI application and registered World_MCP census.
+Accepted gravity-only authoring: `physics_scene::check_physics_scene_values`, `physics_scene/save.rs`,
+`gameplay_physics_scene_check` and `tools/check-physics-scene-evidence.py`. Only existing layer
+World_MCP Y in -981..0, exact defaults/peers/envelopes, shared checked Clock world registry and
+fresh/final-save guards. Atomic installed/staged refusals/restores; no presence/runtime claim.
+
+Navigation read-only schemas: `property_sets/navigation.rs`, `navigation_set_survey`,
+`tools/check-navigation-wire.py` and `tools/generate-navigation-schemas.py`;
+`notes/navigation-review.md`. Eighteen exact version/list frames, independent outer/internal
+versions and preserved raw date bits. Legacy Trail stays distinct from BackTrail; inspection
+does not enable donors or authorize navigation geometry/cache changes.
+
+Navigation dependency checkpoint: `navigation_owner_survey`, `tools/check-navigation-consumers.py`,
+`tools/check-navigation-lifecycle.py`, `tools/check-navigation-pipeline.py`,
+`tools/check-navigation-dependency-evidence.py` and
+`notes/navigation-review.md`. Bounded immediate/LEA scans retain a false cross-function hit,
+a false nonzero-base LEA and a genuine split-pdata lookup separately. Mounted owner/GUID/world
+census, paired array sizes and opaque XNAV archive round trips with a native-confirmed header;
+timestamp/count observations do not prove graph invalidation or authorize edits.
+
+Compiled navigation grid inspection uses `xnav::Grid`, `navigation_owner_survey --grid`
+and `tools/check-navigation-grid.py`. Read ordered zone/path proxies and the six X/Z grid
+parameters. Look up candidates with the native indexed arithmetic. Compare IDs with
+mounted world sectors and keep the rest of the graph verbatim. See `notes/navigation-review.md`.
+
+Compiled navigation geometry inspection uses `Grid::geometry`, `navigation_owner_survey --geometry`
+and `tools/check-navigation-geometry.py`. Read the cached negative zones, collision circles and
+preferred paths in stream order. Pair the separate metadata by position. Compare owner and area
+IDs with mounted world sectors. Preserve the following topology bytes. See `notes/navigation-review.md`.
+
+Compiled zone topology inspection uses `Geometry::zone_topology`,
+`navigation_owner_survey --zone-topology` and `tools/check-navigation-zone-topology.py`.
+Pair zone test results by position. Resolve property-set proxy type through the archive string table.
+Check the three geometry index lists against the corresponding cache arrays. Keep network indices
+and links verbatim. Compare with the grid, geometry area IDs and mounted owners. See `notes/navigation-review.md`.
+
+Compiled circle cluster inspection uses `ZoneTopology::circle_clusters`,
+`navigation_owner_survey --circle-clusters` and `tools/check-navigation-circle-clusters.py`.
+Read ordered direct neighbors for each circle and area ID. Check both circle indices against
+the geometry array. Compare reciprocal links with circle area IDs and zone membership.
+See `notes/navigation-review.md`.
+
+Compiled path topology inspection uses `CircleClusters::path_topology`,
+`navigation_owner_survey --path-topology` and `tools/check-navigation-path-topology.py`.
+Pair cached test results by position. Read the path proxy, network index and six ordered
+intersection vectors. Compare float bits with the corresponding mounted path properties.
+See `notes/navigation-review.md`.
+
+Compiled Interaction binding inspection uses `PathTopology::interaction_bindings`,
+`navigation_owner_survey --interaction-bindings` and `tools/check-navigation-interaction-bindings.py`.
+Read ordered Interaction and area proxy pairs with their original class indices and IDs.
+Keep empty or repeated rows. Compare owners with selected layers and areas with the grid.
+See `notes/navigation-review.md`.
+
+Compiled navigation helper results use `InteractionBindings::helper_test_results`,
+`navigation_owner_survey --helper-test-results` and `tools/check-navigation-helper-test-results.py`.
+Read separate ordered FreePoint and NavOffset arrays with raw result numbers and proxy IDs.
+Compare cached statuses with the mounted property sets. See `notes/navigation-review.md`.
+
+Compiled area graph inspection uses `HelperTestResults::area_graph`,
+`navigation_owner_survey --area-graph` and `tools/check-navigation-area-graph.py`.
+Read area incidence, transition coordinates and weighted adjacency through the end of XNAV v6.
+Check the node indices and preserve the original edge padding. See `notes/navigation-review.md`.
+
+Compiled area graph input diagnostics use `navigation_owner_survey --area-graph-inputs`
+and `tools/check-navigation-area-graph-inputs.py`. Compare cached and layer centers under the
+mounted matrix, compare endpoint IDs and calculate path and zone weights on the cached incidence.
+Verify position and distance arithmetic with isolated SharedBase exports. See `notes/navigation-review.md`.
+
+XNAV freshness diagnosis uses `navigation_owner_survey --cache-freshness` and
+`tools/check-navigation-cache-freshness.py`. Compare mounted date maxima with header dates and
+counts. Trace the New Game and Load Game bypass and keep cache load, in-memory recompilation
+and the write gate distinct. See `notes/navigation-review.md`.
+
+Navigation authoring evidence is in `notes/navigation-authoring-review.md`. Check all 80 fields
+against the 18 historical frames. Bind final plans to the merged mounted project and the cache
+inputs for each operation. Use the profile review in OpenSpec 2.4c before enabling replacements.
+
+Use `property_sets/aizone.rs` for the reviewed AIZone Guild replacement. Use
+`Index::from_vfs_after` in `registry.rs` to resolve the selected sector and layer from combined
+document changes. Verify staged readback, installed-copy rollback and dependency conflicts with
+`property_sets/aizone_tests.rs`. See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey --path-cost-preview` to compare mounted path inputs with
+both reciprocal XNAV edges. Check array markers, decoded targets and edge padding against
+the original bytes. Reopen the in-memory archive and restore the changed weights.
+See `notes/navigation-authoring-review.md`.
+
+Use `xnav::plan_path_cost` to save a path factor with its selected world's XNAV. Use the
+shared selected-layer lookup in `registry.rs` and the paired document plan in
+`document.rs`. Use the document backup to restore both files. See
+`notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey --zone-cost-preview` to check every directed edge inside
+a zone. Match the positions and zone IDs of its mounted transition endpoints. Use
+`cost_preview.rs` in the survey to verify the XNAV field offsets, readback and reversal.
+See `notes/navigation-authoring-review.md`.
+
+Use `xnav::plan_zone_cost` to save a zone factor with all reciprocal zone weights.
+Use the same paired document transaction and restore procedure as for path factors.
+See `notes/navigation-authoring-review.md`.
+
+Use `Grid::path_cells` to compare registered two-point path footprints in world coordinates.
+Use the typed topology and graph writers in `xnav/` to assemble the verified Testlevel pair.
+Check reciprocal weights and preserve unrelated record bytes. See the paired save test and
+`notes/navigation-authoring-review.md`.
+
+Use `xnav::plan_testlevel_path_endpoint_move` to plan the reviewed 25 cm endpoint move.
+Check the selected project and template inputs, exact cache and reciprocal Door
+projection before building the paired document plan. Replay the outer zone contour
+and linked exclusions using `xnav/path_crossing.rs`. Compare the stock vectors
+before writing. See `notes/navigation-authoring-review.md`.
+
+Use `tools/check-navigation-nav-path-edit-preview.py --world World` to survey
+25 cm endpoint moves. Check compiled consumers, zone samples, exclusions and
+the reciprocal graph. Verify the cache rewrite and reversal in memory. See
+`notes/navigation-authoring-review.md`.
+
+Use `xnav::plan_monastery_path_endpoint_move` with the full path ID to save
+one reviewed World move. Use `xnav::plan_monastery_path_endpoint_moves` to
+save both reviewed moves from the same stock snapshot. Check the exact
+mounted inputs and both output hashes. Save the layer and XNAV under the
+shared document backup. See `notes/navigation-authoring-review.md`.
+
+Use `nav-path-edit door` and `nav-path-edit door gate` to compare both Testlevel Door
+owners after a paired load. Read the cached Interaction ID separately. Replay the
+native bounds point and compare the stored threshold with the reciprocal owner's
+projection. See `tools/check-live-nav-path-edit.py`.
+
+Use `navigation_owner_survey --path-target-flag` to inspect the live target restriction
+in authored NavPath records. Compare full path IDs across the XNAV grid, topology and graph.
+Verify the Rev.2045 route checks with `tools/check-navigation-path-target-flag.py`.
+See `notes/navigation-authoring-review.md`.
+
+Use `nav-target` in the dev bridge to compare the native point and player route queries
+at the same position. Verify the destination area before the synchronous flag probe.
+See `mods/live-verbs/nav_target_probe.h` and `notes/live-bridge.md`.
+
+Use `navigation_owner_survey --label-presence` to compare Label creator chains,
+incoming references and cached FreePoint IDs. Check both native template transfer
+branches with `tools/check-navigation-label-presence.py`.
+See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey --label-removal-preview` to follow the creator
+and template references to all affected owners. Compare callback bounds and
+verify exact reversal of the proposed bytes. See `notes/navigation-authoring-review.md`.
+
+Use `tools/check-navigation-guard-points.py` with the removal preview report
+to verify serialized NPC GuardPoint links to Hlp_Guard and their native script
+consumers. Match the full target ID for owners with the same name.
+See `notes/navigation-authoring-review.md`.
+
+Use `property_sets::navigation::plan_hlp_guard_label_removal` and
+`plan_hlp_guard_label_addition` for the nine-file edit. Check both XNAV
+caches and the NPC GuardPoint sources before applying the transaction.
+See `notes/navigation-authoring-review.md`.
+
+Use `nav-label` to read the SP_Monastery name lookup, exact pose and native
+FreePoint result from a loaded World. Use `tools/check-live-nav-label.py` to
+compare the stock and paired loads. See `notes/navigation-authoring-review.md`.
+
+Use `property_sets::navigation::plan_sp_monastery_label_removal` to save
+the verified layer and template under one document backup. Check the mounted
+creator, selected World and compiled FreePoint before applying the pair.
+See `notes/navigation-authoring-review.md`.
+
+Use `property_sets::navigation::plan_sp_start_label_removal` and
+`plan_sp_start_label_addition` for a shared template with owners in two
+worlds. Check both selected layers, both caches and the full set of names
+and creator links before saving all three documents. See
+`notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey --nav-helper-links` to inspect both NavHelper proxies,
+their resolved markers and compiled Interaction rows on doors. Reproduce the native
+door/path consumer checks with `tools/check-navigation-nav-helper-links.py`.
+See `notes/navigation-authoring-review.md`.
+
+Use `risen live nav-door <door-guid>` to compare the native marker query with the
+Door's stored path and its reciprocal door. Verify the accessors and the broader
+loaded-sector lookup with `tools/check-live-nav-door.py`.
+Use `risen live nav-door marker <marker-guid>` for standalone stock marker queries
+with the same native arguments.
+Use `risen live nav-door compare <door-guid> <marker-guid>` to compare the native
+projection by exact bits and count all loaded Door owners of the resolved path.
+
+Use the mounted property-set replacement in `property_sets/nav_target.rs` for the
+existing v43 flag on stock attack paths. Reuse `property_sets/navigation_save.rs`
+for the creator, registration and cache checks. See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey --anchor-type` to follow authored Navigation routine
+points to direct Interaction children and their Anchor owners. Compare exact-name
+Roam and Patrol groups per selected world. Verify the destination branches and
+replacement refusals with `tools/check-navigation-anchor-type.py`.
+See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey GAME --routines SAVE_DIRECTORY` to compare the
+authored index and ordered Navigation routine list with saved type-5 records.
+Reuse `SavedSet::references` for ordered saved names and point proxies. Check
+selection and relevance-1 restore with `tools/check-navigation-routines.py`.
+See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey GAME --state-proxies SAVE_DIRECTORY` to compare
+authored and saved Navigation destination and area proxies. Preserve the
+presence marker and ID metadata. Check the save slots and area updates with
+`tools/check-navigation-state-proxies.py`. See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey GAME --water-callbacks` to count omitted, empty and
+named Navigation water callbacks. Check exact Script registrations and the three
+contact branches with `tools/check-navigation-water-callbacks.py`.
+See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey GAME --trail-state SAVE_DIRECTORY` to inspect
+legacy Trail, saved BackTrail and visited-network indices. Match saved indices
+with the effective navigation cache for the save's world. Check native update,
+eviction and save framing with `tools/check-navigation-trail-state.py`.
+See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey GAME --guide-walk SAVE_DIRECTORY` to count stored
+guide modes and check actor peers and complete v40 Navigation payloads. Verify
+the registered guide states, destination command and native movement conversion
+with `tools/check-navigation-guide-walk.py`. See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey GAME --start-position SAVE_DIRECTORY` to compare
+the exact authored and saved Navigation vectors and mounted owner coordinates.
+Verify registration, script inputs and the save read/reset order with
+`tools/check-navigation-start-position.py`. See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey GAME --last-usable-position SAVE_DIRECTORY` to
+compare last usable Navigation vectors by stored area role. Verify movement,
+trail seeding and NPC recovery gates with `tools/check-navigation-last-usable-position.py`.
+See `notes/navigation-authoring-review.md`.
+
+Use `navigation_owner_survey GAME --offset-pairs` to compare NavOffset pose and
+direction counts and match helper cache rows with Interaction owners. Verify
+target selection, animation and area testing with `tools/check-navigation-offset-pairs.py`.
+See `notes/navigation-authoring-review.md`.
+
+RigidBody read-only inspection: `property_sets/rigid_body.rs`, `tools/check-physics-rigidbody.py`,
+`gameplay_set_survey GAME eCRigidBody_PS`, `notes/physics-rigidbody-review.md`. Exact v65 header,
+13 own plus inherited PhysicsEnabled fields and 86-byte class state; raw vectors/blocks retain
+their bits, schema acceptance enables no donor edits. 5917 stock sets / 3092 exact documents.
+Consumers: `tools/check-physics-rigidbody-consumers.py`, `physics_rigidbody_owner_survey` and
+the same note pin actor caches, interpolation steps, template clone/replacement and inventory/
+script state changes. Inspection or native setter fallback alone does not authorize actor
+construction or old-save compatibility.
+
+Accepted RigidBody mass replacements: `property_sets/rigid_body/save.rs`,
+`check_rigid_body_values`, `tools/generate-rigidbody-profiles.py`, `gameplay_rigidbody_check`
+and `rigidbody_binding_audit`. Only existing ordinary Item TotalMass in layers/templates,
+finite old/new 0.2..300; 13 pinned peer signatures, frozen raw/peer/owner/creator envelopes and
+fresh resource checks before backup/write. 144 atomic late refusals, eight composed positive
+saves; 2393 eligible layer / 503 template no-ops and replacements, exact report repeat and staged
+save/restore. No implicit template propagation, live-mass or old-save persistence claim.
+
+Paired crate conversion fixture: `rigid_body_cold_load --verify-conversion` and
+`notes/physics-rigidbody-review.md`. Combine two document plans and assess the
+post-reverse reference graph before deleting a dedicated creator. Compare the
+complete scratch tree on each refusal and verify both directions by readback and restore.
+
+Repeated snapshot owner queries: `references::Document::{layer,template}` lazily decode immutable
+baseline bytes behind shared Arcs. Changed/composed documents get their own caches; fresh VFS,
+resource and final-save checks still run. Do not use these caches for mutable documents or live pointers.
+
 | Need | Reference |
 |---|---|
 | Build → deploy → launch → read log | skill `risen-deploy-test`; `tools/deploy-world-debug.ps1` |
@@ -103,3 +430,8 @@ long findings stay in the topic notes linked here.
 | Fast mounted-corpus operation census | `rust/risen-formats/examples/census/mod.rs` (`#[path]` module of `gameplay_{base,lock,inventory}_check`) | Real-owner operations per document on worker threads (own GameVfs each), merged in document order; result-dependent additions stay sequential, so JSON matches a sequential run byte for byte. Threads = cores − 4 or `RISEN_CENSUS_THREADS`; process sets below-normal priority itself. |
 | Change climbing permission live | `Climbable`/`ClimbInit` in `mods/live-verbs/main.cpp` | Resolve collision PS via Script PSCollisionShape::operator->; Engine SetIsClimbable invokes property notifications. Read stored/effective flags back; instance only, no pointers between commands. User confirmed animation on enabled crate with top ~172 cm. |
 | Spawn a live entity from a template | `Spawn`/`SpawnInit` in `mods/live-verbs/main.cpp`, `notes/live-bridge.md` | Native Script Template(name) + Entity::Spawn(matrix,false), system layer. Template proxy is 8 bytes: copy-construct a consumed by-value argument, native Spawn frees it; free the scoped source once. Guard ABI/world readiness first. Crate/shield/Chicken visible in Testlevel_Plane; check `tools/check-live-spawn.bat`. |
+| Construct and inspect a stock compound template fixture | `LoadCompoundBoundsFixture` and `ProbeTemplateBounds` in `mods/live-verbs/template_bounds_probe.h`, `notes/property-set-bounds-review.md` | Load the exact virtual path with mode 1. Check the returned template class and root ID. Assign the native root to the scoped proxy and reuse `Entity::Spawn` with the temporary flag. Compare parent links, sibling order and creator IDs with the mounted template. Compute tree boxes from the leaves to the root. |
+| Verify Anchor bounds after a membership change | `ProbeAnchorBounds` in `mods/live-verbs/anchor_bounds_probe.h`, `template_owner_bounds --anchor`, `notes/property-set-bounds-review.md` | Check both membership directions after moving the temporary point. Read the callback and all three stored boxes before explicit `UpdateBoundary`. Restore the common parent and repeat the readback. Use world positions for the callback preview and the owner's matrix for the stored world node. |
+| Verify a noninstanced particle boundary offline | `bounds::particle::preview_particle_boundary`, `tools/check-particle-bounds.py`, `template_owner_bounds --particle` | Pin Engine and SharedBase. Replay ordered records against the native callback on private buffers. Apply the inverse owner matrix only to a nonempty world union. Keep authored bounds approximate. |
+| Check the instanced particle master lookup offline | `tools/check-particle-bounds.py --master-lookup`, `runtime_boundary_survey` | Check the cached lookup on private structures and the missing-creator fallback. Use the mounted creator ID to select a live fixture. A lookup can create a master when the registered entry has no cached master. |
+| Check live shared particle bounds and registry removal | `mods/live-verbs/particle_master_probe.h`, `template_owner_bounds --particle-master`, `notes/property-set-bounds-review.md` | Read the cache entry before calling the boundary callback. Compare the callback with the master box and transform it at each instance pose. Track the master owner by GUID after the registry entry disappears. |

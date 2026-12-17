@@ -129,3 +129,126 @@ gCTutorialHintCollection dtor -> eCGuiBitmapProxy2 dtor -> Engine -> SharedBase 
 through a destroyed object (vtable read = code bytes, then read of 0xffffffffffffffff).
 Static destruction order bug of the original game; it happens after the game has left
 the main loop. Not caused by our mods; vanilla without ReShade not tested.
+
+The 2026-11-24 NavPath probe reproduced this shutdown fault after the last route query.
+Windows event 1000 reports the same RVA. The first 20 frames match the pre-test shutdown log.
+The Windows dump and text report are in `build/tests/navigation-development/step4-path-target-live/`.
+
+The 2026-11-25 Door/NavPath probe reproduced the same fault after the window close
+request. Windows event 1000 reports the same module and RVA. All 31 recorded stack
+frames match the 2026-11-24 shutdown. The dump, event and text report are in
+`build/tests/navigation-development/step4-nav-door-live/`.
+
+The separate stock-marker session ended with the same 31-frame shutdown stack.
+See `build/tests/navigation-development/step4-nav-helper-alternates/` for its
+Windows event, dump and exception report.
+
+The door-segment comparison session reproduced the same 31-frame stack on
+exit. See `build/tests/navigation-development/step4-nav-door-segment/`.
+
+The Testlevel endpoint preview completed both native comparisons before
+the window close request. The process then terminated at the same
+SharedBase address with the same 31 frames. Windows event 1000, the log and
+the dump are in `build/tests/navigation-development/step4-nav-path-edit-live/`.
+
+The 2026-11-26 paired Testlevel load verified the edited path and cache before
+window close. The edited session exit reproduced all 31 frames of the prior
+shutdown fault. Windows events 1000 and 1001 and the dump are in
+`build/tests/navigation-development/step4-nav-path-edit-load/edited/`.
+
+The Testlevel Door owner comparison reproduced the same 31 frames on all four
+stock and edited exits. Each application event and dump follows a successful
+load, probe and window close request. See `step4-nav-path-edit-door` and
+`step4-nav-path-edit-door-owners` under `build/tests/navigation-development/`.
+
+## Testlevel line-of-sight fault during mesh cache test (2026-11-26)
+
+The header-only mesh test returned three matching snapshots of the intended
+failed resource. A later control read was followed by a Windows-confirmed
+access violation at `Engine.dll+0x6a6add`. `eCGeometryEntity::IsFreeLOS`
+dereferenced the receiver saved in `rdi`, which was zero in the report.
+`Script_Game.dll+0xb7026` returns from `Entity::IsFreeLOS` in the script
+stack. The fault happened before the window close request. Its trigger in
+the script remains open. The test runner restored the cache and settings.
+See `build/tests/property-set-bounds-development/step1/mesh-runtime/header-only-20261126-183637`.
+
+The repeat with the original cache reproduced the same null receiver and all
+37 stack frames. Both Windows dumps are preserved. See `stock-20261126-184234`
+and `line-of-sight.json` in the same evidence directory.
+
+The 2026-11-27 collider control reproduced the same fault address and
+`Script_Game.dll+0xb7026` caller with stock Testlevel data. It last completed
+a mode-0 request. The active request timed out during the fault. See
+`build/tests/property-set-bounds-development/step1/collider-live-adaptation/testlevel-20261127-193021`.
+Testlevel_Plane completed all active collider requests in two later launches.
+
+## Menu font assertion on window close (2026-11-26)
+
+After the two World NavPath checks, a window-close request left the test
+process in the Visual C++ assertion dialog. The assertion is at
+`imgui_draw.cpp:5453` in the installed Menu 1.1.2. The live dump stack
+contains `menu.dll+0x37d69` at the font assertion and `menu.dll+0x8e5e`
+at the status row's `CalcTextSizeA` call. The status row derives the text
+size from `ImGuiIO::DisplaySize.y`. The Win32 backend supplies an empty size
+when the client rectangle is empty or the window query fails. A short but
+nonzero client height can also round the status text size down to zero.
+The menu fix skips empty frames and keeps the text size at one pixel or more.
+
+The assertion dump, screenshot, and subsequent exception reports are in
+`build/tests/navigation-development/step4-nav-path-edit-world-live/`.
+The live bridge was restored from `backup/deploy-20261126-100256-nav-path-world/`.
+
+Menu 1.1.3 passes the draw check with an empty width, an empty height,
+a one-pixel height and a normal client area. The World repeat registers
+the overlay, enables the Speed status icon and reproduces the navigation
+report byte for byte. After the close request, the window disappears and
+the process is still running at the 28-second timeout. The user reports
+the loud intro and ends the process. The repeat has no assertion dialog or
+application crash event. The attempt to capture a live shutdown dump came
+after the user terminated the process.
+See `build/tests/navigation-development/step4-nav-path-edit-world-menu-fix/cleanup.json`.
+
+### Route Windows close to the game's exit
+
+The default `eCMessageHandler::OnClose` calls `DefWindowProcA` with
+`WM_CLOSE`. The window can disappear while the game loop is still live.
+The confirmed in-game exit goes through `World::ExitGame` in Script.dll.
+It gets the active application and calls `eCMessageHandler::Terminate(true)`.
+That sets the flag consumed by the application loop.
+
+Window 1.2.2 uses the same exported termination call for the verified
+application window. It checks the Engine.dll build and the code of all three
+exports. It forwards subsequent close messages once the termination flag is
+set so the engine can destroy the window during teardown.
+`tools/check-window-exit.py` checks the native calls and the flag use.
+
+The quiet World regression sets the Risen audio flag and five volume values
+to silence before launch. It arms the developer Test start. The new handler
+logs one native exit request. The process exits in 6.93 seconds without a
+forced stop. The user audio profile, Test start INI and installed live bridge
+match their backups after restoration. Window 1.2.2 stays installed. See
+`build/tests/quiet-window-exit-20261126-102601/result.json` and
+`build/tests/quiet-window-exit-20261126-102601/cleanup.json`.
+
+Windows records application events 1000 and 1001 for the existing
+`SharedBase.dll+0x7caa9` fault after teardown begins. All 31 stack frames
+match the previous Testlevel exit. This shutdown fault remains open.
+The dump is `build/tests/quiet-window-exit-20261126-102601/Risen.exe.27468.dmp`.
+
+The stock World and both Monastery paired loads on 2026-11-26 reproduced
+the same shutdown fault after the native exit request. All 31 frames match
+the quiet Window 1.2.2 regression. Each process exited with `0xc0000005`.
+See `build/tests/navigation-development/step4-nav-path-edit-world-load/shutdown-comparison.json`
+for the dump names and the three comparisons.
+
+## Testlevel_Plane startup observation on 2026-11-29
+
+One run reached the menu, then crashed during Testlevel_Plane loading before
+the collider fixture was created. Windows event 1000 confirms access
+violation `0xc0000005` at `FileSystem2.dll+0x1f98e`. The next stack frame
+is `eCModuleAdmin::DoPostRender+0x80`. The dump and logs are in
+`build/tests/property-set-bounds-development/step1/collider-queued-adaptation/testlevel-20261129-094604`.
+The next launch reached the scene. Two later launches ended before the menu
+with a normal-close marker and no Windows crash event. The following
+traced launch reached the scene. Successful sphere and box runs still
+repeat the same 31-frame SharedBase shutdown stack.

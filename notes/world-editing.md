@@ -61,6 +61,23 @@ Regression runner: `python -I tools/test-document-save.py` stages real format do
 `build/tests/document-save-<time>`, edits an isolated game tree, checks backup chains and explicit
 outputs, then verifies real installed loose data/DLL/INI hashes. It never installs into the real game.
 
+## Edit an existing template in the library
+
+Use `property_sets::plan_template_edit` with the full mounted reference snapshot.
+Pass the optional registered name and the reviewed property-set operations together.
+For a typed value edit, select the existing set as a `Donor`, call `set_property`,
+and pass `Edit::Replace`. The property-set planner checks allowed values, resources,
+related sets and references. Apply the returned document plan to save and create one backup.
+Supply a standalone `.tple` output to stage the same edit outside the mounted game data.
+
+A rename changes record 1 and preserves the file-root name, path, GUIDs and modification dates.
+Engine `ReadHeader` reads the serialized `bCString` at `0x6ad495` and dispatches `SetName` through
+slot `0x228`. `SetName` registers the entity in the same scene name map used by
+`GetTemplateEntityByName`. `tools/check-template-loading.py` verifies these sites in Rev.2045.
+The planner rejects incomplete authored reference coverage, name conflicts and references to
+either the old or the new name. It rechecks mounted bytes and the combined transaction before save.
+This check covers authored references in mounted layers and templates.
+
 ## Enable/disable sectors
 
 ```powershell

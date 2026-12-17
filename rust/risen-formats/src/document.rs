@@ -37,6 +37,7 @@ pub struct Plan {
     files: Vec<FileChange>,
     reference_guards: Vec<crate::references::SaveGuard>,
     registry_guards: Vec<crate::registry::SaveGuard>,
+    mesh_guards: Vec<crate::bounds::mesh_lod::Guard>,
 }
 
 /// An opened document's default target and its original loose-file baseline.
@@ -78,6 +79,10 @@ impl Target {
     }
 
     pub fn plan(&self, bytes: Vec<u8>, out: Option<&Path>) -> Result<Plan> {
+        self.plan_inner(bytes, out, false)
+    }
+
+    fn plan_inner(&self, bytes: Vec<u8>, out: Option<&Path>, navigation_pair: bool) -> Result<Plan> {
         let dest = out.unwrap_or(&self.path);
         let same = resolve_path(dest)? == resolve_path(&self.path)?;
         let before = if same {
@@ -85,7 +90,7 @@ impl Target {
         } else {
             snapshot(dest)?
         };
-        let plan = Plan::write(&self.game, dest, before, bytes, false)?;
+        let plan = Plan::new(&self.game, dest, before, Some(bytes), false, navigation_pair)?;
         if same && self.mounted && !plan.is_installed() {
             return Err("remapped physical document paths need an explicit staging output".into());
         }
@@ -117,14 +122,14 @@ impl Plan {
         bytes: Vec<u8>,
         create_only: bool,
     ) -> Result<Self> {
-        Self::new(game, dest, before, Some(bytes), create_only)
+        Self::new(game, dest, before, Some(bytes), create_only, false)
     }
 
     /// Remove an existing physical override. An archive-only file cannot be removed this way.
     pub fn remove_override(game: &Path, dest: &Path) -> Result<Self> {
         let before =
             snapshot(dest)?.ok_or("no loose override to remove; archive files remain unchanged")?;
-        let plan = Self::new(game, dest, Some(before), None, false)?;
+        let plan = Self::new(game, dest, Some(before), None, false, false)?;
         if !plan.is_installed() {
             return Err("remove_override requires an installed document path".into());
         }
@@ -137,6 +142,7 @@ impl Plan {
         before: Option<Vec<u8>>,
         after: Option<Vec<u8>>,
         create_only: bool,
+        navigation_pair: bool,
     ) -> Result<Self> {
         let dest = resolve_path(dest)?;
         let game = installed_root(&dest).unwrap_or(resolve_path(game)?);
@@ -152,6 +158,9 @@ impl Plan {
             )
         };
         let relative = relative(&root, &dest)?;
+        if relative.to_ascii_lowercase().ends_with(".xnav") && !navigation_pair {
+            return Err("XNAV writes require a guarded layer and cache pair".into());
+        }
         project::scoped_path(&root, &relative, scope)?;
         if let Some(bytes) = &after {
             validate(&relative, bytes)?;
@@ -167,6 +176,7 @@ impl Plan {
             scope,
             reference_guards: Vec::new(),
             registry_guards: Vec::new(),
+            mesh_guards: Vec::new(),
             files: vec![FileChange {
                 path: dest,
                 before,
@@ -175,6 +185,25 @@ impl Plan {
                 reference_document: None,
             }],
         })
+    }
+
+    pub(crate) fn navigation_pair(
+        layer: (&Target, Vec<u8>),
+        cache: (&Target, Vec<u8>),
+        stage: Option<&Path>,
+    ) -> Result<Self> {
+        let output = |target: &Target| -> Result<Option<PathBuf>> {
+            stage.map(|directory| {
+                Ok(directory.join(target.path.file_name().ok_or("missing document filename")?))
+            }).transpose()
+        };
+        let mut plan = layer.0.plan_inner(layer.1, output(layer.0)?.as_deref(), false)?;
+        let cache = cache.0.plan_inner(cache.1, output(cache.0)?.as_deref(), true)?;
+        if plan.is_installed() != stage.is_none() || cache.is_installed() != stage.is_none() {
+            return Err("navigation staging must place both files outside the game data tree".into());
+        }
+        plan.merge(cache)?;
+        Ok(plan)
     }
 
     /// Combine edits in the same transaction (e.g. a template and its TAB localisation).
@@ -192,6 +221,15 @@ impl Plan {
         self.files.extend(other.files);
         self.reference_guards.extend(other.reference_guards);
         self.registry_guards.extend(other.registry_guards);
+        self.mesh_guards.extend(other.mesh_guards);
+        Ok(())
+    }
+
+    pub(crate) fn guard_mesh(&mut self, guard: crate::bounds::mesh_lod::Guard) -> Result<()> {
+        if self.is_installed() && resolve_path(guard.root())? != self.root {
+            return Err("mesh snapshot and destination belong to different games".into());
+        }
+        self.mesh_guards.push(guard);
         Ok(())
     }
 
@@ -208,7 +246,9 @@ impl Plan {
         if self.is_installed() || self.files.len() != 1 || self.files[0].after.is_none() {
             return Err("reference staging needs one standalone output document".into());
         }
-        self.files[0].reference_document = Some(document.replace('\\', "/").to_ascii_lowercase());
+        // Keep native spelling for consumers such as case-sensitive SysDyn detection.
+        // Reference-graph keys are normalized separately by reference_document().
+        self.files[0].reference_document = Some(document.replace('\\', "/"));
         Ok(())
     }
 
@@ -229,6 +269,7 @@ impl Plan {
 
     pub fn apply(self) -> Result<SaveReport> {
         // Validate the entire plan before creating directories, backups or replacing any file.
+        crate::bounds::mesh_lod::validate_all(&self.mesh_guards, &self.files)?;
         for guard in &self.registry_guards {
             guard.validate(&self.files)?;
         }
@@ -363,6 +404,9 @@ pub fn validate(path: &str, bytes: &[u8]) -> Result<()> {
         p.write()
     } else if path.ends_with(".prj") {
         crate::project_list::ProjectList::read(bytes)?.write()
+    } else if path.ends_with(".xnav") {
+        crate::xnav::validate_complete(bytes)?;
+        return Ok(());
     } else {
         return Err("unsupported document extension".into());
     };

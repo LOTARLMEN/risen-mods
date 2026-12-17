@@ -4,7 +4,8 @@
 mod census;
 use risen_formats::{
     property_sets::{
-        combat_system, effect, map, party, projectile, script_routine, skills, water_zone,
+        combat_system, effect, map, party, physics_scene, projectile, rigid_body, script_routine,
+        skills, water_zone,
     },
     props::{ClassData, PropertyObject},
 };
@@ -47,6 +48,12 @@ fn schema(class: &str) -> Option<Schema> {
         }
         water_zone::CLASS => {
             Some(|o, strings| water_zone::check_water_zone_schema(o, strings).map(|_| ()))
+        }
+        rigid_body::CLASS => {
+            Some(|o, strings| rigid_body::check_rigid_body_schema(o, strings).map(|_| ()))
+        }
+        physics_scene::CLASS => {
+            Some(|o, strings| physics_scene::check_physics_scene_schema(o, strings).map(|_| ()))
         }
         _ => None,
     }

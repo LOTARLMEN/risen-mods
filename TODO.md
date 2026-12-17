@@ -4,6 +4,16 @@ Target: Steam Risen, 64-bit THQ Nordic re-release (`D:\SteamLibrary\steamapps\co
 Project lives in `Risen\risen-mods` (inside the game folder). Approach: native C++ DLL loaded into `Risen.exe`, calling functions exported by the game DLLs
 (`Engine.dll`, `Game.dll`, `bin/scripts/Script_Game.dll` export thousands of named C++ symbols).
 
+## Ближайшие исправления — 17 декабря 2026 года
+
+1. **Вылет AutoLoot во время игры.** Установлена защита 0.8.2. В [5.13](#loot-scan) остались проверка боя после загрузки и сбор с тел в обоих режимах.
+2. **Редактор до создания шаблонов.** Выполнить [1.3–1.6](openspec/changes/editor-core-transforms-templates/tasks.md). Сначала закрыть рассогласование навигации и обход ограничений масштаба, затем проверить границы и защитить неизвестные версии данных физики.
+3. **Сбой при выходе.** Вести отдельно от вылета AutoLoot. См. [5.16](#shutdown-review).
+
+- [x] Проверить комплектность исходников C++ и Rust в изолированной копии (17 декабря 2026 года).
+      Включены новые исходники, данные и тесты. Прошли сборка C++, 770 тестов Rust и проверка
+      примеров. Локальные результаты в `build/tests/main-20261217-1843/`.
+
 ## План работ — перенесён в OpenSpec (2026-10-22)
 
 Порядок пользователя 2026-10-19: **ядро редактора → полный CLI → GUI → завершение физики**.
@@ -415,6 +425,12 @@ Menu, all mod pages and the installer in EN / RU / DE / PL.
 - [ ] READMEs: keep RU + EN (DE/PL optional)
 
 ## Maybe later
+- [ ] **Дальний бэклог — физичные постройки и превращение штатных объектов в подвижные.**
+      Решение пользователя 2026-12-01: вернуться к эксперименту после основных работ над редактором,
+      без срока. Сюда перенесены расширение опыта с ящиками и общие операции добавления и удаления
+      физических компонентов из 2.3d. Исходные условия, проверенный тестовый ящик и оставшиеся
+      проверки записаны в `openspec/changes/editor-core-property-coverage/tasks.md` и
+      `notes/physics-rigidbody-review.md`. Кандидаты для будущей проверки — два ящика Game_Start.
 - [ ] **Status indicators (speed x4, autoloot) in the native HUD near the hotbar/health bar (user's idea 2026-10-26).**
       Today they are drawn by our ImGui overlay through `shared/d3d9_hook` (Present). With kirides/rvk
       (Vulkan `d3d9.dll`, github.com/kirides/rvk) the hook sees no Present: rvk answers `eCGfxAdmin` from Vulkan
@@ -729,6 +745,21 @@ quick_lockpick description, AutoLoot description updated for theft rules; Cleanu
 - [x] User checked the installer (links line, links, descriptions)
 - [x] Menu 1.1.2 (palette only), deployed, repackaged
 - [x] Released v2026.10.12.9 (installer 1.3, menu 1.1.2; other mods unchanged)
+- [x] Fix the Menu status text assertion during window close (2026-11-26).
+      Menu 1.1.3 passes four frame-size checks and the repeated World test with the Speed icon active.
+      See `notes/crash-diagnostics.md`.
+- [x] End the World process when Windows closes the game window (2026-11-26).
+      Window 1.2.2 uses the stock exit flag. The muted World test exits in 6.93 seconds
+      without a forced stop. The original SharedBase shutdown fault remains open.
+      See `notes/crash-diagnostics.md`.
+<a id="shutdown-review"></a>
+
+- [ ] Prioritize the separate SharedBase+0x7caa9 shutdown investigation (2026-12-17).
+      Compare the two 2026-12-01 Testlevel exit traces with the existing shutdown evidence.
+      Check process exit and exception reports separately. Verify any fix on repeated exits.
+- [ ] Identify the Testlevel script call that passes a null receiver to `IsFreeLOS` (2026-11-26).
+      The header-only mesh test and the stock cache repeat share all 37 stack frames.
+      See `notes/crash-diagnostics.md` for the Engine offset, Windows report and dump.
 
 ## Stage 5.17 — Russian voice-over issues (user 2026-10-13, Наблюдения.md #2-3; not our mods, research first)
 - [ ] Some characters are too quiet in the Russian voice-over (user: +50% would fit). Web search found no ready

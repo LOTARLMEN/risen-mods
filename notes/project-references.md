@@ -152,8 +152,9 @@ Native Game.dll:
 - OnPostRead 0x92c120: GameReset + при пустом Routines добавляет routine «Start»; OnRead читает старые версии (<0x26).
 - `gCWaterZone_PS::CreateEmitter` 0x945550: если Emitter не разрешается, спаунит новый из EmitterTemplate и
   перезаписывает прокси — Emitter в данных лишь кэш от редактора.
-- `gCNegZone_PS`/`gCPrefPath_PS::CreatePSObject` копируют ID зоны в рантайм-объект (+0x4C) для сравнения; Set-методы в
-  Game.dll не вызываются (PrefPath — только Importer.dll), CompileNavigationScene — инструментальный путь.
+- `gCNegZone_PS`/`gCPrefPath_PS::CreatePSObject` копируют ID зоны в объект движка (+0x4C) для сравнения.
+  У вызовов Set-методов для этих полей обнаружен импорт PrefPath в `Importer.dll`.
+  `gCSession::Start` вызывает `CompileNavigationScene` и при новой игре, и при загрузке сохранения.
 - Routine points статически не прослежены; ~2000 NPC ванильной игры несут заглушку, игра с ними работает.
 
 Решение: `references::Index::runtime_tolerates_missing` (7 полей, только namespace Entity). Уже отсутствующая цель

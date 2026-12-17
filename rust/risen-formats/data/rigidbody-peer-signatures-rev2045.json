@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "source_sha256": "d5df8514a179e082a7b1ca7cc18fd9170e893805045f7df2f1796211d8a2ab50",
+  "blocked_classes": [
+    "eCAnimation_PS",
+    "eCMover_PS",
+    "gCCharacterMovement_PS",
+    "gCNPC_PS",
+    "gCNavigation_PS",
+    "gCProjectile2_PS",
+    "gCStateGraph_PS"
+  ],
+  "signatures": [
+    "eCCollisionShape_PS,eCDecal_PS,eCIlluminated_PS,eCMesh_PS,gCInteraction_PS,gCItem_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,eCStrip_PS,gCDamage_PS,gCInteraction_PS,gCItem_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,eCStrip_PS,gCDamage_PS,gCInteraction_PS,gCItem_PS,gCRecipe_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCBook_PS,gCInteraction_PS,gCItem_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCCastInfo_PS,gCInteraction_PS,gCItem_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCCastInfo_PS,gCInteraction_PS,gCItem_PS,gCRecipe_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCDamage_PS,gCInteraction_PS,gCItem_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCEffect_PS,gCInteraction_PS,gCItem_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCInteraction_PS,gCItem_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCInteraction_PS,gCItem_PS,gCLetter_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCInteraction_PS,gCItem_PS,gCLetter_PS,gCRecipe_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCInteraction_PS,gCItem_PS,gCMap_PS",
+    "eCCollisionShape_PS,eCIlluminated_PS,eCMesh_PS,gCInteraction_PS,gCItem_PS,gCRecipe_PS"
+  ]
+}

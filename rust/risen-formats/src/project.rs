@@ -239,9 +239,11 @@ pub fn scoped_path(root: &Path, relative: &str, scope: Scope) -> Result<PathBuf>
         relative.starts_with("data/common/projects/") && ext.ends_with(".wrl") ||
         ext == "data/common/projects/projects.prj" ||
         relative.starts_with("data/common/templates/") && ext.ends_with(".tple") ||
-        relative.starts_with("data/compiled/strings/") && ext.ends_with(".tab"));
+        relative.starts_with("data/compiled/strings/") && ext.ends_with(".tab") ||
+        ext.strip_prefix("data/compiled/navigation/").is_some_and(compiled_navigation_filename));
     let file = scope == Scope::File && !relative.contains('/') &&
-        [".lrent", ".sec", ".wrl", ".wrldatasc", ".tple", ".tab"].iter().any(|e| ext.ends_with(e));
+        ([".lrent", ".sec", ".wrl", ".wrldatasc", ".tple", ".tab"].iter().any(|e| ext.ends_with(e))
+            || compiled_navigation_filename(&ext));
     if !((scope != Scope::File && world) || asset || document || file) || relative.contains(['\\', ':'])
         || relative.split('/').any(|s| s.is_empty() || s == "." || s == ".." || s.ends_with(['.', ' ']))
         || rel.components().any(|c| !matches!(c, Component::Normal(_)))
@@ -258,6 +260,13 @@ pub fn scoped_path(root: &Path, relative: &str, scope: Scope) -> Result<PathBuf>
         }
     }
     Ok(path)
+}
+
+fn compiled_navigation_filename(name: &str) -> bool {
+    name.strip_prefix("compiled_navigation_")
+        .and_then(|name| name.strip_suffix(".xnav"))
+        .is_some_and(|stem| !stem.is_empty()
+            && stem.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'))
 }
 
 fn reserved_component(name: &str) -> bool {

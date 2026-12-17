@@ -1,4 +1,6 @@
 use super::*;
+#[path = "water_zone_save_tests.rs"]
+mod save_tests;
 use crate::{
     archive::StrRef,
     bin_io::Writer,
@@ -100,8 +102,7 @@ fn body(o: &mut PropertyObject) -> &mut ObjectBody {
 
 #[test]
 fn water_zone_observed_layout_decodes_with_native_sub_zone_names_without_changing_bytes() {
-    // Schema acceptance enables no edit profile.
-    assert_eq!(super::super::profile(CLASS), None);
+    assert!(super::super::profile(CLASS).is_some());
     let (o, strings) = fixture();
     let before = bytes(&o);
     let data = check_water_zone_schema(&o, &strings).unwrap();

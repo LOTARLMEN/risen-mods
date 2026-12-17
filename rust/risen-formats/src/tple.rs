@@ -214,16 +214,33 @@ impl Tple {
         self.archive.str(e.name)
     }
 
+    /// Edit the registered entity name. The file root keeps its name and every old string slot.
+    pub(crate) fn set_entity_name(&mut self, name: &str) -> std::result::Result<bool, String> {
+        check_name(name)?;
+        let entity = self.template().ok_or("template rename requires an ordinary template")?;
+        if self.hierarchy != [(0, 1), (-1, -1)] || !self.entities[0].sets.is_empty() {
+            return Err("template rename requires the ordinary file-root hierarchy".into());
+        }
+        let old = self.strings().get(entity.name.0 as usize).ok_or("invalid template name index")?;
+        if old == name {
+            return Ok(false);
+        }
+        self.entities[1].name = match self.strings().iter().position(|text| text == name) {
+            Some(index) => StrRef(u16::try_from(index).map_err(|_| "template name index overflow")?),
+            None => {
+                let index = u16::try_from(self.strings().len()).map_err(|_| "template string table is full")?;
+                self.archive.strings.push(name.to_owned());
+                StrRef(index)
+            }
+        };
+        Ok(true)
+    }
+
     /// Independent copy with a new internal name and new root/template GUIDs. Meshes, scripts and
     /// other external references keep their names; only references to the copied entities change.
     /// Rebuilds the string table in first-use order, refusing data we can't remap safely.
     pub fn copy_named(&self, name: &str) -> std::result::Result<Self, String> {
-        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-            return Err("template name must contain only ASCII letters, digits and underscores".into());
-        }
-        if name.len() > 250 {
-            return Err("template name is too long (maximum 250 ASCII characters)".into());
-        }
+        check_name(name)?;
         let te = self.template().ok_or("multi-template: copying is not supported")?;
         if self.name(te).eq_ignore_ascii_case(name) {
             return Err("the copy needs a different template name".into());
@@ -256,4 +273,14 @@ impl Tple {
         t.archive.strings = rm.finish()?;
         Ok(t)
     }
+}
+
+fn check_name(name: &str) -> std::result::Result<(), String> {
+    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Err("template name must contain only ASCII letters, digits and underscores".into());
+    }
+    if name.len() > 250 {
+        return Err("template name is too long (maximum 250 ASCII characters)".into());
+    }
+    Ok(())
 }

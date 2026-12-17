@@ -1,8 +1,11 @@
 # Read-only game checks; every edited layer is written under build/tests/transforms.
+param([string]$CliPath)
+
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $game = Split-Path $repo -Parent
-$cli = Join-Path $repo 'rust/target/release/risen.exe'
+$cli = if ($CliPath) { (Resolve-Path -LiteralPath $CliPath).Path }
+       else { Join-Path $repo 'rust/target/release/risen.exe' }
 $scratch = Join-Path $repo 'build/tests/transforms'
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
 function Snapshot {

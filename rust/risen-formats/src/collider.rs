@@ -2,7 +2,8 @@
 use crate::{
     collision::{self, Primitive},
     geometry::Mesh,
-    lrent::{EMPTY_BOX, IDENTITY, box_union, transform_vector},
+    lrent::{DynamicEntity, EMPTY_BOX, IDENTITY, box_union, transform_vector},
+    property_sets::collider::{CLASS, check_collider_schema},
     props::PropertyObject,
     xcom::{CollisionMesh, Kind},
 };
@@ -180,7 +181,34 @@ pub(crate) fn scale(m: &[f32; 16]) -> Result<f32, String> {
     }
     Ok(s as f32)
 }
-fn orientation(o: [f32; 9]) -> Result<(), String> {
+
+/// Authored shapes must remain usable if collision is later enabled. Contact filters do not apply.
+pub(crate) fn check_scaled_entity(
+    entity: &DynamicEntity,
+    strings: &[String],
+    world: &[f32; 16],
+) -> Result<(), String> {
+    for set in &entity.property_sets {
+        if set.object.class(strings) != CLASS {
+            continue;
+        }
+        let data = check_collider_schema(&set.object, strings)?;
+        if data.shapes.is_empty() {
+            continue;
+        }
+        let uniform = scale(world)?;
+        for shape in data.shapes {
+            if shape.kind == 1 && (uniform - 1.).abs() > 0.0001 {
+                return Err("native Risen cannot create scaled triangle colliders".into());
+            }
+            if !shape.nonfinite.is_empty() {
+                return Err("cannot scale an entity with nonfinite collider data".into());
+            }
+        }
+    }
+    Ok(())
+}
+pub(crate) fn orientation(o: [f32; 9]) -> Result<(), String> {
     let mut m = IDENTITY;
     for r in 0..3 {
         for k in 0..3 {

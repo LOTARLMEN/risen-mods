@@ -1,6 +1,6 @@
-//! Observed gCWaterZone_PS project payloads (OpenSpec 2.2h step 1): strict read-only schema.
+//! Observed gCWaterZone_PS project payloads, narrow replacements and mounted save guards.
 //! Native evidence: tools/check-gameplay-waterzone.py, notes/gameplay-waterzone-review.md.
-//! Effect material, script and proxy targets are not resolved; nothing here approves an edit.
+//! Schema inspection resolves no targets; replacement policy separately checks changed templates.
 use crate::{
     lrent::PropertyId,
     props::{ClassData, PropertyObject},
@@ -279,6 +279,105 @@ pub fn check_water_zone_values(
         }
     }
     Ok(changed)
+}
+
+/// R7: the only reviewed stock owner signature. Peer edits remain refused.
+pub const PEERS: &[&str] = &[CLASS, "eCIlluminated_PS", "eCMesh_PS"];
+
+fn check_signature(entries: &[super::Entry], strings: &[String]) -> Result<()> {
+    let mut peers: Vec<_> = entries
+        .iter()
+        .map(|e| e.object.class(strings))
+        .filter(|c| *c != CLASS)
+        .collect();
+    peers.sort_unstable();
+    if peers != ["eCIlluminated_PS", "eCMesh_PS"] {
+        return Err(format!(
+            "{CLASS}: owner peer signature {} is not reviewed", peers.join(",")
+        ));
+    }
+    Ok(())
+}
+fn template_resolves(index: &crate::references::Index, id: &PropertyId) -> bool {
+    index
+        .require(crate::references::Key {
+            namespace: crate::references::Namespace::Template,
+            guid: id.guid,
+        })
+        .is_ok()
+}
+
+/// R1/R7 for one owner: replacement of an existing WaterZone set only.
+#[derive(Debug, Clone)]
+pub(crate) struct SavePolicy {
+    frames: Vec<Vec<u8>>,
+    strings: std::sync::Arc<[String]>,
+    owner_frame: Option<Vec<u8>>,
+    before: PropertyObject,
+}
+impl SavePolicy {
+    pub(super) fn new(
+        before: Option<&super::Entry>,
+        entries: &[super::Entry],
+        strings: &[String],
+        template: bool,
+        index: &crate::references::Index,
+    ) -> Result<Self> {
+        if template {
+            return Err(format!("{CLASS}: template owners are refused"));
+        }
+        let before = before.ok_or_else(|| format!("{CLASS}: adding the set is refused"))?;
+        let after = entries
+            .iter()
+            .find(|e| e.object.class(strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: removing the set is refused"))?;
+        check_water_zone_values(&before.object, &after.object, strings, &|id| template_resolves(index, id))?;
+        let mut retained = after.clone();
+        retained.object.body.as_mut().unwrap().props =
+            before.object.body.as_ref().unwrap().props.clone();
+        if retained.bytes(template) != before.bytes(template) {
+            return Err(format!("{CLASS}: replacement changes wrapper/header bytes"));
+        }
+        check_signature(entries, strings)?;
+        Ok(Self {
+            frames: entries.iter().map(|e| e.bytes(template)).collect(),
+            strings: strings.into(),
+            owner_frame: None,
+            before: before.object.clone(),
+        })
+    }
+    pub(crate) fn bind_owner(
+        &mut self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+    ) -> Result<()> {
+        self.owner_frame = Some(index.owner_envelope_frame(key)?);
+        Ok(())
+    }
+    /// R7: frames, string meanings, owner/ancestor envelope and R1–R6 against the final mounted template graph.
+    pub(crate) fn validate(
+        &self,
+        index: &crate::references::Index,
+        key: crate::references::Key,
+    ) -> Result<()> {
+        let (objects, strings, _, frames) = index.authored_owner(key)?;
+        if !strings.starts_with(&self.strings) || frames != self.frames {
+            return Err(format!(
+                "{CLASS}: final save changes planned sets, peer frames or string bindings"
+            ));
+        }
+        let object = objects
+            .iter()
+            .find(|o| o.class(&strings) == CLASS)
+            .ok_or_else(|| format!("{CLASS}: final save removes the set"))?;
+        check_water_zone_values(&self.before, object, &strings, &|id| template_resolves(index, id))?;
+        if self.owner_frame.as_ref() != Some(&index.owner_envelope_frame(key)?) {
+            return Err(format!(
+                "{CLASS}: final save changes owner/ancestor envelope or hierarchy"
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

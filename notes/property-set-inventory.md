@@ -15,6 +15,9 @@ by namespace. Every input round-trips byte-for-byte and is read again to detect 
 Snapshot: 3092 documents, 56254 entity records, 188762 property sets, 70 classes. Native IDs
 are known for 69 classes; the sole exception is legacy `gCFocus_PS` (35 sets). The native
 catalogue reproduces exactly: 88 reviewed getters/aliases, no unreadable getters.
+Boundary review (2026-11-08): RTTI shows that ten of those getter entries are DummyCollector
+helpers, not eCEntityPropertySet subclasses; their +0x240 slots are not PS boundary methods.
+None occurs in the 70 serialized corpus classes. See `notes/property-set-bounds-review.md`.
 
 Donor construction accepts 188359 sets and refuses 403. This checks serialization eligibility,
 not add/remove/replace dependency safety. In particular it accepts legacy `gCFocus_PS` data
@@ -88,6 +91,41 @@ from `notes/project-references.md`; do not broadly allow missing links in new do
 Physics guards must account for shape adaptation, entity/baked-mesh bounds, native scale limits,
 and resource/cooked data. Navigation edits additionally require project graph and collision-circle
 updates; read-only geometry support does not prove those edits safe in runtime.
+
+Collider wire/schema review (2026-11-02): [physics-collider-review.md](physics-collider-review.md).
+The full mounted PS/nested-shape census is strict-schema checked with exact typed no-ops.
+The accepted existing IsClimbable-only layer replacement now has creator/geometry/resource and
+final-save guards, with isolated installed/staged fixtures. Step 3d is complete (2026-11-04):
+all 20228 owners assessed, 15545 exact layer no-ops/toggles, 101140 forbidden-operation refusals,
+two real-layer staged save/restore cycles per run and byte-identical report repeats. All 3391
+read-only layer reasons are reviewed, including 2683 conservative outer-AABB refusals; 1292
+template owners remain read-only. Geometry/presence/template edits and runtime claims remain outside this profile.
+
+RigidBody wire/schema review (2026-11-04): [physics-rigidbody-review.md](physics-rigidbody-review.md).
+Type 13/v65, 13 own properties plus inherited PhysicsEnabled; 86-byte class payload and inherited
+save relevance 0. All 5917 sets validate, 82838 typed no-ops, 3092 exact documents; reports repeat.
+Step 2: 66 pinned sites / 76 lookup candidates / ten lifecycle-template slots; 30 owner signatures,
+4866 exact creator mass matches, 53 missing layer creators; repeated reports. Raw state remains
+distinct from authored properties. The user accepted TotalMass-only ordinary Item edits; 3a value
+rules and replacement/final-save guards are complete. Thirteen ordinary Item peer signatures;
+2393 eligible layer and 503 template no-ops/mass replacements, 35502 forbidden-operation
+refusals, exact repeated reports and real staged save/restore on unchanged inputs. All 392
+relevant tests pass (one ignored), including 144 atomic late refusals and eight positive composed
+saves; same 29 Clippy warnings. 2.3b is complete offline; PhysicsScene 2.3c is next.
+
+PhysicsScene review (2026-11-06): [physics-scene-review.md](physics-scene-review.md).
+Strict type63/v211 inspection accepts four layer sets, ten fields and u16-only class data;
+40 exact typed no-ops and 3092 exact documents. Native missing-set construction and singleton/INI
+application reviewed; five World_MCP owners have unique selected SysDyn registrations, one
+without an authored scene. Reports repeat, 401 relevant tests pass (one ignored), Clippy same 29.
+Accepted R1–R7 vertical-gravity-only layer replacements are now implemented: four real owners,
+98 operation refusals, 95 atomic late refusals, repeated staged restores and 410 passing
+relevant tests (one ignored). Broader physics presence remains open as 2.3d.
+
+Navigation 2.4a (2026-11-06): [navigation-review.md](navigation-review.md). Eighteen exact
+read-only schemas across all fourteen inventoried classes; 27509 valid sets, 197802 typed
+no-ops and 3092 exact documents. Reports repeat, 316 malformed frames refuse; no edit profile.
+Next: native consumers and owner/project/cache dependencies (2.4b).
 
 ## Explicit remaining layout limits
 

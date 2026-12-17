@@ -25,13 +25,19 @@ pub fn properties(data: &[u8]) -> Result<(String, Vec<InlineProperty>, usize)> {
     if !matches!(magic, b"GR01MS02" | b"GR01MA02" | b"GR01CM00") { return head.err("unsupported resource magic"); }
     let at = head.u32()? as usize;
     let mut r = Reader::new(data.get(at..).ok_or_else(|| crate::bin_io::ParseError { offset: at, msg: "resource offset outside file".into() })?);
+    let (class, _) = inline_object(&mut r)?;
+    let props = inline_properties(&mut r)?;
+    Ok((class, props, at + r.pos()))
+}
+
+fn inline_object(r: &mut Reader<'_>) -> Result<(String, usize)> {
     r.u16()?;
     if r.u8()? != 1 { return r.err("empty resource object"); }
     r.bytes(3)?;
-    let class = inline_str(&mut r)?;
-    r.bytes(11)?;
-    let props = inline_properties(&mut r)?;
-    Ok((class, props, at + r.pos()))
+    let class = inline_str(r)?;
+    r.bytes(7)?;
+    let size = r.u32()? as usize;
+    Ok((class, size))
 }
 
 pub(crate) fn inline_properties(r: &mut Reader) -> Result<Vec<InlineProperty>> {
@@ -49,9 +55,66 @@ pub(crate) fn inline_properties(r: &mut Reader) -> Result<Vec<InlineProperty>> {
     Ok(props)
 }
 
-/// `Boundary` (bCBox: min xyz, max xyz) of a compiled mesh / motion actor; `None` when the file
-/// is something else or has no such property.
+/// Read the unique Boundary from a complete MS02 resource frame.
+/// Check the declared object and payload ranges. Leave the payload contents opaque.
+pub fn static_mesh_boundary(data: &[u8]) -> Result<[f32; 6]> {
+    let mut header = Reader::new(data);
+    if header.bytes(8)? != b"GR01MS02" {
+        return header.err("expected an MS02 static mesh resource");
+    }
+    let object_offset = header.u32()? as usize;
+    let object_size = header.u32()? as usize;
+    let payload_offset = header.u32()? as usize;
+    let payload_size = header.u32()? as usize;
+    header.bytes(16)?;
+    let object_end = object_offset.checked_add(object_size).filter(|&end| end <= payload_offset);
+    let payload_end = payload_offset.checked_add(payload_size).filter(|&end| end <= data.len());
+    let Some(object_end) = object_end.filter(|_| object_offset >= header.pos()) else {
+        return header.err("invalid static mesh object range");
+    };
+    if payload_size == 0 || payload_end.is_none() {
+        return header.err("invalid static mesh payload range");
+    }
+
+    let mut object = Reader::new(&data[object_offset..object_end]);
+    let (class, body_size) = inline_object(&mut object)?;
+    if class != "eCMeshResource2" {
+        return object.err("unreviewed static mesh resource class");
+    }
+    if body_size != object.remaining() {
+        return object.err("invalid static mesh object body size");
+    }
+    let fields = inline_properties(&mut object)?;
+    if object.u16()? != 201 || object.remaining() != 0 {
+        return object.err("invalid static mesh object trailer");
+    }
+    let mut boundaries = fields.iter().filter(|field| field.name == "Boundary");
+    let Some(field) = boundaries.next() else {
+        return object.err("static mesh header lacks Boundary");
+    };
+    if boundaries.next().is_some() {
+        return object.err("static mesh header has multiple Boundary properties");
+    }
+    if field.ty != "bCBox" || field.value.len() != 24 {
+        return object.err("unreviewed static mesh Boundary encoding");
+    }
+    let boundary = Reader::new(&field.value).f32s()?;
+    if !crate::bounds::valid_box(boundary) {
+        return object.err("invalid static mesh Boundary");
+    }
+    Ok(boundary)
+}
+
+/// `Boundary` (bCBox: min xyz, max xyz) of a compiled mesh / motion actor or strict ST01
+/// SpeedTree header; `None` for unsupported or malformed resources. A header alone does
+/// not prove native cached/loaded state or an actor's runtime pose.
 pub fn boundary(data: &[u8]) -> Option<[f32; 6]> {
+    if data.starts_with(b"GR01MA02") {
+        return crate::bounds::animation::resource_boundary(data).ok();
+    }
+    if data.starts_with(b"GR01ST01") {
+        return crate::bounds::tree::resource_boundary(data).ok();
+    }
     if data.len() < 12 || !matches!(&data[..8], b"GR01MS02" | b"GR01MA02") {
         return None;
     }

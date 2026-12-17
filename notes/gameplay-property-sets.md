@@ -1,12 +1,36 @@
 # Gameplay property-set operations — Rev.2045
 
-OpenSpec `editor-core-property-coverage` 2.2, first group implemented 2026-10-23.
-The parent task is still open. Later groups have class-specific policies in their
-`notes/gameplay-*-review.md` files, including the constrained CombatSystem replacement profile
-(2026-10-27), the narrow Skills, Party, ScriptRoutine and Effect replacement profiles (2026-10-28).
-Remaining gameplay classes require their own policies. Runtime verification is pending.
+OpenSpec `editor-core-property-coverage` 2.2.
 
-## Current group
+## Supported operations
+
+The mounted inventory has 27 gameplay classes after excluding the 14 navigation
+classes. The editor has a write profile for 24 classes. Each profile checks
+the donor, target owner and affected references according to its own policy.
+
+| Operations | Sets | Conditions |
+|---|---|---|
+| Add, remove and replace | Book, Letter, Recipe, CastInfo, Item, Interaction | Use the reviewed owner profile. Keep dependent sets and resolve template or name links where the edited fields require them. |
+| Add, remove and replace | Lock, Inventory, StateGraph | Preserve the script and owner dependencies. Stock Lock and Inventory removal trials refuse. The positive add/remove cycles use eligible test owners. |
+| Replace and restricted add/remove | NPC, Dialog, Damage, Door | Replace values on reviewed owners. Add or remove only on reviewed metadata owners. The positive metadata cycles use fixtures. |
+| Replace and upgrade reviewed older layouts | CharacterMovement | Preserve the actor bindings. Upgrade only the documented historical variants. Add/remove refuses. |
+| Replace reviewed authored values | CombatSystem, Skills, Party, ScriptRoutine, Effect, MapInfo, Map, Projectile2, WaterZone, Clock | Keep the existing set on a supported owner. Follow each class's field rules and final-save checks. |
+| Inspect | GameScript, SectorPersistence, legacy Focus | Use the world registry operations for SectorPersistence entry edits. The generic donor editor refuses all three. |
+
+The wider work in 2.2 concerns constructing or removing actors by editing
+interdependent sets. A construction profile must account for animation, movement,
+combat, inventory, navigation and scripts together. Spawning from an existing
+template remains a separate world operation. Metadata presence cycles verify the
+owners covered by their own profile.
+
+Class-specific evidence is in [Item/Interaction](gameplay-base-review.md),
+[Lock](gameplay-lock-review.md), [Inventory](gameplay-inventory-review.md),
+[StateGraph](gameplay-stategraph-review.md), [NPC](gameplay-npc-review.md),
+[Dialog](gameplay-dialog-review.md), [Damage/Door](gameplay-damage-door-review.md),
+[CharacterMovement](gameplay-character-movement-review.md), and the remaining
+class reviews linked from the OpenSpec tasks.
+
+## Book, Letter, Recipe and CastInfo
 
 The existing donor APIs now support add/remove/replace of gCBook_PS (67), gCLetter_PS (66),
 gCRecipe_PS (90) and gCCastInfo_PS (85), on ordinary templates and layer entities. Each requires
@@ -67,6 +91,11 @@ in the same save. These fixtures are offline; they are not a hands-on game resul
 All 371 workspace tests passed; Clippy has 25 existing library warnings and no warnings in the
 new fixtures/examples. Native verification and snapshot regeneration passed.
 
+The 2026-12-01 corpus repeat verified all 3,092 source documents, 471 no-ops,
+471 removals, 471 replacements and 32 add/remove cycles. The report matches
+the previous operation report after line-ending normalization. All 211
+current property-set tests passed. See `build/tests/gameplay-coverage-20261201`.
+
 Reproduce from `rust/`:
 
 ```powershell
@@ -95,6 +124,11 @@ Four staged templates and their plan JSON files are under `build/tests/gameplay-
 | It_Recipe_Health_01 | Recipe and Letter from Mana_01 | Mana recipe text/result/ingredients; item model/name retained |
 | It_Ru_TeleportDon | CastInfo from TeleportHarbour | In World, using the rune leads to the harbour target |
 
+The 2026-12-01 repeat saved each case into a fresh staging directory, matched
+all four earlier outputs byte for byte, and restored the original absence of
+each output. The recipe resolved four template targets. The rune resolved one
+name target. Evidence is in `build/tests/gameplay-coverage-20261201/staged`.
+
 They are staged only, not installed. Before testing, announce the cases, ensure the game is
 closed, install fresh guarded plans with backups, then start a fresh test/load as appropriate.
 The first three can be spawned in a test world; the teleport case needs World where the harbour
@@ -103,5 +137,5 @@ recipe behaviour and save/load; the agent never saves for the user. After the te
 game, restore installed test overrides newest-first, and verify the original baselines.
 Do not mark this section passed until the user explicitly reports the outcomes.
 
-Item/Interaction follow-up is saved separately in [gameplay-base-review.md](gameplay-base-review.md).
-It remains unfinished; the user requested a break before enabling those edit profiles.
+The implemented Item/Interaction profiles have their own corpus and reference
+checks. See [Item and Interaction review](gameplay-base-review.md).

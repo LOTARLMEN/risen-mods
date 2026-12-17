@@ -144,6 +144,29 @@ Duplicate records, properties, stack/slot entries and names stay ordered.
 | StateGraph / 80 | state name, separate from entity names | Game+0x981ae0 |
 | SectorPersistence / 88 | ordered sector names from the existing semantic decoder | Game+0x99a710 |
 
+The Navigation reference paths `field_70`, `field_80`, `field_90` and
+`field_b0` correspond to the destination, current area, previous area and
+last usable area. The path flag follows `field_b0`. See
+[Navigation destination and area proxies](navigation-authoring-review.md#navigation-destination-and-area-proxies).
+
+The Navigation visited ranges contain a network index and position. The trail
+ranges contain a pose and movement-mode tag, with a marker immediately after
+each range. See
+[Navigation trail and visited-network history](navigation-authoring-review.md#navigation-trail-and-visited-network-history).
+
+The Navigation v40 payload omits the authored `GuideWalkMode` enum. The save
+post-read reset keeps the current value. See
+[Navigation GuideWalkMode and guided movement](navigation-authoring-review.md#navigation-guidewalkmode-and-guided-movement).
+
+The first v40 Navigation vector is `StartPosition`, followed by the signed
+`CurrentRoutine` index. `ReadSaveGame` assigns both. The save post-read hook
+clears the position through `GameReset` and retains the routine index. See
+[Navigation StartPosition and restore order](navigation-authoring-review.md#navigation-startposition-and-restore-order).
+
+`navigation/vector_a0` is `LastUseableNavigationPosition`. The save post-read
+reset keeps this vector with its area and flag and clears the transient wanted
+network index. See [NPC recovery](navigation-authoring-review.md#last-usable-navigation-position-and-npc-recovery).
+
 Native `eCEntityProxy::Write` Engine+0x6b1240 writes v1 + bool + optional PropertyID;
 `eCTemplateEntityProxy::Write` +0x6b4070 writes v2 with the same ID envelope.
 `eCScriptProxy::Write` +0x6b5340 and `eCEntityStringProxy::Write` +0x6b1c70 write

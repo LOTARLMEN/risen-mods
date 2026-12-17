@@ -1,0 +1,2024 @@
+{
+  "module_sha256": {
+    "Engine.dll": "89ff6dcc07053e876948b02faa3a098fc66b9443d7e0c7e5525ecaa7a7b07c76",
+    "Game.dll": "63d7c9a6df9dc69d9fe3f768dff840adcf8f402d32cd20326b647abf9e239fd3"
+  },
+  "classes": [
+    {
+      "class_name": "eCAnimation_PS",
+      "module": "Engine.dll",
+      "type_id": 82,
+      "rtti_bases": [
+        ".?AVeCAnimation_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x4d9ae0",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x97ad20",
+      "slot": "0x240",
+      "target": "0x4d5280",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCAnimation_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "4889742418574883ec40488bf2488bf94180f8017509488b"
+    },
+    {
+      "class_name": "eCArea_StringProperty_PS",
+      "module": "Engine.dll",
+      "type_id": 97,
+      "rtti_bases": [
+        ".?AVeCArea_StringProperty_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x97d688",
+      "slot": "0x240",
+      "target": "0x4e2b40",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCArea_StringProperty_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bc2488d5120488bc848ff25372d3200cccccccccccccc"
+    },
+    {
+      "class_name": "eCAudioEmitter_PS",
+      "module": "Engine.dll",
+      "type_id": 75,
+      "rtti_bases": [
+        ".?AVeCAudioEmitter_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9814d0",
+      "slot": "0x240",
+      "target": "0x4eacf0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCAudioEmitter_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "4883ec3883b990000000014c8bca7431f30f105130488d54"
+    },
+    {
+      "class_name": "eCBillboard_PS",
+      "module": "Engine.dll",
+      "type_id": 94,
+      "rtti_bases": [
+        ".?AVeCBillboard_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x4f19c0",
+        "bytes": "80b994000000000f94c0c3cccccccccc",
+        "classification": "not_editor_billboard"
+      },
+      "vtable": "0x9857d0",
+      "slot": "0x240",
+      "target": "0x4f1750",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCBillboard_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c2408574883ec40488bd9488bfa4883c130ff154e31"
+    },
+    {
+      "class_name": "eCBodyPart_PS",
+      "module": "Engine.dll",
+      "type_id": 101,
+      "rtti_bases": [
+        ".?AVeCBodyPart_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x97b770",
+      "slot": "0x240",
+      "target": "0x6b03f0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff259e421500cccccccccccc49c7010000000032",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCCollisionShapeBase_PS",
+      "module": "Engine.dll",
+      "type_id": 14,
+      "rtti_bases": [
+        ".?AVeCCollisionShapeBase_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9c3378",
+      "slot": "0x240",
+      "target": "0x6b03f0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff259e421500cccccccccccc49c7010000000032",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCCollisionShape_PS",
+      "module": "Engine.dll",
+      "type_id": 14,
+      "rtti_bases": [
+        ".?AVeCCollisionShape_PS@@",
+        ".?AVeCCollisionShapeBase_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9c2fc8",
+      "slot": "0x240",
+      "target": "0x652b00",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCCollisionShape_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c2410488974241848897c242041564883ec40f64118"
+    },
+    {
+      "class_name": "eCDecal_PS",
+      "module": "Engine.dll",
+      "type_id": 92,
+      "rtti_bases": [
+        ".?AVeCDecal_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x4fe1d0",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x988c10",
+      "slot": "0x240",
+      "target": "0x4fe620",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCDecal_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c2408574883ec40f30f10412c488d5938f30f1015f5"
+    },
+    {
+      "class_name": "eCDirectionalLight_PS",
+      "module": "Engine.dll",
+      "type_id": 16,
+      "rtti_bases": [
+        ".?AVeCDirectionalLight_PS@@",
+        ".?AVeCDynamicLight_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9a3dc8",
+      "slot": "0x240",
+      "target": "0x592330",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCDirectionalLight_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "4883ec48488b05a52b27004c8d442420488bca488d54242c"
+    },
+    {
+      "class_name": "eCDynamicLight_PS",
+      "module": "Engine.dll",
+      "type_id": 15,
+      "rtti_bases": [
+        ".?AVeCDynamicLight_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9a47b8",
+      "slot": "0x240",
+      "target": "0x6b03f0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff259e421500cccccccccccc49c7010000000032",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCEditorEntityPropertySet",
+      "module": "Engine.dll",
+      "type_id": 25,
+      "rtti_bases": [
+        ".?AVeCEditorEntityPropertySet@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9d1998",
+      "slot": "0x240",
+      "target": "0x6af670",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCEditorEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c2408574883ec50488bd9488bfa488d4c2438ff150d"
+    },
+    {
+      "class_name": "eCEntityPropertySet",
+      "module": "Engine.dll",
+      "type_id": 1,
+      "rtti_bases": [
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9d1c60",
+      "slot": "0x240",
+      "target": "0x6b03f0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff259e421500cccccccccccc49c7010000000032",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCGenericEntityListener_PS",
+      "module": "Engine.dll",
+      "type_id": 93,
+      "rtti_bases": [
+        ".?AVeCGenericEntityListener_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9d1f18",
+      "slot": "0x240",
+      "target": "0x6b03f0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff259e421500cccccccccccc49c7010000000032",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCHemisphere_PS",
+      "module": "Engine.dll",
+      "type_id": 19,
+      "rtti_bases": [
+        ".?AVeCHemisphere_PS@@",
+        ".?AVeCDynamicLight_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9a5200",
+      "slot": "0x240",
+      "target": "0x593e50",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCHemisphere_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "4883ec48488b05851027004c8d442420488bca488d54242c"
+    },
+    {
+      "class_name": "eCIlluminated_PS",
+      "module": "Engine.dll",
+      "type_id": 61,
+      "rtti_bases": [
+        ".?AVeCIlluminated_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9a63e8",
+      "slot": "0x240",
+      "target": "0x6b03f0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff259e421500cccccccccccc49c7010000000032",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCLightStreaks_PS",
+      "module": "Engine.dll",
+      "type_id": 77,
+      "rtti_bases": [
+        ".?AVeCLightStreaks_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x5c1f70",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x9acab0",
+      "slot": "0x240",
+      "target": "0x5c1bb0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCLightStreaks_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bc2488d5178488bc848ff25c73c2400cccccccccccccc"
+    },
+    {
+      "class_name": "eCMesh_PS",
+      "module": "Engine.dll",
+      "type_id": 2,
+      "rtti_bases": [
+        ".?AVeCMesh_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x5c5be0",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x9addb0",
+      "slot": "0x240",
+      "target": "0x5c5b80",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCMesh_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c24084889742410574883ec20488bf1488bfa488bca"
+    },
+    {
+      "class_name": "eCMover_PS",
+      "module": "Engine.dll",
+      "type_id": 81,
+      "rtti_bases": [
+        ".?AVeCMover_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9b6108",
+      "slot": "0x240",
+      "target": "0x5d00a0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCMover_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48896c2418564883ec40488bf1488bea488bcaff15df4523"
+    },
+    {
+      "class_name": "eCOccluder_PS",
+      "module": "Engine.dll",
+      "type_id": 35,
+      "rtti_bases": [
+        ".?AVeCOccluder_PS@@",
+        ".?AVeCPortalCell_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9c9df8",
+      "slot": "0x240",
+      "target": "0x677ec0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCOccluder_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bc2488d5138488bc848ff25b7d91800cccccccccccccc"
+    },
+    {
+      "class_name": "eCParticle_PS",
+      "module": "Engine.dll",
+      "type_id": 73,
+      "rtti_bases": [
+        ".?AVeCParticle_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9bbbd8",
+      "slot": "0x240",
+      "target": "0x5d9720",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCParticle_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "e9ebecffffcccccccccccccccccccccc40534883ec3033d2"
+    },
+    {
+      "class_name": "eCPhysicsScene_PS",
+      "module": "Engine.dll",
+      "type_id": 63,
+      "rtti_bases": [
+        ".?AVeCPhysicsScene_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9c51b8",
+      "slot": "0x240",
+      "target": "0x6b03f0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff259e421500cccccccccccc49c7010000000032",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCPointLight_PS",
+      "module": "Engine.dll",
+      "type_id": 17,
+      "rtti_bases": [
+        ".?AVeCPointLight_PS@@",
+        ".?AVeCDynamicLight_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9a7440",
+      "slot": "0x240",
+      "target": "0x599240",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCPointLight_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "4883ec38f30f10818c000000488bc2f30f10899000000048"
+    },
+    {
+      "class_name": "eCPortalRoom_PS",
+      "module": "Engine.dll",
+      "type_id": 98,
+      "rtti_bases": [
+        ".?AVeCPortalRoom_PS@@",
+        ".?AVeCPortalCell_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9ca870",
+      "slot": "0x240",
+      "target": "0x67a230",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCPortalRoom_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bc2488d5140488bc848ff2547b61800cccccccccccccc"
+    },
+    {
+      "class_name": "eCPrecipitation_PS",
+      "module": "Engine.dll",
+      "type_id": 79,
+      "rtti_bases": [
+        ".?AVeCPrecipitation_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x719d20",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x9e88d0",
+      "slot": "0x240",
+      "target": "0x71b950",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCPrecipitation_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bc44883ec48488bcac740d8f9021550488d50e4c740dc"
+    },
+    {
+      "class_name": "eCRigidBodyBase_PS",
+      "module": "Engine.dll",
+      "type_id": 13,
+      "rtti_bases": [
+        ".?AVeCRigidBodyBase_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9c45d8",
+      "slot": "0x240",
+      "target": "0x6b03f0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff259e421500cccccccccccc49c7010000000032",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCRigidBody_PS",
+      "module": "Engine.dll",
+      "type_id": 13,
+      "rtti_bases": [
+        ".?AVeCRigidBody_PS@@",
+        ".?AVeCRigidBodyBase_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9c3f40",
+      "slot": "0x240",
+      "target": "0x658820",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCRigidBody_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c2408574883ec20f6411810488bfa488bd97512488b"
+    },
+    {
+      "class_name": "eCSkydome_PS",
+      "module": "Engine.dll",
+      "type_id": 33,
+      "rtti_bases": [
+        ".?AVeCSkydome_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6e2bc0",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x9ddad8",
+      "slot": "0x240",
+      "target": "0x6e46d0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCSkydome_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bc44883ec48488bcac740d8f9021550488d50e4c740dc"
+    },
+    {
+      "class_name": "eCSpeedTreeBBMesh_PS",
+      "module": "Engine.dll",
+      "type_id": 105,
+      "rtti_bases": [
+        ".?AVeCSpeedTreeBBMesh_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6ec390",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x9df130",
+      "slot": "0x240",
+      "target": "0x6ec340",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCSpeedTreeBBMesh_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c2408574883ec20488bd9488bfa488bcaff153f8311"
+    },
+    {
+      "class_name": "eCSpeedTreeWind_PS",
+      "module": "Engine.dll",
+      "type_id": 38,
+      "rtti_bases": [
+        ".?AVeCSpeedTreeWind_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9dfa30",
+      "slot": "0x240",
+      "target": "0x6ecde0",
+      "classification": "zero_point_box",
+      "symbol": "?GetBoundary@eCSpeedTreeWind_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff25f6781100cccccccccccc48895c2408574883",
+      "forwarded_import": "SharedBase.dll!?Clear@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCSpeedTree_PS",
+      "module": "Engine.dll",
+      "type_id": 37,
+      "rtti_bases": [
+        ".?AVeCSpeedTree_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6e95c0",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x9de920",
+      "slot": "0x240",
+      "target": "0x6e9390",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCSpeedTree_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c2408574883ec204883793800488bfa488bd9757848"
+    },
+    {
+      "class_name": "eCStaticAmbientLight_PS",
+      "module": "Engine.dll",
+      "type_id": 58,
+      "rtti_bases": [
+        ".?AVeCStaticAmbientLight_PS@@",
+        ".?AVeCStaticLight_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9a8250",
+      "slot": "0x240",
+      "target": "0x59b7e0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCStaticAmbientLight_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "f30f105144488bc2488d514c488bc848ff25aa8c2600cccc"
+    },
+    {
+      "class_name": "eCStaticLight_PS",
+      "module": "Engine.dll",
+      "type_id": 0,
+      "rtti_bases": [
+        ".?AVeCStaticLight_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9a8540",
+      "slot": "0x240",
+      "target": "0x6b03f0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff259e421500cccccccccccc49c7010000000032",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "eCStaticPointLight_PS",
+      "module": "Engine.dll",
+      "type_id": 59,
+      "rtti_bases": [
+        ".?AVeCStaticPointLight_PS@@",
+        ".?AVeCStaticLight_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9a95c8",
+      "slot": "0x240",
+      "target": "0x59dbe0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCStaticPointLight_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "f30f105144488bc2488d514c488bc848ff25aa682600cccc"
+    },
+    {
+      "class_name": "eCStrip_PS",
+      "module": "Engine.dll",
+      "type_id": 72,
+      "rtti_bases": [
+        ".?AVeCStrip_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6ff0d0",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x9e2168",
+      "slot": "0x240",
+      "target": "0x6fee20",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCStrip_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c2408574883ec60488bfa488bd9e83bf4ffff488bcf"
+    },
+    {
+      "class_name": "eCVegetationBrush_PS",
+      "module": "Engine.dll",
+      "type_id": 53,
+      "rtti_bases": [
+        ".?AVeCVegetationBrush_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9e58d8",
+      "slot": "0x240",
+      "target": "0x70b2c0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCVegetationBrush_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "4883ec4883792801488bc2750af30f108108010000eb05f3"
+    },
+    {
+      "class_name": "eCVegetation_PS",
+      "module": "Engine.dll",
+      "type_id": 52,
+      "rtti_bases": [
+        ".?AVeCVegetation_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x707470",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0x9e2f38",
+      "slot": "0x240",
+      "target": "0x7077e0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCVegetation_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bc2488b91900000004883c238488bc848ff2590e00f00"
+    },
+    {
+      "class_name": "eCWeatherZone_PS",
+      "module": "Engine.dll",
+      "type_id": 78,
+      "rtti_bases": [
+        ".?AVeCWeatherZone_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x6b0330",
+        "bytes": "32c0c3cccccccccccccccccccccccccc",
+        "classification": "false"
+      },
+      "vtable": "0x9e9fd0",
+      "slot": "0x240",
+      "target": "0x71ea20",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@eCWeatherZone_PS@@MEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c2408574883ec30488bf9488bda488bcaff155f5c0e"
+    },
+    {
+      "class_name": "gCAIHelper_FreePoint_PS",
+      "module": "Game.dll",
+      "type_id": 27,
+      "rtti_bases": [
+        ".?AVgCAIHelper_FreePoint_PS@@",
+        ".?AVgCAIHelper_Label_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7a54c0",
+        "bytes": "4883ec28ff15f6513100488bc8488b10",
+        "classification": "runtime_dependent"
+      },
+      "vtable": "0xeb7600",
+      "slot": "0x240",
+      "target": "0x7a5360",
+      "classification": "constant_box",
+      "symbol": "?GetBoundary@gCAIHelper_FreePoint_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "4883ec38f30f10159cdf7b00488bca488d54242048c74424",
+      "constant_box": [
+        -50.0,
+        -50.0,
+        -50.0,
+        50.0,
+        50.0,
+        50.0
+      ]
+    },
+    {
+      "class_name": "gCAIHelper_Label_PS",
+      "module": "Game.dll",
+      "type_id": 26,
+      "rtti_bases": [
+        ".?AVgCAIHelper_Label_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xeb78e0",
+      "slot": "0x240",
+      "target": "0x7a6150",
+      "classification": "constant_box",
+      "symbol": "?GetBoundary@gCAIHelper_Label_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "4883ec38f30f1015acd17b00488bca488d54242048c74424",
+      "constant_box": [
+        -50.0,
+        -50.0,
+        -50.0,
+        50.0,
+        50.0,
+        50.0
+      ]
+    },
+    {
+      "class_name": "gCAIZone_PS",
+      "module": "Game.dll",
+      "type_id": 74,
+      "rtti_bases": [
+        ".?AVgCAIZone_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf36250",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCAnchor_PS",
+      "module": "Game.dll",
+      "type_id": 65,
+      "rtti_bases": [
+        ".?AVgCAnchor_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7a67b0",
+        "bytes": "4883ec28ff15063f3100488bc8488b10",
+        "classification": "runtime_dependent"
+      },
+      "vtable": "0xeb8220",
+      "slot": "0x240",
+      "target": "0x7a66f0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@gCAnchor_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c241048896c2418564883ec30f30f101559cc7b0048"
+    },
+    {
+      "class_name": "gCArena_PS",
+      "module": "Game.dll",
+      "type_id": 50,
+      "rtti_bases": [
+        ".?AVgCArena_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf32a38",
+      "slot": "0x240",
+      "target": "0x8d2c90",
+      "classification": "zero_point_box",
+      "symbol": "?GetBoundary@gCArena_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "33c04889024889420848894210c3cccccccccccccccccccc"
+    },
+    {
+      "class_name": "gCBook_PS",
+      "module": "Game.dll",
+      "type_id": 67,
+      "rtti_bases": [
+        ".?AVgCBook_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf5ed78",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCCastInfo_PS",
+      "module": "Game.dll",
+      "type_id": 85,
+      "rtti_bases": [
+        ".?AVgCCastInfo_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf02c08",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCCharacterMovement_PS",
+      "module": "Game.dll",
+      "type_id": 21,
+      "rtti_bases": [
+        ".?AVgCCharacterMovement_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf347b8",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCClock_PS",
+      "module": "Game.dll",
+      "type_id": 32,
+      "rtti_bases": [
+        ".?AVgCClock_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf331d0",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCCollisionCircle_PS",
+      "module": "Game.dll",
+      "type_id": 7,
+      "rtti_bases": [
+        ".?AVgCCollisionCircle_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf37ee8",
+      "slot": "0x240",
+      "target": "0x926250",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@gCCollisionCircle_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c242041564883ec40488b014c8bf2488bd9ff90f800"
+    },
+    {
+      "class_name": "gCCombatSystem_PS",
+      "module": "Game.dll",
+      "type_id": 96,
+      "rtti_bases": [
+        ".?AVgCCombatSystem_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xed53d0",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCDamage_PS",
+      "module": "Game.dll",
+      "type_id": 41,
+      "rtti_bases": [
+        ".?AVgCDamage_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xed6e38",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCDialog_PS",
+      "module": "Game.dll",
+      "type_id": 55,
+      "rtti_bases": [
+        ".?AVgCDialog_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf33e50",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCDoor_PS",
+      "module": "Game.dll",
+      "type_id": 57,
+      "rtti_bases": [
+        ".?AVgCDoor_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf30c00",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCDummyCollectorAnchor",
+      "module": "Game.dll",
+      "type_id": 65,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorAnchor@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed72e8",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyCollectorCollisionCircle",
+      "module": "Game.dll",
+      "type_id": 7,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorCollisionCircle@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed7768",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyCollectorDoor",
+      "module": "Game.dll",
+      "type_id": 57,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorDoor@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed70f0",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyCollectorDynamicCollisionCircle",
+      "module": "Game.dll",
+      "type_id": 6,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorDynamicCollisionCircle@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed7828",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyCollectorFreepoint",
+      "module": "Game.dll",
+      "type_id": 27,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorFreepoint@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed7468",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyCollectorNavOffset",
+      "module": "Game.dll",
+      "type_id": 49,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorNavOffset@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed7228",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyCollectorNavPath",
+      "module": "Game.dll",
+      "type_id": 10,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorNavPath@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed75e8",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyCollectorNavZone",
+      "module": "Game.dll",
+      "type_id": 8,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorNavZone@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed76a8",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyCollectorNegZone",
+      "module": "Game.dll",
+      "type_id": 9,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorNegZone@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed73a8",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyCollectorPrefPath",
+      "module": "Game.dll",
+      "type_id": 11,
+      "rtti_bases": [
+        ".?AVgCDummyCollectorPrefPath@@",
+        ".?AVgCDummyCollectorPSet_Base@@",
+        ".?AVgCDummyCollectorBase@@"
+      ],
+      "vtable": "0xed7528",
+      "classification": "not_entity_property_set"
+    },
+    {
+      "class_name": "gCDummyVisualBase_PS",
+      "module": "Game.dll",
+      "type_id": 3,
+      "rtti_bases": [
+        ".?AVgCDummyVisualBase_PS@@",
+        ".?AVeCEditorEntityPropertySet@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xed7ce8",
+      "slot": "0x240",
+      "target": "0x782183",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "unexported",
+      "bytes": "ff25ff913300ff2501923300ff2503923300ff2505923300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEditorEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCDynamicCollisionCircle_PS",
+      "module": "Game.dll",
+      "type_id": 6,
+      "rtti_bases": [
+        ".?AVgCDynamicCollisionCircle_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf38400",
+      "slot": "0x240",
+      "target": "0x927eb0",
+      "classification": "zero_point_box",
+      "symbol": "?GetBoundary@gCDynamicCollisionCircle_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff258e5d1900cccccccccccc4883ec28488bcaba",
+      "forwarded_import": "SharedBase.dll!?Clear@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "gCEffect_PS",
+      "module": "Game.dll",
+      "type_id": 76,
+      "rtti_bases": [
+        ".?AVgCEffect_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xee4ea0",
+      "slot": "0x240",
+      "target": "0x82b590",
+      "classification": "zero_point_box",
+      "symbol": "?GetBoundary@gCEffect_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff25ae262900cccccccccccc32c0c3cccccccccc",
+      "forwarded_import": "SharedBase.dll!?Clear@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "gCGameScript_PS",
+      "module": "Game.dll",
+      "type_id": 100,
+      "rtti_bases": [
+        ".?AVgCGameScript_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf4cd30",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCInteraction_PS",
+      "module": "Game.dll",
+      "type_id": 40,
+      "rtti_bases": [
+        ".?AVgCInteraction_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x8ba150",
+        "bytes": "b001c3cccccccccccccccccccccccccc",
+        "classification": "true"
+      },
+      "vtable": "0xf2b5e8",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCInventory_PS",
+      "module": "Game.dll",
+      "type_id": 31,
+      "classification": "no_exported_vtable"
+    },
+    {
+      "class_name": "gCItem_PS",
+      "module": "Game.dll",
+      "type_id": 39,
+      "rtti_bases": [
+        ".?AVgCItem_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf2ed20",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCLetter_PS",
+      "module": "Game.dll",
+      "type_id": 66,
+      "rtti_bases": [
+        ".?AVgCLetter_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf5f510",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCLock_PS",
+      "module": "Game.dll",
+      "type_id": 56,
+      "rtti_bases": [
+        ".?AVgCLock_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf319e0",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCMapInfo_PS",
+      "module": "Game.dll",
+      "type_id": 103,
+      "rtti_bases": [
+        ".?AVgCMapInfo_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf60f08",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCMap_PS",
+      "module": "Game.dll",
+      "type_id": 68,
+      "rtti_bases": [
+        ".?AVgCMap_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xef5ed0",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCNPC_PS",
+      "module": "Game.dll",
+      "type_id": 30,
+      "rtti_bases": [
+        ".?AVgCNPC_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf453d0",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCNavHelper_PS",
+      "module": "Game.dll",
+      "type_id": 12,
+      "rtti_bases": [
+        ".?AVgCNavHelper_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf38918",
+      "slot": "0x240",
+      "target": "0x92a960",
+      "classification": "zero_point_box",
+      "symbol": "?GetBoundary@gCNavHelper_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff25de321900cccccccccccc4883ec28488bcaba",
+      "forwarded_import": "SharedBase.dll!?Clear@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "gCNavOffset_PS",
+      "module": "Game.dll",
+      "type_id": 49,
+      "rtti_bases": [
+        ".?AVgCNavOffset_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf3bcf0",
+      "slot": "0x240",
+      "target": "0x936240",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@gCNavOffset_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c24084889742410574883ec30488bf9488bf2488bca"
+    },
+    {
+      "class_name": "gCNavPath_PS",
+      "module": "Game.dll",
+      "type_id": 10,
+      "rtti_bases": [
+        ".?AVgCNavPath_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf3d058",
+      "slot": "0x240",
+      "target": "0x937550",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@gCNavPath_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c241048896c2418574883ec40488bf9488bea488bca"
+    },
+    {
+      "class_name": "gCNavZone_PS",
+      "module": "Game.dll",
+      "type_id": 8,
+      "rtti_bases": [
+        ".?AVgCNavZone_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf3df00",
+      "slot": "0x240",
+      "target": "0x93b260",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@gCNavZone_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c24084889742410574883ec20488bf9488bf2488bca"
+    },
+    {
+      "class_name": "gCNavigation_PS",
+      "module": "Game.dll",
+      "type_id": 5,
+      "rtti_bases": [
+        ".?AVgCNavigation_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf3ab50",
+      "slot": "0x240",
+      "target": "0x92c0c0",
+      "classification": "base_invalid_box",
+      "symbol": "?GetBoundary@gCNavigation_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "488bca48ff25e6211900cccccccccccc40534883ec20488b",
+      "forwarded_import": "SharedBase.dll!?Invalidate@bCBox@@QEAAXXZ"
+    },
+    {
+      "class_name": "gCNegZone_PS",
+      "module": "Game.dll",
+      "type_id": 9,
+      "rtti_bases": [
+        ".?AVgCNegZone_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf3eff8",
+      "slot": "0x240",
+      "target": "0x941450",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@gCNegZone_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c24084889742410574883ec20488bf9488bf2488bca"
+    },
+    {
+      "class_name": "gCParty_PS",
+      "module": "Game.dll",
+      "type_id": 64,
+      "rtti_bases": [
+        ".?AVgCParty_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf46508",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCPrefPath_PS",
+      "module": "Game.dll",
+      "type_id": 11,
+      "rtti_bases": [
+        ".?AVgCPrefPath_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf400f0",
+      "slot": "0x240",
+      "target": "0x9437c0",
+      "classification": "unreviewed_boundary_implementation",
+      "symbol": "?GetBoundary@gCPrefPath_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "48895c241048896c2418574883ec40488bf9488bea488bca"
+    },
+    {
+      "class_name": "gCProjectile2_PS",
+      "module": "Game.dll",
+      "type_id": 70,
+      "rtti_bases": [
+        ".?AVgCProjectile2_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf48640",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCRecipe_PS",
+      "module": "Game.dll",
+      "type_id": 90,
+      "rtti_bases": [
+        ".?AVgCRecipe_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf62908",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCScriptRoutine_PS",
+      "module": "Game.dll",
+      "type_id": 36,
+      "rtti_bases": [
+        ".?AVgCScriptRoutine_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf4ed10",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCSectorPersistence_PS",
+      "module": "Game.dll",
+      "type_id": 88,
+      "rtti_bases": [
+        ".?AVgCSectorPersistence_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf5e498",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCSkills_PS",
+      "module": "Game.dll",
+      "type_id": 86,
+      "rtti_bases": [
+        ".?AVgCSkills_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf50ff0",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCStateGraph_PS",
+      "module": "Game.dll",
+      "type_id": 80,
+      "rtti_bases": [
+        ".?AVgCStateGraph_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf59fa0",
+      "slot": "0x240",
+      "target": "0x782135",
+      "classification": "base_invalid_box",
+      "symbol": "unexported",
+      "bytes": "ff257d903300ff2577913300ff25e9913300ff25eb913300",
+      "forwarded_import": "Engine.dll!?GetBoundary@eCEntityPropertySet@@UEAAXAEAVbCBox@@_N@Z"
+    },
+    {
+      "class_name": "gCWaterZone_PS",
+      "module": "Game.dll",
+      "type_id": 91,
+      "rtti_bases": [
+        ".?AVgCWaterZone_PS@@",
+        ".?AVeCEntityPropertySet@@",
+        ".?AVbCObjectRefBase@@",
+        ".?AVbCObjectBase@@"
+      ],
+      "visual": {
+        "slot": "0x128",
+        "target": "0x7820ff",
+        "bytes": "ff255b8c3300ff255d8c3300ff255f8c",
+        "classification": "false",
+        "forwarded_import": "Engine.dll!?IsVisual@eCEntityPropertySet@@UEBA_NXZ"
+      },
+      "vtable": "0xf41de8",
+      "slot": "0x240",
+      "target": "0x945260",
+      "classification": "constant_box",
+      "symbol": "?GetBoundary@gCWaterZone_PS@@UEAAXAEAVbCBox@@_N@Z",
+      "bytes": "40534883ec30488bca488bdaff15d6891700488d542420c7",
+      "constant_box": [
+        -1.0,
+        -1.0,
+        -1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "counts": {
+    "unreviewed_boundary_implementation": 35,
+    "base_invalid_box": 34,
+    "zero_point_box": 5,
+    "constant_box": 3,
+    "not_entity_property_set": 10,
+    "no_exported_vtable": 1
+  },
+  "scope": "RTTI checks exclude non-PS collector vtables. Native IsVisual may depend on EditorBillboard or runtime application state. Only checked constant boundaries are classified as such; custom/resource/creator/hierarchy dependencies remain separate. This catalogue does not authorize structural edits or runtime claims."
+}

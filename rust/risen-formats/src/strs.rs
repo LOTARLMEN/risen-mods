@@ -14,6 +14,10 @@ use crate::props::{ClassData, Properties, PropertyObject};
 use crate::tple::Tple;
 mod coverage;
 pub(crate) use coverage::class_reference_layout;
+pub(crate) use coverage::class_cached_boundary;
+pub(crate) use coverage::spatial_portal_records;
+pub(crate) use coverage::{VegetationGrid, vegetation_grid};
+pub(crate) use coverage::visit_streak_polygon_vertices;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Unknown {
@@ -424,13 +428,22 @@ fn entity_set(r: &mut Reader) -> Sites {
     Ok(())
 }
 
-/// eCParticle_PS curves: i32 version, i32 has-data, [u32 count, count x `elem` bytes].
+/// Native scale readers: version1 has byte count and optional element count/data;
+/// other versions carry a discarded byte block, retained exactly by the document.
 fn particle_scale(r: &mut Reader, elem: usize) -> Sites {
     let e = |e: ParseError| e.msg;
-    r.u32().map_err(e)?;
-    if r.u32().map_err(e)? != 0 {
-        let n = r.u32().map_err(e)? as usize;
-        r.bytes(n * elem).map_err(e)?;
+    let version = r.u32().map_err(e)?;
+    let bytes = r.u32().map_err(e)? as usize;
+    if version == 1 {
+        if bytes != 0 {
+            let n = r.u32().map_err(e)? as usize;
+            if n > r.remaining() / elem || n * elem != bytes {
+                return Err("particle curve byte count differs".into());
+            }
+            r.bytes(bytes).map_err(e)?;
+        }
+    } else {
+        r.bytes(bytes).map_err(e)?;
     }
     Ok(())
 }

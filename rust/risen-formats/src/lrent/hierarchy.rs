@@ -89,7 +89,7 @@ impl DynamicContext {
             .rev()
             .filter(|&&i| i != 0 && affected.contains(&i))
         {
-            self.update_node_bounds(i, extras.get(&i).copied());
+            self.update_node_bounds(i, extras.get(&i).copied(), box_sphere);
         }
         self.update_root_bounds();
         if !self.entities.iter().all(finite_geometry) {

@@ -4,6 +4,7 @@
 
 use crate::archive::{Archive, StrRef};
 use crate::bin_io::{ParseError, Reader, Result, Writer};
+use crate::bounds::hierarchy::native_boundary_sphere;
 use crate::props::{ClassData, PropertyObject, format_guid};
 mod hierarchy;
 pub(crate) mod names;
@@ -44,7 +45,7 @@ impl EntityProxy {
         Ok(EntityProxy { version, id })
     }
 
-    fn write(&self, w: &mut Writer) {
+    pub(crate) fn write(&self, w: &mut Writer) {
         w.u16(self.version);
         w.u8(self.id.is_some() as u8);
         if let Some(id) = &self.id {
@@ -442,6 +443,29 @@ impl DynamicContext {
     }
 }
 
+#[derive(Clone, Copy)]
+struct AuthoredLayerBounds {
+    root: Option<[f32; 6]>,
+    context: Option<[f32; 6]>,
+    complete_union: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct AggregateBoundsReport {
+    pub(crate) retains_extra_extent: bool,
+    pub(crate) covers_extra_extent: bool,
+}
+
+impl AggregateBoundsReport {
+    fn record(&mut self, computed: [f32; 6], stored: [f32; 6], complete_union: bool) {
+        if stored == computed {
+            self.covers_extra_extent |= complete_union;
+        } else {
+            self.retains_extra_extent = true;
+        }
+    }
+}
+
 impl DynamicContext {
     /// Indices of the direct children of entity `i` (from the hierarchy pairs).
     pub fn children(&self, i: usize) -> Vec<usize> {
@@ -481,7 +505,7 @@ impl DynamicContext {
             }
         }
         if !group.iter().all(finite_geometry) { return Err("translation overflows entity geometry".into()); }
-        self.commit_transform(&tree, group, parent, false)
+        self.commit_transform(&tree, group, parent, false, None)
     }
 
     /// Validate the affected hierarchy before editing; malformed data must not loop or partially edit.
@@ -523,52 +547,101 @@ impl DynamicContext {
             |b, &j| box_union(b, self.entities[j].geo_box))
     }
 
-    fn update_node_bounds(&mut self, i: usize, extra: Option<[f32; 6]>) {
+    fn update_node_bounds(
+        &mut self,
+        i: usize,
+        extra: Option<[f32; 6]>,
+        sphere_for_box: fn([f32; 6]) -> [f32; 4],
+    ) {
         let b = self.node_bounds(i);
         let b = extra.map_or(b, |extra| box_union(b, extra));
         if self.entities[i].geo_box != b {
             self.entities[i].geo_box = b;
-            self.entities[i].geo_sphere = box_sphere(b);
+            self.entities[i].geo_sphere = sphere_for_box(b);
         }
     }
 
     /// Checked owner-only property-set edit, retaining descendants and authored aggregate extents.
-    pub(crate) fn replace_entity_bounds(&mut self, i: usize, mut entity: DynamicEntity, local_box: [f32; 6]) -> std::result::Result<bool, String> {
+    pub(crate) fn replace_entity_bounds(
+        &mut self,
+        i: usize,
+        mut entity: DynamicEntity,
+        local_box: [f32; 6],
+        world_node: Option<crate::bounds::hierarchy::WorldNodePreview>,
+    ) -> std::result::Result<AggregateBoundsReport, String> {
         let (parent, _) = self.transform_tree(i)?;
-        let mut node = i;
-        let mut conservative = false;
-        while node != 0 {
-            conservative |= self.entities[node].geo_box != self.node_bounds(node);
-            node = self.parent(node).unwrap(); // checked by transform_tree
-        }
+        let layer_bounds = self.authored_layer_bounds()?;
+        let differing_nodes: Vec<_> = std::iter::successors(Some(i), |&node| self.parent(node))
+            .take_while(|&node| node != 0)
+            .filter(|&node| self.entities[node].geo_box != self.node_bounds(node))
+            .collect();
         if !crate::bounds::valid_box(local_box) { return Err("invalid new local bounds".into()); }
         let old = &self.entities[i];
         if old.id != entity.id || old.local_matrix != entity.local_matrix || old.world_matrix != entity.world_matrix {
             return Err("property-set edit must preserve identity and pose".into());
         }
         entity.local_box = local_box;
-        entity.world_box = transform_box(local_box, &entity.world_matrix);
-        entity.world_sphere = box_sphere(entity.world_box);
-        entity.geo_box = if old.geo_box != self.node_bounds(i) { box_union(entity.world_box, old.geo_box) } else { entity.world_box };
-        entity.geo_sphere = box_sphere(entity.geo_box);
-        if !finite_geometry(&entity) { return Err("new bounds overflow entity geometry".into()); }
-        self.commit_transform(&[i], vec![entity], parent, true)?;
-        Ok(conservative)
+        (entity.world_box, entity.world_sphere) = if let Some(node) = world_node {
+            node.replacement_sphere.map_or((old.world_box, old.world_sphere), |sphere| (node.world_box, sphere))
+        } else {
+            let bounds = transform_box(local_box, &entity.world_matrix);
+            if bounds == old.world_box {
+                (old.world_box, old.world_sphere)
+            } else {
+                (bounds, native_boundary_sphere(bounds))
+            }
+        };
+        if !crate::bounds::valid_box(entity.world_box) {
+            return Err("new bounds overflow entity geometry".into());
+        }
+        // Rebuild from the stored tree state so an unchanged union retains its sphere.
+        entity.geo_box = old.geo_box;
+        entity.geo_sphere = old.geo_sphere;
+        self.commit_transform(&[i], vec![entity], parent, true, Some(layer_bounds))?;
+
+        let mut report = AggregateBoundsReport::default();
+        for node in differing_nodes {
+            report.record(self.node_bounds(node), self.entities[node].geo_box, true);
+        }
+        if layer_bounds.root.is_some() || layer_bounds.context.is_some() {
+            let computed = self.computed_root_bounds().0;
+            if layer_bounds.root.is_some() {
+                report.record(computed, self.entities[0].geo_box, layer_bounds.complete_union);
+            }
+            if let (Some(_), Some(stored)) = (layer_bounds.context, self.context_box) {
+                report.record(computed, stored, layer_bounds.complete_union);
+            }
+        }
+        Ok(report)
     }
 
-    fn update_ancestor_bounds(&mut self, mut i: usize, extras: &std::collections::HashMap<usize, [f32; 6]>) {
-        while i != 0 {
-            self.update_node_bounds(i, extras.get(&i).copied());
-            i = self.parent(i).unwrap(); // hierarchy was checked by transform_tree
+    fn authored_layer_bounds(&self) -> std::result::Result<AuthoredLayerBounds, String> {
+        let root = self.entities[0].geo_box;
+        let supported = |bounds| bounds == EMPTY_BOX || crate::bounds::valid_box(bounds);
+        if !supported(root) || self.context_box.is_some_and(|bounds| !supported(bounds)) {
+            return Err("invalid stored layer or context bounds".into());
         }
-        self.update_root_bounds();
+        // A mismatching box may contain an independently authored extent.
+        // The aggregate alone cannot identify which of its faces belong to it.
+        let derived = self.computed_root_bounds().0;
+        let complete = self.entities[1..].iter().all(|entity| supported(entity.geo_box));
+        Ok(AuthoredLayerBounds {
+            root: (!complete || root != derived).then_some(root),
+            context: self.context_box.filter(|bounds| !complete || *bounds != derived),
+            complete_union: complete,
+        })
     }
 
     /// Commit geometry together with ancestor bounds; even finite inputs can overflow the
     /// enclosing sphere. Retain only the affected entities for rollback in that case.
-    fn commit_transform(&mut self, tree: &[usize], group: Vec<DynamicEntity>, parent: usize, rebuild: bool)
-        -> std::result::Result<(), String>
-    {
+    fn commit_transform(
+        &mut self,
+        tree: &[usize],
+        group: Vec<DynamicEntity>,
+        parent: usize,
+        rebuild: bool,
+        authored_layer: Option<AuthoredLayerBounds>,
+    ) -> std::result::Result<(), String> {
         let mut affected = tree.to_vec();
         let mut j = parent;
         loop {
@@ -583,14 +656,46 @@ impl DynamicContext {
         let context_box = self.context_box;
         for (&j, e) in tree.iter().zip(group) { self.entities[j] = e; }
         let extras: std::collections::HashMap<_, _> = unusual.iter().map(|&j| (j, self.entities[j].geo_box)).collect();
-        if rebuild { for &j in tree.iter().rev() { self.update_node_bounds(j, extras.get(&j).copied()); } }
-        self.update_ancestor_bounds(parent, &extras);
+        let sphere_for_box = if authored_layer.is_some() {
+            native_boundary_sphere
+        } else {
+            box_sphere
+        };
+        if rebuild {
+            for &j in tree.iter().rev() {
+                self.update_node_bounds(j, extras.get(&j).copied(), sphere_for_box);
+            }
+        }
+        for &j in &affected[tree.len()..affected.len() - 1] {
+            self.update_node_bounds(j, extras.get(&j).copied(), sphere_for_box);
+        }
+        if let Some(authored) = authored_layer {
+            self.update_edited_layer_bounds(authored);
+        } else {
+            self.update_root_bounds();
+        }
         if affected.iter().any(|&j| !finite_geometry(&self.entities[j])) {
             for (j, e) in before { self.entities[j] = e; }
             self.context_box = context_box;
             return Err("transform overflows entity or enclosing bounds".into());
         }
         Ok(())
+    }
+
+    fn update_edited_layer_bounds(&mut self, authored: AuthoredLayerBounds) {
+        let derived = self.computed_root_bounds().0;
+        let root = &mut self.entities[0];
+        let root_box = authored.root.map_or(derived, |bounds| box_union(bounds, derived));
+        if root.geo_box != root_box {
+            root.geo_box = root_box;
+            root.geo_sphere = native_boundary_sphere(root_box);
+        }
+        if let Some(context_box) = &mut self.context_box {
+            let new_box = authored.context.map_or(derived, |bounds| box_union(bounds, derived));
+            if *context_box != new_box {
+                *context_box = new_box;
+            }
+        }
     }
 
     /// Root geo box = union of all entity geo boxes, sphere around it, context box = same box
@@ -637,7 +742,7 @@ pub fn matrix_product(a: &[f32; 16], b: &[f32; 16]) -> [f32; 16] {
 }
 
 /// Inverts an affine row-vector matrix, using f64 elimination for scaled/rotated parents.
-fn inverse_affine(m: &[f32; 16]) -> std::result::Result<[f32; 16], String> {
+pub(crate) fn inverse_affine(m: &[f32; 16]) -> std::result::Result<[f32; 16], String> {
     // Shipped door matrices have a slightly rounded homogeneous element (e.g. 0.9999944).
     // Keep it rather than normalizing the matrix and changing the stored transform.
     if !m.iter().all(|v| v.is_finite()) || [m[3], m[7], m[11]] != [0., 0., 0.] || m[15] == 0. {
@@ -793,6 +898,13 @@ pub(crate) fn renew_guids(group: &mut [DynamicEntity]) -> Vec<([u8; 16], [u8; 16
     guids
 }
 
+/// Axes used for a relative rotation about the selected entity's origin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RotationSpace {
+    World,
+    Local,
+}
+
 impl Lrent {
     /// Moves entity `i` by `d` (see [`DynamicContext::translate`]) and keeps the pose copies in the
     /// property sets in step (see [`DynamicEntity::sync_pose`]).
@@ -813,31 +925,72 @@ impl Lrent {
         let strings = self.archive.strings.clone();
         let c = self.context_mut().ok_or("layer has no entity context")?;
         let (parent, tree) = c.transform_tree(i)?;
-        let inverse_parent = inverse_affine(&c.entities[parent].world_matrix)?;
-        let delta = matrix_product(&inverse_affine(&c.entities[i].world_matrix)?, &world);
-        let mut group: Vec<_> = tree.iter().map(|&j| c.entities[j].clone()).collect();
-        let group_index: std::collections::HashMap<_, _> = tree.iter().enumerate().map(|(k, &j)| (j, k)).collect();
-        for (k, &j) in tree.iter().enumerate() {
-            let new_world = if k == 0 { world } else {
-                let p = group_index[&c.parent(j).unwrap()];
-                matrix_product(&group[k].local_matrix, &group[p].world_matrix)
-            };
-            let e = &mut group[k];
-            e.world_matrix = new_world;
-            e.world_box = transform_box(e.local_box, &e.world_matrix);
-            e.geo_box = if e.geo_box != c.node_bounds(j) {
-                box_union(e.world_box, transform_box(e.geo_box, &delta))
-            } else { e.world_box };
-            e.world_sphere = box_sphere(e.world_box);
-            e.geo_sphere = if e.geo_box == e.world_box { e.world_sphere } else { box_sphere(e.geo_box) };
-            let rigid = e.property_sets.iter().any(|s| s.object.class(&strings) == "eCRigidBody_PS"
-                && s.object.body.as_ref().is_some_and(|b| matches!(&b.data, ClassData::Raw(d) if rigid_body_motions(d).is_some())));
-            let rotation = if rigid { Some(matrix_rotation(&e.world_matrix)?) } else { None };
-            e.sync_pose(&strings, rotation);
+        c.apply_world_matrix(&strings, &tree, parent, world, None, |_, _| Ok(()))
+    }
+
+    /// Rotate about the selected entity's origin by `[yaw, pitch, roll]` in degrees.
+    /// Apply +Z roll, then +X pitch, then +Y yaw in the selected axes.
+    /// Local axes use the entity's current world orientation and preserve its axis lengths.
+    /// The layer root cannot rotate. Descendant local transforms stay exact.
+    pub fn rotate(
+        &mut self,
+        i: usize,
+        degrees: [f32; 3],
+        space: RotationSpace,
+    ) -> std::result::Result<(), String> {
+        if !degrees.iter().all(|angle| angle.is_finite()) {
+            return Err("rotation angles must be finite".into());
         }
-        group[0].local_matrix = matrix_product(&world, &inverse_parent);
-        if !group.iter().all(finite_geometry) { return Err("world pose overflows entity geometry".into()); }
-        c.commit_transform(&tree, group, parent, true)
+        let strings = self.archive.strings.clone();
+        let c = self.context_mut().ok_or("layer has no entity context")?;
+        let (parent, tree) = c.transform_tree(i)?;
+        let degrees = degrees.map(|angle| angle % 360.);
+        if degrees == [0.; 3] {
+            return Ok(());
+        }
+
+        let world = c.entities[i].world_matrix;
+        let [yaw, pitch, roll] = degrees.map(|angle| (angle.to_radians() * 0.5).sin_cos());
+        let yaw = quat_matrix([0., yaw.0, 0., yaw.1], [0.; 3]);
+        let pitch = quat_matrix([pitch.0, 0., 0., pitch.1], [0.; 3]);
+        let roll = quat_matrix([0., 0., roll.0, roll.1], [0.; 3]);
+        let turn = matrix_product(&matrix_product(&roll, &pitch), &yaw);
+        let mut rotated = match space {
+            RotationSpace::World => matrix_product(&world, &turn),
+            RotationSpace::Local => rotate_local_axes(&world, &turn)?,
+        };
+        rotated[12..].copy_from_slice(&world[12..]);
+        inverse_affine(&rotated)?;
+        let authored_layer = c.authored_layer_bounds()?;
+        c.apply_world_matrix(&strings, &tree, parent, rotated, Some(authored_layer), |_, _| Ok(()))
+    }
+
+    /// Scale along the selected entity's current X, Y and Z basis rows about its origin.
+    /// Factors are relative, finite and strictly positive. Children keep their local matrices.
+    /// Check the resulting world scale of every serialized collider in the subtree before editing.
+    pub fn scale(&mut self, i: usize, factors: [f32; 3]) -> std::result::Result<(), String> {
+        if factors.iter().any(|&factor| !factor.is_finite() || factor <= 0.) {
+            return Err("scale factors must be finite and positive".into());
+        }
+        let strings = self.archive.strings.clone();
+        let c = self.context_mut().ok_or("layer has no entity context")?;
+        let (parent, tree) = c.transform_tree(i)?;
+        if factors == [1.; 3] {
+            return Ok(());
+        }
+
+        let mut world = c.entities[i].world_matrix;
+        for (row, factor) in factors.into_iter().enumerate() {
+            for value in &mut world[row * 4..row * 4 + 3] {
+                *value *= factor;
+            }
+        }
+        let authored_layer = c.authored_layer_bounds()?;
+        c.apply_world_matrix(&strings, &tree, parent, world, Some(authored_layer), |entity, world| {
+            inverse_affine(world)?;
+            crate::collider::check_scaled_entity(entity, &strings, world)
+                .map_err(|error| format!("entity {}: {error}", entity.id.text()))
+        })
     }
 
     /// Absolute world heading in degrees around +Y: 0 faces +Z, +90 faces +X.
@@ -890,8 +1043,71 @@ impl Lrent {
         }
         group[0].local_matrix = matrix_product(&group[0].world_matrix, &inverse);
         if !group.iter().all(finite_geometry) { return Err("yaw overflows entity geometry".into()); }
-        c.commit_transform(&tree, group, parent, true)
+        c.commit_transform(&tree, group, parent, true, None)
     }
+}
+
+impl DynamicContext {
+    fn apply_world_matrix(
+        &mut self,
+        strings: &[String],
+        tree: &[usize],
+        parent: usize,
+        world: [f32; 16],
+        authored_layer: Option<AuthoredLayerBounds>,
+        mut check_world: impl FnMut(&DynamicEntity, &[f32; 16]) -> std::result::Result<(), String>,
+    ) -> std::result::Result<(), String> {
+        let c = self;
+        let i = tree[0];
+        let inverse_parent = inverse_affine(&c.entities[parent].world_matrix)?;
+        let delta = matrix_product(&inverse_affine(&c.entities[i].world_matrix)?, &world);
+        let mut group: Vec<_> = tree.iter().map(|&j| c.entities[j].clone()).collect();
+        let group_index: std::collections::HashMap<_, _> = tree.iter().enumerate().map(|(k, &j)| (j, k)).collect();
+        for (k, &j) in tree.iter().enumerate() {
+            let new_world = if k == 0 { world } else {
+                let p = group_index[&c.parent(j).unwrap()];
+                matrix_product(&group[k].local_matrix, &group[p].world_matrix)
+            };
+            let e = &mut group[k];
+            check_world(e, &new_world)?;
+            e.world_matrix = new_world;
+            e.world_box = transform_box(e.local_box, &e.world_matrix);
+            e.geo_box = if e.geo_box != c.node_bounds(j) {
+                box_union(e.world_box, transform_box(e.geo_box, &delta))
+            } else { e.world_box };
+            e.world_sphere = box_sphere(e.world_box);
+            e.geo_sphere = if e.geo_box == e.world_box { e.world_sphere } else { box_sphere(e.geo_box) };
+            let rigid = e.property_sets.iter().any(|s| s.object.class(strings) == "eCRigidBody_PS"
+                && s.object.body.as_ref().is_some_and(|b| matches!(&b.data, ClassData::Raw(d) if rigid_body_motions(d).is_some())));
+            let rotation = if rigid { Some(matrix_rotation(&e.world_matrix)?) } else { None };
+            e.sync_pose(strings, rotation);
+        }
+        group[0].local_matrix = matrix_product(&world, &inverse_parent);
+        if !group.iter().all(finite_geometry) { return Err("world pose overflows entity geometry".into()); }
+        c.commit_transform(tree, group, parent, true, authored_layer)
+    }
+}
+
+fn rotate_local_axes(
+    world: &[f32; 16],
+    turn: &[f32; 16],
+) -> std::result::Result<[f32; 16], String> {
+    matrix_rotation(world).map_err(|error| format!("cannot use local rotation axes: {error}"))?;
+    let scales: [f32; 3] =
+        std::array::from_fn(|i| world[i * 4].hypot(world[i * 4 + 1]).hypot(world[i * 4 + 2]));
+    let mut basis = IDENTITY;
+    for (i, scale) in scales.into_iter().enumerate() {
+        for j in 0..3 {
+            basis[i * 4 + j] = world[i * 4 + j] / scale;
+        }
+    }
+    let mut rotated = matrix_product(turn, &basis);
+    for (i, scale) in scales.into_iter().enumerate() {
+        for value in &mut rotated[i * 4..i * 4 + 3] {
+            *value *= scale;
+        }
+    }
+    Ok(rotated)
 }
 
 /// Rotation quaternion from an affine matrix with positive scale and no shear (DirectX rows).
@@ -928,10 +1144,9 @@ fn matrix_rotation(m: &[f32; 16]) -> std::result::Result<[f32; 4], String> {
 }
 
 impl DynamicEntity {
-    /// Copies of the entity pose inside its property sets, set from the world matrix:
-    /// gCNavigation_PS.LastUseableNavigationPosition (= entity position in every shipped layer;
-    /// LastUseableNavigationZoneProxy is cleared, the zone belongs to the old place) and the two
-    /// eCRigidBody_PS motions (= position + rotation quaternion in all 4915 shipped rigid bodies).
+    /// Copy the world position into gCNavigation_PS.LastUseableNavigationPosition.
+    /// Clear LastUseableNavigationZoneProxy because it belongs to the old position.
+    /// Update the two eCRigidBody_PS motions from the supplied pose.
     /// The motion rotation is only set when `rotation` is given.
     pub fn sync_pose(&mut self, strings: &[String], rotation: Option<[f32; 4]>) {
         let pos = self.position();
@@ -994,8 +1209,8 @@ pub fn quat_matrix(q: [f32; 4], pos: [f32; 3]) -> [f32; 16] {
     ]
 }
 
-/// Axis-aligned box around a local box transformed by a world matrix (stored world boxes are
-/// exactly this for all 49409 world entities with a creator).
+/// Axis-aligned box around the eight transformed corners used by the offline editor.
+/// The native dynamic-node preview uses the engine's separate affine arithmetic.
 pub fn transform_box(b: [f32; 6], m: &[f32; 16]) -> [f32; 6] {
     let mut out = EMPTY_BOX;
     for corner in 0..8 {

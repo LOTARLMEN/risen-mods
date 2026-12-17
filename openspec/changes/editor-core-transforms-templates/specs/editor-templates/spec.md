@@ -7,6 +7,20 @@ through the shared document transaction.
 
 ## ADDED Requirements
 
+### Requirement: Existing template edits are checked and atomic
+An ordinary mounted template SHALL support changes to its registered name, existing typed properties
+and reviewed property sets in one document transaction. Preserve the file-root record, both GUIDs,
+the hierarchy, modification dates and old string slots. Retain the mounted path. Recheck the source
+and its dependencies before writing. A request that makes no change SHALL leave the files untouched.
+
+#### Scenario: Rename and change a typed property together
+- **WHEN** a caller supplies a unique supported name and a valid typed replacement on a reviewed property set
+- **THEN** the same template contains both changes and one backup restores its previous bytes
+
+#### Scenario: Rename would capture an existing reference
+- **WHEN** the proposed name is already in use or the rename changes an authored name reference
+- **THEN** the transaction is refused before writing files or creating a backup
+
 ### Requirement: Template creation from a donor
 Creating a template from a donor SHALL produce a new GUID and name, keep the donor's unknown bytes,
 and install template and localization rows in one transaction with one backup.

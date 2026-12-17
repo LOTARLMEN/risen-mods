@@ -18,6 +18,14 @@
   Ещё не перенесённые этапы (5.x, бэклог, Stage 7) пока остаются в `TODO.md` — см. чеклист миграции в его начале.
 - Warn the user before starting an in-game test, describing what to watch so they can focus on the game
   (user instruction 2026-10-17). Coordinate brief events such as a falling object before triggering them.
+- Keep automated test launches quiet (user instruction 2026-11-26).
+  Back up the Risen audio settings.
+  Mute Risen before the test launch.
+  Use the developer Test start to skip the new-game intro.
+  Check that the exact test process exits after its window closes.
+  Capture a dump if the test process hangs.
+  End only the hung test process that you started.
+  Restore the audio settings after the test process exits.
 - Перед правками проверяй `git status --short`; сохраняй чужие и незавершённые изменения.
   Не считай старую запись о сборке или установленной сцене доказательством текущего состояния:
   проверяй файлы, timestamps/SHA256 и свежие журналы, когда это нужно для задачи.
@@ -43,6 +51,20 @@
 - Старый редактор и его исходники находятся вне проекта: `D:\RisenModding\ed_new\Risen Editor`
   и `D:\RisenModding\ed_src\RisenEditor-master`. Его сериализация содержит известные ошибки:
   проверяй по native RE/корпусу, не копируй предположения без проверки. Свой GUI пока в плане.
+
+## Temporary files
+
+- Resolve output paths from the repository root.
+  Put temporary files in `build/scratch/<run-id>/`.
+  Keep test evidence in `build/tests/<task>/`.
+- Use `cargo check --examples` for compile checks that do not require executable files.
+  Build only the examples that the test must run.
+  Keep all required test runs.
+- For a large one-time Cargo build, use `--target-dir` with an absolute path in the run folder.
+  Keep the standard target directory for tools that require a fixed path.
+- After verification, remove only temporary files that you created for this run.
+  Keep crash dumps, failure logs, and files that a report or a restore procedure needs.
+  Do not clear shared build directories or backups as part of this step.
 
 ## Rust: сборка и проверки
 

@@ -6,6 +6,8 @@ mod structural;
 mod entities;
 mod creation;
 mod persistence;
+mod clock_binding;
+pub(crate) use clock_binding::{ClockBinding, ClockRegistry};
 mod files;
 mod compatibility;
 mod savegame;
@@ -30,6 +32,7 @@ pub use edit::{EditPlan, PROJECT_LIST};
 pub use entities::NameReferencePolicy;
 pub use creation::WorldDonors;
 pub use persistence::PersistedSector;
+pub(crate) use persistence::decode as decode_sector_persistence;
 pub(crate) use edit::SaveGuard;
 use crate::{
     document,
@@ -168,6 +171,62 @@ pub struct WorldView {
     pub world_data: String,
     pub local_world_data: Option<String>,
     pub sectors: Vec<SectorView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SelectedLayer {
+    pub(crate) world: String,
+    world_data: String,
+    local_world_data: Option<String>,
+    sector: String,
+    sector_name: String,
+    listed_value: bool,
+    local_value: Option<bool>,
+    sector_enabled: Option<u8>,
+    sector_startup_enabled: Option<bool>,
+    sector_save_game_relevant: Option<bool>,
+    layer: Registration,
+}
+
+impl SelectedLayer {
+    pub(crate) fn find(index: &Index, source: &str) -> Result<Self> {
+        if !index.gaps().is_empty() {
+            return Err("navigation edits require complete mounted registry coverage".into());
+        }
+        let mut binding = None;
+        for world in index.files().filter(|node| node.kind == FileKind::World) {
+            let view = index.world_view(&world.path)?;
+            for sector in view.sectors.iter().filter(|sector| sector.selected_by_world) {
+                for layer in &sector.layers {
+                    match &layer.resolution {
+                        Resolution::Ambiguous(paths) if paths.iter().any(|p| p == source) => {
+                            return Err("navigation layer registration is ambiguous".into());
+                        }
+                        Resolution::Unique(path) if path == source => {
+                            if binding.is_some() {
+                                return Err("navigation layer must belong to one selected world and sector".into());
+                            }
+                            binding = Some(Self {
+                                world: view.world.clone(),
+                                world_data: view.world_data.clone(),
+                                local_world_data: view.local_world_data.clone(),
+                                sector: sector.sector.require()?.into(),
+                                sector_name: sector.name.clone(),
+                                listed_value: sector.listed_value,
+                                local_value: sector.local_value,
+                                sector_enabled: sector.sector_enabled,
+                                sector_startup_enabled: sector.sector_startup_enabled,
+                                sector_save_game_relevant: sector.sector_save_game_relevant,
+                                layer: layer.clone(),
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        binding.ok_or_else(|| "navigation layer is absent from the selected worlds".into())
+    }
 }
 
 pub struct RemovalAssessment<'a> {
@@ -439,15 +498,52 @@ impl Builder {
 
 impl Index {
     pub fn from_vfs(vfs: &GameVfs) -> Result<Self> {
-        let mut builder = Builder::new();
-        for entry in vfs
+        Self::from_vfs_after(vfs, &[])
+    }
+
+    pub(crate) fn from_vfs_after(
+        vfs: &GameVfs,
+        changes: &[crate::document::FileChange],
+    ) -> Result<Self> {
+        use crate::references::{effective_after, reference_spelling};
+        let mut entries: BTreeMap<_, _> = vfs
             .files(PROJECTS, "")
-            .filter(|e| kind(&e.path.to_ascii_lowercase()).is_ok())
-        {
-            builder.add(&entry.path, &vfs.read(entry).map_err(|e| e.to_string())?)?;
+            .filter(|entry| kind(&entry.path.to_ascii_lowercase()).is_ok())
+            .map(|entry| (entry.path.to_ascii_lowercase(), entry))
+            .collect();
+        let mut builder = Builder::new();
+        let mut touched = BTreeSet::new();
+        let prefix = format!("{PROJECTS}/");
+        for change in changes {
+            let Some(spelling) = reference_spelling(&vfs.root, change) else {
+                continue;
+            };
+            let path = spelling.to_ascii_lowercase();
+            if !path.starts_with(&prefix) || kind(&path).is_err() {
+                continue;
+            }
+            if !touched.insert(path.clone()) {
+                return Err(format!("transaction has multiple registry outputs for {path}"));
+            }
+            if let Some(bytes) = effective_after(vfs, &entries, &path, change)? {
+                let entry = entries.get(&path);
+                let spelling = if change.after.is_none() {
+                    &vfs.revealed(entry.ok_or("removed registry source is missing")?)
+                        .ok_or("revealed registry source is missing")?
+                        .path
+                } else {
+                    entry.map_or(&spelling, |entry| &entry.path)
+                };
+                builder.add(spelling, &bytes)?;
+            }
+            entries.remove(&path);
+        }
+        for entry in entries.values() {
+            builder.add(&entry.path, &vfs.read(entry).map_err(|error| error.to_string())?)?;
         }
         Ok(builder.finish())
     }
+
     /// Native spelling of a document key (the key itself when unknown).
     pub fn spelling<'a>(&'a self, path: &'a str) -> &'a str {
         self.documents.get(path).map_or(path, |d| d.spelling.as_str())
@@ -460,6 +556,14 @@ impl Index {
     pub fn files(&self) -> impl Iterator<Item = &FileNode> {
         self.documents.values().map(|d| &d.node)
     }
+
+    pub(crate) fn baseline(&self, path: &str) -> Result<&[u8]> {
+        self.documents
+            .get(path)
+            .map(|document| document.baseline.as_ref())
+            .ok_or_else(|| format!("{path}: missing project baseline"))
+    }
+
     pub fn registrations(&self) -> &[Registration] {
         &self.registrations
     }

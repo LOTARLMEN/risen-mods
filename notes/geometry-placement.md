@@ -744,6 +744,28 @@ the actual parent's inverse, rebuilds descendants from their unchanged locals, u
 bounds and embedded navigation/rigid-body poses. Rounded parent homogeneous elements are retained.
 Validation/commit rollback keeps invalid transformations atomic; physics flag policy is unchanged.
 
+`Lrent::rotate` applies relative degrees in world axes or the selected entity's axes.
+Apply roll about +Z, pitch about +X, then yaw about +Y. The local variant uses the
+entity's current world orientation and preserves its axis lengths. Keep the selected
+origin, descendant local matrices and unexplained layer/context extents. The
+transform updates the stored rigid-body motions and navigation pose through the
+same layer operation. Run `cargo test -p risen-formats --test transforms`. Set
+`RISEN_GAME` to the game directory and pass `-- --include-ignored` for the
+mounted layer checks and both readbacks on the `Phil_Work` group in
+`Swamp_Outdoor_Dyn`.
+
+`Lrent::scale(index, [x, y, z])` multiplies the entity's three world basis rows
+by positive relative factors. It uses the same layer transform for descendants,
+bounds and embedded poses. An all-one factor vector preserves the original bytes.
+Inspect the serialized collider shapes on every affected entity, including disabled
+ones. A collider needs a positive uniform world basis without shear. The native
+triangle branch rejects a scale that differs from one by more than `0.0001`.
+Scale refers to the resulting world basis, including inherited scale. The edit
+preserves collider properties and cooked resources. It uses stored local bounds
+and runs offline. It does not simulate native actor creation or template refresh.
+The mounted transform test reads back a scaled `Game_Start_Dyn` crate and checks
+byte identity after refusing scale on the `Vulcan_Dungeon_Dyn` triangle collider.
+
 61 workspace tests passed (one ignored subprocess helper). New fixtures cover distant world
 coordinates, yaw/axis-scale preservation, plane contact/negative gap, repeated alignment,
 a bump missed by five-point support, dense mode without tilt, missing support, slope limits,

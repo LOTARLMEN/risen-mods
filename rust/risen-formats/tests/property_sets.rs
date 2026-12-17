@@ -39,6 +39,40 @@ mod effect;
 mod map;
 #[path = "property_sets/projectile.rs"]
 mod projectile;
+#[path = "property_sets/water_zone.rs"]
+mod water_zone;
+#[path = "property_sets/clock.rs"]
+mod clock;
+#[path = "property_sets/collider.rs"]
+mod collider;
+#[path = "property_sets/mesh_lod.rs"]
+mod mesh_lod;
+#[path = "property_sets/last_source.rs"]
+mod last_source;
+#[path = "property_sets/simple_bounds.rs"]
+mod simple_bounds;
+#[path = "property_sets/spatial_bounds.rs"]
+mod spatial_bounds;
+#[path = "property_sets/navigation_bounds.rs"]
+mod navigation_bounds;
+#[path = "property_sets/runtime_bounds.rs"]
+mod runtime_bounds;
+#[path = "property_sets/animation_bounds.rs"]
+mod animation_bounds;
+#[path = "property_sets/special_bounds.rs"]
+mod special_bounds;
+#[path = "property_sets/editor_bounds.rs"]
+mod editor_bounds;
+#[path = "property_sets/spatial_mesh.rs"]
+mod spatial_mesh;
+#[path = "property_sets/template_chain.rs"]
+mod template_chain;
+#[path = "property_sets/collider_adaptation.rs"]
+mod collider_adaptation;
+#[path = "property_sets/collider_resources.rs"]
+mod collider_resources;
+#[path = "property_sets/template_edits.rs"]
+mod template_edits;
 
 fn intern(strings: &mut Vec<String>, s: &str) -> StrRef {
     if let Some(i) = strings.iter().position(|v| v == s) {
@@ -79,6 +113,43 @@ fn prop(strings: &mut Vec<String>, name: &str, ty: &str, value: Vec<u8>) -> Prop
 }
 fn floats(v: &[f32]) -> Vec<u8> {
     v.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+fn static_mesh_file(fields: &[(&str, &str, Vec<u8>)]) -> Vec<u8> {
+    let text = |out: &mut Writer, value: &str| {
+        out.u16(value.len() as u16);
+        out.bytes(value.as_bytes());
+    };
+    let mut body = Writer::default();
+    body.u16(201);
+    body.u32(fields.len() as u32);
+    for (name, ty, value) in fields {
+        text(&mut body, name);
+        text(&mut body, ty);
+        body.u16(30);
+        body.u32(value.len() as u32);
+        body.bytes(value);
+    }
+    body.u16(201);
+
+    let mut object = Writer::default();
+    object.bytes(&[1, 0, 1, 1, 0, 1]);
+    text(&mut object, "eCMeshResource2");
+    object.bytes(&[1, 0, 0, 201, 0, 201, 0]);
+    object.u32(body.buf.len() as u32);
+    object.bytes(&body.buf);
+
+    let mut file = Writer::default();
+    let object_size = object.buf.len() as u32;
+    file.bytes(b"GR01MS02");
+    file.u32(40);
+    file.u32(object_size);
+    file.u32(40 + object_size);
+    file.u32(1);
+    file.bytes(&[0; 16]);
+    file.bytes(&object.buf);
+    file.u8(0);
+    file.buf
 }
 fn set(strings: &mut Vec<String>, class: &str, file: &str) -> EntityPropertySet {
     let reference = intern(strings, file).0.to_le_bytes().to_vec();
@@ -524,6 +595,105 @@ fn mesh_add_rebuilds_owner_parent_root_bounds_without_moving_children() {
 }
 
 #[test]
+fn last_bounds_source_without_a_retained_contribution_refuses_in_both_formats() {
+    let layer = layer(&["eCMesh_PS", "eCIlluminated_PS"]);
+    let edits = [Edit::Remove("eCMesh_PS".into())];
+    let mut assets = Assets::default();
+    refusal(&layer, &edits, "empty contribution set", &mut assets);
+
+    let template = template(&layer);
+    let before = template.write();
+    let error = ps::plan_template(&template, &edits, &mut assets).unwrap_err();
+    assert!(error.contains("empty contribution set"), "{error}");
+    assert_eq!(template.write(), before);
+}
+
+#[test]
+fn effect_origin_survives_visual_save_restore_without_authorizing_last_source_removal() {
+    struct OffCenterAssets;
+    impl Resources for OffCenterAssets {
+        fn resource(&mut self, r: &ResourceRef) -> ps::Result<String> {
+            Ok(r.name.clone())
+        }
+        fn bounds(&mut self, _: &str, _: &str) -> ps::Result<Option<([f32; 6], String)>> {
+            // A loader's descriptive label must not classify the geometry as a point.
+            Ok(Some((
+                [10., 20., 30., 40., 50., 60.],
+                "off-center mesh (native zero-point boundary)".into(),
+            )))
+        }
+    }
+    let l = layer(&["eCMesh_PS", "gCEffect_PS"]);
+    let original = l.write();
+    let mut source = layer(&["eCMesh_PS"]);
+    let file = intern(&mut source.archive.strings, "off-center.xmsh");
+    source.context_mut().unwrap().entities[1].property_sets[0]
+        .object.body.as_mut().unwrap().props.list[0].value = file.0.to_le_bytes().to_vec();
+    let edit = Edit::Replace(donor(&source, "eCMesh_PS"));
+    let game = ReferenceGame::new();
+    let vfs = GameVfs::open(&game.0).unwrap();
+    let t = template(&l);
+    for is_template in [false, true] {
+        let (before, plan, removal_error) = if is_template {
+            (t.write(),
+             ps::plan_template(&t, &[edit.clone()], &mut OffCenterAssets).unwrap(),
+             ps::plan_template(&t, &[Edit::Remove("eCMesh_PS".into())], &mut OffCenterAssets).unwrap_err())
+        } else {
+            (original.clone(),
+             ps::plan_layer(&l, 1, &[edit.clone()], &mut OffCenterAssets).unwrap(),
+             ps::plan_layer(&l, 1, &[Edit::Remove("eCMesh_PS".into())], &mut OffCenterAssets).unwrap_err())
+        };
+        assert!(removal_error.contains("zero-point-only"), "{removal_error}");
+        assert_eq!(plan.report().bounds.as_ref().unwrap().local_box, [0., 0., 0., 40., 50., 60.]);
+        let path = game.0.join(if is_template {
+            "data/common/templates/staged.tple"
+        } else {
+            "data/common/projects/World/staged.lrent"
+        });
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &before).unwrap();
+        let saved = plan.save_plan(&Target::file(&vfs, &path, &before), None)
+            .unwrap().apply().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(bytes, plan.after_bytes());
+        let retained = if is_template {
+            let after = Tple::read(&bytes).unwrap();
+            assert_eq!(after.write(), bytes);
+            after.template().unwrap().sets[1].object.clone()
+        } else {
+            let after = Lrent::read(&bytes).unwrap();
+            assert_eq!(after.write(), bytes);
+            assert_eq!(after.entities()[1].local_box, [0., 0., 0., 40., 50., 60.]);
+            after.entities()[1].property_sets[1].object.clone()
+        };
+        let mut retained_bytes = Writer::default();
+        retained.write(&mut retained_bytes);
+        let mut effect_bytes = Writer::default();
+        l.entities()[1].property_sets[1].object.write(&mut effect_bytes);
+        assert_eq!(retained_bytes.buf, effect_bytes.buf);
+        risen_formats::project::restore_documents(saved.backup.as_ref().unwrap(), false).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+    assert_eq!(l.write(), original);
+}
+
+#[test]
+fn incomplete_native_lod_dependencies_refuse_visual_plans_without_changing_sources() {
+    let l = layer(&["eCMesh_PS", "gCEffect_PS"]);
+    let mut source = layer(&["eCMesh_PS"]);
+    let file = intern(&mut source.archive.strings, "model_L01.xmsh");
+    source.context_mut().unwrap().entities[1].property_sets[0]
+        .object.body.as_mut().unwrap().props.list[0].value = file.0.to_le_bytes().to_vec();
+    let edit = Edit::Replace(donor(&source, "eCMesh_PS"));
+    refusal(&l, &[edit.clone()], "exact bounds", &mut Assets::default());
+    let t = template(&l);
+    let before = t.write();
+    let error = ps::plan_template(&t, &[edit], &mut Assets::default()).unwrap_err();
+    assert!(error.contains("exact bounds"), "{error}");
+    assert_eq!(t.write(), before);
+}
+
+#[test]
 fn replacing_nested_geometry_shrinks_parent_and_keeps_authored_extra_extents() {
     for authored in [false, true] {
         let mut l = layer(&[]);
@@ -552,6 +722,7 @@ fn replacing_nested_geometry_shrinks_parent_and_keeps_authored_extra_extents() {
         )
         .unwrap();
         assert_eq!(plan.report().conservative_aggregate_bounds, authored);
+        assert!(!plan.report().covered_aggregate_bounds);
         plan.apply_layer(&mut l).unwrap();
         let expected = if authored {
             original.entities()[1].geo_box
@@ -778,6 +949,7 @@ fn authored_owner_extent_is_reported_and_preserved_after_geometry_shrinks() {
     let owner = &mut original.context_mut().unwrap().entities[1];
     owner.geo_box = [-999., -999., -999., 999., 999., 999.];
     owner.geo_sphere = box_sphere(owner.geo_box);
+    owner.geo_sphere[0] = owner.geo_sphere[0].next_up();
     original.context_mut().unwrap().update_root_bounds();
     let d = donor(&layer(&["eCBillboard_PS"]), "eCBillboard_PS");
     let plan = ps::plan_layer(
@@ -795,7 +967,212 @@ fn authored_owner_extent_is_reported_and_preserved_after_geometry_shrinks() {
         changed.entities()[1].geo_box,
         original.entities()[1].geo_box
     );
+    assert_eq!(changed.entities()[1].geo_sphere, original.entities()[1].geo_sphere);
+    assert_ne!(changed.entities()[1].world_box, original.entities()[1].world_box);
+    assert_eq!(changed.entities()[1].world_sphere, box_sphere(changed.entities()[1].world_box));
     assert_eq!(changed.entities()[1].unknown_b3, 0);
+}
+
+#[test]
+fn geometry_edit_preserves_serialized_spheres_when_their_boxes_stay_equal() {
+    let mut source = layer(&[]);
+    let context = source.context_mut().unwrap();
+    let owner = &mut context.entities[2];
+    let new_local = [-4., -3., -2., 6., 7., 8.];
+    owner.local_box = new_local;
+    owner.world_box = transform_box(new_local, &owner.world_matrix);
+    owner.world_sphere = box_sphere(owner.world_box);
+    owner.world_sphere[0] = owner.world_sphere[0].next_up();
+    owner.geo_box = owner.world_box;
+    let child_box = owner.geo_box;
+    let parent = &mut context.entities[1];
+    parent.geo_box = box_union(parent.world_box, child_box);
+    context.update_root_bounds();
+    for entity in &mut context.entities[..3] {
+        entity.geo_sphere = box_sphere(entity.geo_box);
+        entity.geo_sphere[0] = entity.geo_sphere[0].next_up();
+    }
+
+    let donor = donor(&layer(&["eCBillboard_PS"]), "eCBillboard_PS");
+    let plan = ps::plan_layer(&source, 2, &[Edit::Add(donor)], &mut Assets::default()).unwrap();
+    assert!(!plan.report().conservative_aggregate_bounds);
+    let changed = Lrent::read(plan.after_bytes()).unwrap();
+    assert_ne!(plan.before_bytes(), plan.after_bytes());
+    assert_eq!(changed.entities()[2].local_box, new_local);
+    assert_eq!(changed.entities()[2].world_box, source.entities()[2].world_box);
+    assert_eq!(changed.entities()[2].world_sphere, source.entities()[2].world_sphere);
+    for (old, new) in source.entities().iter().zip(changed.entities()) {
+        assert_eq!(new.geo_box, old.geo_box);
+        assert_eq!(new.geo_sphere, old.geo_sphere);
+    }
+    assert_eq!(changed.context().unwrap().context_box, source.context().unwrap().context_box);
+    assert_eq!(changed.write(), plan.after_bytes());
+}
+
+#[test]
+fn geometry_edit_narrows_owner_parent_and_root_with_native_sphere_rounding() {
+    let mut source = layer(&[]);
+    let context = source.context_mut().unwrap();
+    let old_box = [-199., -10., -10., 199., 10., 10.];
+    let owner = &mut context.entities[2];
+    owner.local_matrix = quat_matrix([0., 0., 0., 1.], [-10., 0., 0.]);
+    owner.world_matrix = risen_formats::lrent::IDENTITY;
+    owner.local_box = old_box;
+    owner.world_box = old_box;
+    owner.world_sphere = box_sphere(old_box);
+    owner.geo_box = old_box;
+    owner.geo_sphere = owner.world_sphere;
+    context.entities[1].geo_box = old_box;
+    context.entities[1].geo_sphere = box_sphere(old_box);
+    context.update_root_bounds();
+
+    let left = (-101.0_f32).next_down();
+    let bounds = [left, -3., -2., 31., 7., 8.];
+    let mut strip = layer(&["eCStrip_PS"]);
+    let properties = &mut strip.context_mut().unwrap().entities[1].property_sets[0]
+        .object.body.as_mut().unwrap().props.list;
+    properties[0].value = floats(&bounds[..3]);
+    properties[1].value = floats(&bounds[3..]);
+    let edit = Edit::Add(donor(&strip, "eCStrip_PS"));
+    let plan = ps::plan_layer(&source, 2, &[edit], &mut Assets::default()).unwrap();
+    assert!(!plan.report().conservative_aggregate_bounds);
+    let changed = Lrent::read(plan.after_bytes()).unwrap();
+    let expected_center = (-35.0_f32).next_down().to_bits();
+    assert_ne!(box_sphere(bounds)[1].to_bits(), expected_center);
+    let owner = &changed.entities()[2];
+    assert_eq!(owner.world_box, bounds);
+    assert_eq!(owner.world_sphere[1].to_bits(), expected_center);
+    for entity in &changed.entities()[..3] {
+        assert_eq!(entity.geo_box, bounds);
+        assert_eq!(entity.geo_sphere[1].to_bits(), expected_center);
+    }
+    assert_eq!(changed.context().unwrap().context_box, Some(bounds));
+    assert_eq!(changed.write(), plan.after_bytes());
+}
+
+#[test]
+fn geometry_edit_only_narrows_layer_boxes_explained_by_the_old_aggregate() {
+    let game = ReferenceGame::new();
+    let donor = donor(&layer(&["eCBillboard_PS"]), "eCBillboard_PS");
+    let edits = [Edit::Remove("eCMesh_PS".into()), Edit::Add(donor)];
+    for root_has_extra in [true, false] {
+        let mut source = layer(&["eCMesh_PS"]);
+        let context = source.context_mut().unwrap();
+        let child_bounds = context.entities[2].geo_box;
+        let owner = &mut context.entities[1];
+        owner.local_box = [-5., -3., -8., 100., 200., 15.];
+        owner.world_box = transform_box(owner.local_box, &owner.world_matrix);
+        owner.world_sphere = box_sphere(owner.world_box);
+        owner.geo_box = box_union(owner.world_box, child_bounds);
+        owner.geo_sphere = box_sphere(owner.geo_box);
+        context.update_root_bounds();
+        if root_has_extra {
+            let root = &mut context.entities[0];
+            root.geo_box[0] = -250.;
+            root.geo_sphere = box_sphere(root.geo_box);
+        } else {
+            context.context_box.as_mut().unwrap()[4] = 400.;
+        }
+
+        let before = source.write();
+        let plan = ps::plan_layer(&source, 1, &edits, &mut Assets::default()).unwrap();
+        assert!(plan.report().conservative_aggregate_bounds);
+        assert_eq!(source.write(), before);
+        let changed = Lrent::read(plan.after_bytes()).unwrap();
+        let result = changed.context().unwrap();
+        let original = source.context().unwrap();
+        let derived = result.computed_root_bounds().0;
+        assert_eq!(derived, [-101., -3., -2., 31., 7., 8.]);
+        if root_has_extra {
+            assert_eq!(result.entities[0].geo_box, original.entities[0].geo_box);
+            assert_eq!(result.entities[0].geo_sphere, original.entities[0].geo_sphere);
+            assert_eq!(result.context_box, Some(derived));
+        } else {
+            assert_eq!(result.entities[0].geo_box, derived);
+            assert_eq!(result.entities[0].geo_sphere, box_sphere(derived));
+            assert_eq!(result.context_box, original.context_box);
+        }
+
+        let path = game.write("aggregate", &source);
+        let vfs = GameVfs::open(&game.0).unwrap();
+        let target = Target::file(&vfs, &path, &before);
+        let stage = game.0.join("risen-mods/stage/aggregate.lrent");
+        let saved = plan.save_plan(&target, Some(&stage)).unwrap().apply().unwrap();
+        assert_eq!(std::fs::read(&stage).unwrap(), plan.after_bytes());
+        assert_eq!(changed.write(), plan.after_bytes());
+        risen_formats::project::restore_documents(&saved.backup.unwrap(), false).unwrap();
+        assert!(!stage.exists());
+        assert_eq!(std::fs::read(path).unwrap(), before);
+    }
+}
+
+#[test]
+fn geometry_edit_reports_when_a_save_covers_previously_visible_extents() {
+    let mut source = layer(&[]);
+    let without_extra_extents = source.clone();
+    let context = source.context_mut().unwrap();
+    let owner = &mut context.entities[1];
+    owner.geo_box[1] = -2.;
+    owner.geo_box[5] = 2.;
+    owner.geo_sphere = box_sphere(owner.geo_box);
+    context.update_root_bounds();
+    context.entities[0].geo_box[1] = -2.5;
+    context.entities[0].geo_sphere = box_sphere(context.entities[0].geo_box);
+    context.context_box.as_mut().unwrap()[4] = 3.;
+
+    let edits = [Edit::Add(donor(&layer(&["eCBillboard_PS"]), "eCBillboard_PS"))];
+    let plan = ps::plan_layer(&source, 1, &edits, &mut Assets::default()).unwrap();
+    assert!(!plan.report().conservative_aggregate_bounds);
+    assert!(plan.report().covered_aggregate_bounds);
+    let comparison = ps::plan_layer(&without_extra_extents, 1, &edits, &mut Assets::default()).unwrap();
+    assert!(!comparison.report().covered_aggregate_bounds);
+    assert_ne!(comparison.before_bytes(), plan.before_bytes());
+    assert_eq!(comparison.after_bytes(), plan.after_bytes());
+
+    let mut incomplete_union = without_extra_extents;
+    incomplete_union.context_mut().unwrap().entities[3].geo_box[1] = f32::NAN;
+    let incomplete = ps::plan_layer(&incomplete_union, 1, &edits, &mut Assets::default()).unwrap();
+    assert!(!incomplete.report().covered_aggregate_bounds);
+
+    let game = ReferenceGame::new();
+    let path = game.write("covered-bounds", &source);
+    let vfs = GameVfs::open(&game.0).unwrap();
+    let target = Target::file(&vfs, &path, plan.before_bytes());
+    let stage = game.0.join("risen-mods/stage/covered-bounds.lrent");
+    let grown = plan.save_plan(&target, Some(&stage)).unwrap().apply().unwrap();
+    let saved_bytes = std::fs::read(&stage).unwrap();
+    let after = Lrent::read(&saved_bytes).unwrap();
+    let owner = &after.entities()[1];
+    assert_eq!(owner.geo_box, box_union(owner.world_box, after.entities()[2].geo_box));
+    let context = after.context().unwrap();
+    let root_box = context.computed_root_bounds().0;
+    assert_eq!(root_box, [-101., -3., -2., 31., 7., 8.]);
+    assert_eq!(context.entities[0].geo_box, root_box);
+    assert_eq!(context.context_box, Some(root_box));
+    assert_eq!(after.write(), plan.after_bytes());
+
+    let mut smaller = layer(&["eCBillboard_PS"]);
+    let billboard = &mut smaller.context_mut().unwrap().entities[1].property_sets[0].object;
+    billboard.body.as_mut().unwrap().props.list[0].value = floats(&[1., 0.]);
+    let edits = [Edit::Replace(donor(&smaller, "eCBillboard_PS"))];
+    let plan = ps::plan_layer(&after, 1, &edits, &mut Assets::default()).unwrap();
+    assert!(!plan.report().conservative_aggregate_bounds);
+    assert!(!plan.report().covered_aggregate_bounds);
+    let target = Target::file(&vfs, &stage, &saved_bytes);
+    let shrunk = plan.save_plan(&target, None).unwrap().apply().unwrap();
+    let final_bytes = std::fs::read(&stage).unwrap();
+    let final_layer = Lrent::read(&final_bytes).unwrap();
+    let result = final_layer.context().unwrap();
+    assert_eq!(result.entities[1].geo_box[1], -1.);
+    assert_eq!(result.entities[0].geo_box[1], -1.);
+    assert_eq!(result.context_box.unwrap()[4], 2.5);
+    assert_eq!(final_layer.write(), final_bytes);
+
+    risen_formats::project::restore_documents(&shrunk.backup.unwrap(), false).unwrap();
+    assert_eq!(std::fs::read(&stage).unwrap(), saved_bytes);
+    risen_formats::project::restore_documents(&grown.backup.unwrap(), false).unwrap();
+    assert!(!stage.exists());
+    assert_eq!(std::fs::read(path).unwrap(), source.write());
 }
 
 #[test]
@@ -904,7 +1281,7 @@ fn protected_dependencies_duplicate_intents_and_late_failures_do_not_change_inpu
     );
     refusal(
         &layer(&[]),
-        &[Edit::Remove("gCWaterZone_PS".into())],
+        &[Edit::Remove("gCGameScript_PS".into())],
         "not reviewed",
         &mut Assets::default(),
     );
@@ -1173,6 +1550,18 @@ fn collider_metadata_rejects_duplicate_modes_and_accepts_explicit_static_shapes(
                 p.report().bounds.as_ref().unwrap().local_box,
                 [-4., -5., -6., 4., 5., 6.]
             );
+            let mut billboard = layer(&["eCBillboard_PS"]);
+            let editor = prop(&mut billboard.archive.strings, "EditorBillboard", "bool", vec![1]);
+            billboard.context_mut().unwrap().entities[1].property_sets[0]
+                .object.body.as_mut().unwrap().props.list.push(editor);
+            let edit = Edit::Add(donor(&billboard, "eCBillboard_PS"));
+            // A native nonvisual billboard leaves the owner-dependent collider scale branch.
+            refusal(&l, &[edit.clone()], "exact bounds", &mut Assets::default());
+            let t = template(&l);
+            let before = t.write();
+            let error = ps::plan_template(&t, &[edit], &mut Assets::default()).unwrap_err();
+            assert!(error.contains("exact bounds"), "{error}");
+            assert_eq!(t.write(), before);
         }
     }
 }

@@ -34,3 +34,4 @@ pub mod vfs;
 pub mod world;
 pub mod wrldatasc;
 pub mod xcom;
+pub mod xnav;

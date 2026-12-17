@@ -37,7 +37,7 @@ pub(super) struct Entry {
 
 /// Strict Rev.2045 layout (OnRead `0x99a7d0`): u16 version 1, array header 1, u32 count,
 /// then u16 version 1 + bCString index + bool per entry, consuming the whole class data.
-fn decode(data: &[u8], strings: &[String]) -> Result<Vec<(StrRef, bool)>> {
+pub(crate) fn decode(data: &[u8], strings: &[String]) -> Result<Vec<(StrRef, bool)>> {
     let u16_at = |at: usize| u16::from_le_bytes([data[at], data[at + 1]]);
     if data.len() < 7 || u16_at(0) != 1 || data[2] != 1 {
         return Err("unreviewed sector persistence header".into());

@@ -16,6 +16,8 @@ use std::{
 };
 
 mod movement;
+mod template_chain;
+pub use template_chain::{TemplateChain, TemplateChainEnd, TemplateChainLink};
 
 pub type Result<T> = std::result::Result<T, String>;
 type AuthoredOwner = (Vec<PropertyObject>, Vec<String>, bool, Vec<Vec<u8>>);
@@ -101,6 +103,33 @@ struct Document {
     references: Vec<Reference>,
     name_references: Vec<NameReference>,
     gaps: Vec<CoverageGap>,
+    // Decoded immutable snapshot bytes only. Composed/fresh snapshots get their own caches.
+    layer: std::sync::OnceLock<Result<Arc<Lrent>>>,
+    template: std::sync::OnceLock<Result<Arc<Tple>>>,
+}
+
+impl Document {
+    fn layer(&self) -> Result<&Lrent> {
+        if self.kind != DocumentKind::Layer {
+            return Err("reference document is not a layer".into());
+        }
+        self.layer
+            .get_or_init(|| Lrent::read(&self.baseline).map(Arc::new).map_err(|e| e.to_string()))
+            .as_ref()
+            .map(Arc::as_ref)
+            .map_err(Clone::clone)
+    }
+
+    fn template(&self) -> Result<&Tple> {
+        if self.kind != DocumentKind::Template {
+            return Err("reference document is not a template".into());
+        }
+        self.template
+            .get_or_init(|| Tple::read(&self.baseline).map(Arc::new).map_err(|e| e.to_string()))
+            .as_ref()
+            .map(Arc::as_ref)
+            .map_err(Clone::clone)
+    }
 }
 
 #[derive(Default)]
@@ -118,6 +147,8 @@ pub struct Index {
     gaps: Vec<CoverageGap>,
     mounted_scope: Option<String>,
     mounted_root: Option<PathBuf>,
+    clock_registry: std::sync::OnceLock<Result<Arc<crate::registry::ClockRegistry>>>,
+    collider_assets: std::sync::OnceLock<Result<Arc<crate::property_sets::collider::Assets>>>,
     combat_library: std::sync::OnceLock<Result<crate::property_sets::combat_system::CombatLibrary>>,
     effect_library: std::sync::OnceLock<Result<crate::property_sets::effect::EffectLibrary>>,
     loc_catalogue: std::sync::OnceLock<Result<crate::loc::LocCatalogue>>,
@@ -253,6 +284,8 @@ impl Builder {
             gaps: Vec::new(),
             mounted_scope: None,
             mounted_root: None,
+            clock_registry: std::sync::OnceLock::new(),
+            collider_assets: std::sync::OnceLock::new(),
             combat_library: std::sync::OnceLock::new(),
             effect_library: std::sync::OnceLock::new(),
             loc_catalogue: std::sync::OnceLock::new(),
@@ -296,6 +329,46 @@ impl Builder {
 }
 
 impl Index {
+    pub(crate) fn collider_assets(&self)->Result<&Arc<crate::property_sets::collider::Assets>> {
+        self.collider_assets.get_or_init(|| {
+            let root=self.mounted_root.as_ref().ok_or("collider edits require a mounted project snapshot")?;
+            let vfs=GameVfs::open(root).map_err(|e|e.to_string())?;
+            self.verify_registry_scope(&vfs)?;
+            Ok(Arc::new(crate::property_sets::collider::Assets::load(vfs)?))
+        }).as_ref().map_err(Clone::clone)
+    }
+    pub(crate) fn owner_layer_world_matrix(&self,key:Key)->Result<[f32;16]> {
+        let node=self.require(key)?;
+        let document=self.documents.get(&document_key(&node.document)?).ok_or("missing collider owner document")?;
+        if !matches!(document.kind,DocumentKind::Layer) {return Err("collider owner is not a layer".into());}
+        let layer=document.layer()?;
+        Ok(layer.entities().get(node.entity).ok_or("missing collider owner")?.world_matrix)
+    }
+    pub(crate) fn layer_owner_id(&self, key: Key) -> Result<PropertyId> {
+        let node = self.require(key)?;
+        let document = self.documents.get(&node.document).ok_or("missing owner document")?;
+        Ok(document.layer()?.entities().get(node.entity).ok_or("missing layer owner")?.id)
+    }
+    pub(crate) fn owner_authoring_matrix(&self,key:Key)->Result<[f32;16]> {
+        let node=self.require(key)?;
+        let document=self.documents.get(&document_key(&node.document)?).ok_or("missing owner document")?;
+        if document.kind==DocumentKind::Layer {return self.owner_layer_world_matrix(key)}
+        let t=document.template()?;
+        let e=t.template().filter(|e|e.id.guid==key.guid).ok_or("ordinary owner template is required")?;
+        let norm=e.rotation.iter().map(|&v|f64::from(v).powi(2)).sum::<f64>();
+        if !e.position.iter().chain(&e.rotation).all(|v|v.is_finite()) || (norm-1.).abs()>1e-4 {
+            return Err("rigid-body template requires finite position and unit quaternion".into());
+        }
+        Ok(crate::lrent::quat_matrix(e.rotation,e.position))
+    }
+    pub(crate) fn clock_registry(&self) -> Result<&Arc<crate::registry::ClockRegistry>> {
+        self.clock_registry.get_or_init(|| {
+            let root = self.mounted_root.as_ref().ok_or("Clock edits require a mounted project snapshot")?;
+            let vfs = GameVfs::open(root).map_err(|e| e.to_string())?;
+            self.verify_registry_scope(&vfs)?;
+            Ok(Arc::new(crate::registry::ClockRegistry::load(&vfs)?))
+        }).as_ref().map_err(Clone::clone)
+    }
     pub(crate) fn effect_library(&self) -> Result<&crate::property_sets::effect::EffectLibrary> {
         self.effect_library.get_or_init(|| {
             let root = self.mounted_root.as_ref()
@@ -538,14 +611,14 @@ impl Index {
             .ok_or("missing authored owner document")?;
         let valid=match document.kind {
             DocumentKind::Layer=> {
-                let l=Lrent::read(&document.baseline).map_err(|e|e.to_string())?;
+                let l=document.layer()?;
                 let c=l.context().ok_or("missing authored owner context")?;
                 c.checked_subtree(node.entity)?;
                 c.parent(node.entity)==Some(0) && c.children(node.entity).is_empty()
                     && c.entities[0].property_sets.is_empty()
             }
             DocumentKind::Template=> {
-                let t=Tple::read(&document.baseline).map_err(|e|e.to_string())?;
+                let t=document.template()?;
                 node.entity==1 && t.entities.len()==2 && t.entities[0].sets.is_empty()
                     && t.hierarchy==[(0,1),(-1,-1)]
                     && t.entities.iter().all(|e|e.ref_template.is_none())
@@ -568,13 +641,13 @@ impl Index {
             }
             let (sets, strings): (Vec<PropertyObject>, Vec<String>) = match document.kind {
                 DocumentKind::Layer => {
-                    let l = Lrent::read(&document.baseline).map_err(|e| e.to_string())?;
+                    let l = document.layer()?;
                     let sets = owners.iter().filter_map(|&i| l.entities().get(i))
                         .flat_map(|e| e.property_sets.iter().map(|s| s.object.clone())).collect();
                     (sets, l.strings().to_vec())
                 }
                 DocumentKind::Template => {
-                    let t = Tple::read(&document.baseline).map_err(|e| e.to_string())?;
+                    let t = document.template()?;
                     let sets = owners.iter().filter_map(|&i| t.entities.get(i))
                         .flat_map(|e| e.sets.iter().map(|s| s.object.clone())).collect();
                     (sets, t.strings().to_vec())
@@ -607,14 +680,14 @@ impl Index {
             .ok_or("missing authored owner document")?;
         match document.kind {
             DocumentKind::Layer => {
-                let l = Lrent::read(&document.baseline).map_err(|e| e.to_string())?;
+                let l = document.layer()?;
                 let e = l.entities().get(node.entity).ok_or("missing authored owner entity")?;
                 Ok((e.property_sets.iter().map(|s| s.object.clone()).collect(),
                     l.strings().to_vec(), e.save_game_relevant == Some(1),
                     crate::property_sets::layer_set_frames(&e.property_sets, l.strings())?))
             }
             DocumentKind::Template => {
-                let t = Tple::read(&document.baseline).map_err(|e| e.to_string())?;
+                let t = document.template()?;
                 let e = t.entities.get(node.entity).ok_or("missing authored owner template")?;
                 let f = &e.flags;
                 Ok((e.sets.iter().map(|s| s.object.clone()).collect(), t.strings().to_vec(),
@@ -664,6 +737,11 @@ impl Index {
             .filter(|key| key.namespace == Namespace::Template)
             .filter(|key| matches!(self.resolve(**key), Resolution::Unique(_)))
             .map(|key| key.guid)
+    }
+
+    pub(crate) fn layer_baseline(&self, path: &str) -> Result<&Lrent> {
+        let document = self.documents.get(path).ok_or("missing layer baseline")?;
+        document.layer()
     }
 
     /// Exact baseline binding; indices/owners from a different or modified layer are refused.
@@ -977,6 +1055,14 @@ impl Index {
             effect_policies: Vec::new(),
             map_policies: Vec::new(),
             projectile_policies: Vec::new(),
+            water_zone_policies: Vec::new(),
+            clock_policies: Vec::new(),
+            physics_scene_policies: Vec::new(),
+            collider_policies: Vec::new(),
+            navigation_policies: Vec::new(),
+            rigid_body_policies: Vec::new(),
+            last_source_owner: None,
+            template_edit: None,
             documents: self
                 .documents
                 .iter()
@@ -1021,8 +1107,127 @@ pub(crate) struct SaveGuard {
     effect_policies: Vec<(Key, crate::property_sets::effect::SavePolicy)>,
     map_policies: Vec<(Key, crate::property_sets::map::SavePolicy)>,
     projectile_policies: Vec<(Key, crate::property_sets::projectile::SavePolicy)>,
+    water_zone_policies: Vec<(Key, crate::property_sets::water_zone::SavePolicy)>,
+    clock_policies: Vec<(Key, crate::property_sets::clock::SavePolicy)>,
+    physics_scene_policies: Vec<(Key, crate::property_sets::physics_scene::SavePolicy)>,
+    collider_policies: Vec<(Key, crate::property_sets::collider::SavePolicy)>,
+    navigation_policies: Vec<(Key, crate::property_sets::navigation_save::SavePolicy)>,
+    rigid_body_policies: Vec<(Key,crate::property_sets::rigid_body::SavePolicy)>,
+    last_source_owner: Option<(Key, String)>,
+    template_edit: Option<TemplateEditGuard>,
 }
+
+#[derive(Debug, Clone)]
+struct TemplateEditGuard {
+    path: String,
+    owner: Key,
+    rename: Option<(String, String)>,
+}
+
+impl TemplateEditGuard {
+    fn check_names(&self, index: &Index, expected: &str, old: &str, new: &str) -> Result<()> {
+        if !index.gaps().is_empty() {
+            return Err("template rename requires complete authored reference coverage".into());
+        }
+        let owner = index.require(self.owner)?;
+        if owner.document != self.path || owner.entity != 1 || owner.name != expected {
+            return Err("template rename owner or name changed".into());
+        }
+        if index.nodes().any(|node| {
+            node.key != self.owner && (node.name == new
+                || node.key.namespace == Namespace::Template && node.name.eq_ignore_ascii_case(new))
+        }) {
+            return Err(format!("template name {new} is already in use"));
+        }
+        if index.name_references().iter().any(|site| site.name == old || site.name == new) {
+            return Err("template rename would change an authored name reference".into());
+        }
+        Ok(())
+    }
+}
+
 impl SaveGuard {
+    pub(crate) fn require_template_edit(
+        &mut self,
+        index: &Index,
+        path: &str,
+        guid: [u8; 16],
+        new_name: Option<&str>,
+    ) -> Result<()> {
+        let path = document_key(path)?;
+        let key = Key { namespace: Namespace::Template, guid };
+        let owner = index.require(key)?;
+        let shared_key = Key { namespace: Namespace::Entity, guid };
+        index.require(shared_key)?;
+        if owner.document != path || owner.entity != 1 {
+            return Err("template edit needs the mounted template owner".into());
+        }
+        let guard = TemplateEditGuard {
+            path,
+            owner: key,
+            rename: new_name.map(|name| (owner.name.clone(), name.to_owned())),
+        };
+        if let Some((old, new)) = &guard.rename {
+            guard.check_names(index, old, old, new)?;
+        }
+        self.required.extend([key, shared_key]);
+        self.template_edit = Some(guard);
+        Ok(())
+    }
+
+    pub(crate) fn require_last_source_removal(&mut self, index: &Index, key: Key) -> Result<()> {
+        if self.scope != "data/common/projects" || !index.gaps().is_empty() {
+            return Err("last-source removal requires complete mounted project reference coverage".into());
+        }
+        self.require_unnamed(index, key)?;
+        self.require_isolated(index, key)?;
+        self.last_source_owner = Some((key, index.require(key)?.document.clone()));
+        Ok(())
+    }
+
+    pub(crate) fn require_physics_scene_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::physics_scene::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.physics_scene_policies.push((key, policy));
+        Ok(())
+    }
+    pub(crate) fn require_rigid_body_policy(&mut self,index:&Index,key:Key,mut policy:crate::property_sets::rigid_body::SavePolicy)->Result<()> {
+        if let Some(creator)=policy.bind_owner(index,key)? {self.required.insert(creator);}
+        self.required.insert(key);
+        self.rigid_body_policies.push((key,policy));
+        Ok(())
+    }
+
+    pub(crate) fn require_collider_policy(&mut self,index:&Index,key:Key,mut policy:crate::property_sets::collider::SavePolicy)->Result<()> {
+        let creator=policy.bind_owner(index,key)?;
+        self.required.insert(key);
+        self.required.insert(creator);
+        self.collider_policies.push((key,policy));
+        Ok(())
+    }
+    pub(crate) fn require_clock_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::clock::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.clock_policies.push((key, policy));
+        Ok(())
+    }
+
+    pub(crate) fn require_navigation_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::navigation_save::SavePolicy) -> Result<()> {
+        policy.bind(index, key, &self.root, &self.scope)?;
+        self.required.insert(key);
+        self.navigation_policies.push((key, policy));
+        Ok(())
+    }
+    pub(crate) fn require_water_zone_policy(&mut self, index: &Index, key: Key,
+        mut policy: crate::property_sets::water_zone::SavePolicy) -> Result<()> {
+        policy.bind_owner(index, key)?;
+        self.required.insert(key);
+        self.water_zone_policies.push((key, policy));
+        Ok(())
+    }
     pub(crate) fn require_projectile_policy(&mut self, index: &Index, key: Key,
         mut policy: crate::property_sets::projectile::SavePolicy) -> Result<()> {
         policy.bind_owner(index, key)?;
@@ -1158,6 +1363,37 @@ impl SaveGuard {
                 return Err(format!("{path}: reference dependency changed before save"));
             }
         }
+        if let Some(guard) = &self.template_edit {
+            let change = changes.iter()
+                .find(|change| reference_document(&self.root, change).as_ref() == Some(&guard.path))
+                .filter(|change| change.after.is_some())
+                .ok_or("template edit must save its planned document")?;
+            if change.reference_document.is_none() {
+                let entry = entries[&guard.path];
+                let destinations = vfs.loose_destinations(&entry.path).map_err(|e| e.to_string())?;
+                if crate::document::resolve_path(&entry.loose).ok().as_ref() != Some(&change.path)
+                    || destinations.is_empty()
+                    || destinations.iter().any(|dest| crate::document::resolve_path(dest).ok().as_ref() != Some(&change.path))
+                {
+                    return Err("template edit needs the current unambiguous loose destination".into());
+                }
+            }
+        }
+        if let Some((_, path)) = &self.last_source_owner {
+            let change = changes.iter()
+                .find(|change| reference_document(&self.root, change).as_ref() == Some(path))
+                .ok_or("last-source removal must save its planned layer")?;
+            if change.after.is_none() {
+                return Err("last-source removal cannot replace its layer write with a removal".into());
+            }
+            if change.reference_document.is_none()
+                && (vfs.no_physical
+                    || crate::document::resolve_path(&entries[path].loose)
+                        .map_err(|e| e.to_string())? != change.path)
+            {
+                return Err("last-source removal must use its mounted layer destination".into());
+            }
+        }
         let mut counts: BTreeMap<Key, usize> = BTreeMap::new();
         for key in self.nodes.values().flatten() {
             *counts.entry(*key).or_default() += 1;
@@ -1240,6 +1476,13 @@ impl SaveGuard {
             || !self.effect_policies.is_empty()
             || !self.map_policies.is_empty()
             || !self.projectile_policies.is_empty()
+            || !self.water_zone_policies.is_empty()
+            || !self.clock_policies.is_empty()
+            || !self.physics_scene_policies.is_empty()
+            || !self.collider_policies.is_empty()
+            || !self.navigation_policies.is_empty()
+            || !self.rigid_body_policies.is_empty()
+            || self.template_edit.as_ref().is_some_and(|edit| edit.rename.is_some())
         {
             let mut builder = Builder::new();
             let mut final_documents = self.documents.clone();
@@ -1262,6 +1505,20 @@ impl SaveGuard {
                 }
             }
             let final_index = builder.finish();
+            if let Some(guard) = &self.template_edit
+                && let Some((old, new)) = &guard.rename
+            {
+                guard.check_names(&final_index, new, old, new)?;
+            }
+            if let Some((key, path)) = &self.last_source_owner {
+                let node = final_index.require(*key)?;
+                if !final_index.gaps().is_empty()
+                    || &node.document != path
+                    || node.classes.as_slice() != ["eCIlluminated_PS"]
+                {
+                    return Err("last-source removal changed the reviewed owner or reference coverage".into());
+                }
+            }
             for (name, key) in &self.required_names {
                 final_index.require(*key)?;
                 if !matches!(final_index.resolve_name(name), Resolution::Unique(node) if node.key == *key)
@@ -1303,6 +1560,20 @@ impl SaveGuard {
                 policy.validate(&final_index, *key)?;
             }
             for (key, policy) in &self.party_policies {
+                policy.validate(&final_index, *key)?;
+            }
+            for (key, policy) in &self.clock_policies {
+                policy.validate(&final_index, *key, changes)?;
+            }
+            for (key, policy) in &self.navigation_policies {
+                policy.validate(&vfs, &final_index, *key, changes)?;
+            }
+            for (key, policy) in &self.physics_scene_policies {
+                policy.validate(&final_index, *key, changes)?;
+            }
+            for (key,policy) in &self.collider_policies {policy.validate(&final_index,*key,changes)?;}
+            for (key,policy) in &self.rigid_body_policies {policy.validate(&final_index,*key,changes)?;}
+            for (key, policy) in &self.water_zone_policies {
                 policy.validate(&final_index, *key)?;
             }
             for (key, policy) in &self.routine_policies {
@@ -1359,7 +1630,7 @@ fn isolated(index: &Index, key: Key) -> Result<()> {
     Ok(())
 }
 /// Mounted bytes after a change: written bytes, or the packed copy a removed override reveals.
-fn effective_after(
+pub(crate) fn effective_after(
     vfs: &GameVfs,
     entries: &BTreeMap<String, &crate::vfs::VfsEntry>,
     path: &str,
@@ -1376,19 +1647,20 @@ fn effective_after(
         .transpose()
         .map_err(|e| e.to_string())
 }
-fn reference_document(root: &Path, change: &crate::document::FileChange) -> Option<String> {
-    change.reference_document.clone().or_else(|| relative_virtual(root, &change.path))
+pub(crate) fn reference_document(root: &Path, change: &crate::document::FileChange) -> Option<String> {
+    reference_spelling(root, change).map(|p| p.to_ascii_lowercase())
 }
-fn relative_virtual(root: &Path, path: &Path) -> Option<String> {
+/// Original virtual-source spelling, including staged documents not yet in the mounted VFS.
+pub(crate) fn reference_spelling(root: &Path, change: &crate::document::FileChange) -> Option<String> {
+    change
+        .reference_document
+        .clone()
+        .or_else(|| relative_spelling(root, &change.path))
+}
+fn relative_spelling(root: &Path, path: &Path) -> Option<String> {
     let root = std::fs::canonicalize(root).ok()?;
     let path = crate::document::resolve_path(path).ok()?;
-    Some(
-        path.strip_prefix(root)
-            .ok()?
-            .to_str()?
-            .replace('\\', "/")
-            .to_ascii_lowercase(),
-    )
+    Some(path.strip_prefix(root).ok()?.to_str()?.replace('\\', "/"))
 }
 
 struct Scan {
@@ -1423,6 +1695,8 @@ impl Scan {
             references: self.references,
             name_references: self.name_references,
             gaps: self.gaps,
+            layer: std::sync::OnceLock::new(),
+            template: std::sync::OnceLock::new(),
         }
     }
     fn node(

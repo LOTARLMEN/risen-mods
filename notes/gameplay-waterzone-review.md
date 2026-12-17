@@ -131,3 +131,83 @@ Rules R1-R7 are listed in the OpenSpec task 2.2h step 3.
   that the caller's mounted resolver finds; SubZones/Emitter frozen. Unchanged stock values
   (non-stock template, missing Emitter) are retained. Two unit tests: all fields, every
   material, clearing/restoring, retained values; 19 refusals plus an unresolved stock template.
+
+### 3b: replacement profile and final-save hook (2026-11-02)
+
+- Enabled existing-set replacement in layers only, as the sole set edit. Mounted reference
+  context is mandatory, including exact no-ops; template owners and presence changes refuse.
+- `water_zone::SavePolicy` requires the exact peer signature {eCMesh_PS, eCIlluminated_PS},
+  unchanged wrappers, class data and property metadata; applies R1-R6; snapshots planned set/peer
+  frames and string meanings. The shared SaveGuard binds the original owner/ancestor envelope
+  and rechecks it plus R1-R6 against the final merged template graph before backup/write.
+- WaterZone proxies bypass generic donor GUID rebinding: the dedicated policy freezes SubZones
+  and Emitter (including stock missing targets), and resolves changed EmitterTemplate only as a
+  unique mounted template of one of the two approved GUIDs. Unchanged targets stay exact.
+- `tests/property_sets/water_zone.rs`: per-field and combined replacements, empty script/template,
+  missing runtime Emitter, domain/frozen/wrapper refusals, wrong peers, presence/mixed edits,
+  context-free and template-owner refusals; actual staged and installed-tree fixture saves,
+  parse/readback and byte-exact restore. All fixtures use an isolated temporary game tree.
+- Full mounted operation census is recorded in 3d below. No installed-game data change or runtime result.
+- Validation: 512 workspace tests pass (1 existing ignored); lib Clippy retains the same 29
+  diagnostics; strict OpenSpec validation passes. Logs:
+  `build/tests/gameplay-waterzone-development/step3/3b/{tests,clippy}.log`.
+
+### 3c: atomic final-save refusals (2026-11-02)
+
+`water_zone_tests::save_tests::water_zone_final_save_refuses_late_state_and_template_changes_atomically`
+uses an isolated temporary game, an authored layer owner with the reviewed peers, and a uniquely
+resolved stock emitter template. Production guards required no changes.
+
+- Thirty late variants cover reverted or allowed-but-unplanned values; peer/own wrappers,
+  flags, position, name, hierarchy, ancestor flags, string meanings, refused values, frozen
+  SubZones/Emitter, class data, removed sets/peers, unreviewed peer, duplicate property-name
+  string indices, type/version metadata, dropped properties and creator changes. Each refuses
+  direct policy validation and real guarded writes in installed and staged form.
+- With owner frames unchanged, three composed template edits refuse: removing the chosen entity,
+  changing its GUID, and duplicating its GUID. Both installed and staged transactions are checked;
+  staged dependencies are assessed as their virtual source documents.
+- Replacing/removing the mounted template file after planning also refuses both save forms,
+  even though the cached template graph still resolves the target. The already changed external
+  file is not rewritten. All 70 guarded refusals leave owner/source/output/backup state unchanged.
+- Positive controls accept unused appended strings. Four actual save/readback/restore cycles cover
+  the owner alone and a composed unrelated template view-range change, installed and staged;
+  all original bytes return, staged files disappear. This rules out blanket template-edit refusal.
+- 105 library and 101 property_sets tests pass (one existing ignored). Logs:
+  `build/tests/gameplay-waterzone-development/step3/3c/{lib,property-sets}.log`.
+  No corpus operation census, installed-game changes or runtime success is claimed here.
+
+### 3d: full mounted operation census (2026-11-02)
+
+`examples/gameplay_water_zone_check GAME [STAGE]` reads all 3092 mounted LRENT/TPLE documents,
+checks byte-identical parse/write, attempts every WaterZone owner, and finally rereads every source
+from a fresh VFS to verify that none changed.
+
+- All 37 layer owners accept exact no-ops and changed replacements of all five fields:
+  UseWadeMovement toggle, different stock material, DepthRange +1, OnContact toggle between absent
+  and OnTouchLava, and another resolving stock EmitterTemplate. The report's single change is
+  WaterZone, with no bounds update. Restoring only those payloads and removing newly appended
+  strings recovers the entire original document: wrappers, SubZones/Emitter, metadata, original
+  indices, peers, geometry, poses, hierarchy and unrelated owners are exact.
+- Every owner refuses unknown material, unregistered script, non-stock template, changed Emitter,
+  changed SubZones, zero DepthRange, noncanonical bool and removal. Probe errors are checked for
+  their expected reason (the noncanonical bool refuses during donor validation). Three layer
+  and three template additions refuse: 302 refusals total.
+- A real source, `World/_Level/Levelmesh_Blue_Dungeon_01.lrent#2`, saves to a standalone staged
+  document, parses back exactly, and restores by document backup; the staged output disappears.
+  Only this layer save is claimed: no WaterZone template owners exist in the mounted corpus.
+- Two final-version runs in separate staging directories produce identical 1477-byte JSON reports:
+  SHA256 `123b5c90abc67ef8dc59083a25017c0415add0983b97ead1be54d9e4ac7e43f6`.
+  Repeated native wire, consumer and domain reports are byte-identical to steps 1, 2 and 3a.
+- Targeted release build and Clippy pass; the example has no warnings, the library retains its
+  existing 29. Evidence is under `build/tests/gameplay-waterzone-development/step3/3d/`:
+  `operations-final.json`, `operations-repeat.json`, native reports and build/Clippy logs.
+
+Reproduce from the repository root (use a fresh staging directory):
+
+```powershell
+$env:RISEN_CENSUS_THREADS='2'
+.\rust\target\release\examples\gameplay_water_zone_check.exe .. build/tests/water-zone-census
+```
+
+Task 2.2h closes as the accepted offline replacement profile. Runtime water/emitter/contact behaviour,
+old-save compatibility and presence transitions are not established by these checks.

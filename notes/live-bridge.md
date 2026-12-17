@@ -54,11 +54,67 @@ Positions are cm, Y up; yaw degrees, 0 = +Z, 90 = +X (confirmed by walking). `~`
 | `recover <guid> x y z` | freeze and return a fallen rigid object; destination within 100 m of hero, source within 100 m horizontally; NPCs/items refused |
 | `rigid-repair <guid>` | repair a previous crate conversion's shape filter; leave frozen before a separate release |
 | `floor [refresh\|check\|wake\|idle-on\|idle-off]` | hero/floor Y, native mode, current/previous support and idle-push permission; default read-only; wake is an explicit idle-to-locomotion diagnostic |
+| `nav-target <npc-guid> <path-guid> [x y z]` | compare native route queries with the flag clear and set, then restore the live flag |
+| `nav-target start` | post a standard new-game request from the startup menu for the route probe |
+| `nav-door <door-guid>` | read both NavHelper proxies, query the marker position, and show the live Door/NavPath pairing in World |
+| `nav-door marker <marker-guid>` | query the native area at a named `Nav_Path_Door_Helper` Billboard in World |
+| `nav-door compare <door-guid> <marker-guid>` | compare the live segment and both factor fields with the native marker projection and count Door owners of the path |
+| `nav-path-edit start` | start the configured test world through the test-start module from the startup menu |
+| `nav-path-edit test` | compare the one reviewed Testlevel path before and after a temporary point move and after exact restoration |
+| `nav-path-edit loaded` | read the fixture points, compiled-data mode, network index and six intersection vectors without changing the path |
+| `nav-path-edit door [gate]` | compare the blue door or temple gate's live path binding, bounds-point projection and cached Interaction area in Testlevel |
+| `nav-path-edit monastery test` or `nav-path-edit monastery-exclusion test` | compare the reviewed World paths before, during and after the temporary first-point move. Check the live Door bindings. Replace `test` with `loaded` to read the stock geometry and cache state. |
+| `nav-path-edit crossing <zone> <six float words>` | run the native first-crossing query in a reviewed zone of the loaded fixture world with two X/Y/Z points encoded as eight-digit float words |
+| `nav-label [name [GUID]]` | Read `SP_Monastery` by default in World. Compare name and GUID lookup and report Label presence, pose, compiled mode and the stored and fresh FreePoint results. Verbs 0.9.21 also read the reviewed `SP_Start` owners in World and Testlevel. Give each `SP_EnterBeach` owner's GUID to read it individually. |
+| `nav-label-names <name>` | Read the first name lookup result and the full ordered script result for `SP_Start`, `SP_EnterBeach` or `SP_EnterHarbour` in World or Testlevel. Verbs 0.9.24 also accept `Hlp_Story_RupertParty_04a` for the World marker check. |
+| `nav-label-guid <GUID>` | Read a FreePoint by its full entity ID in World or Testlevel. Return the actual name, exact pose, Label presence, compiled mode, and stored and fresh navigation results. Available in verbs 0.9.22. |
+| `nav-guard-point <NPC_GUID>` | Read the NPC's GuardPoint in World. Return the NPC ID, the ID stored in its entity proxy and the ID resolved by the native getter. Available in verbs 0.9.22. |
+| `nav-story-point <GUID>` | Read a story FreePoint and its MapInfo bitmap name, tooltip key and rotation flag. Available in verbs 0.9.24. |
+| `nav-story-quest <name>` | Resolve a loaded World quest's markers through a private native map. Return marker owner IDs and exact projected coordinate bits. Available in verbs 0.9.24. |
+| `mesh-bounds <GUID> [prefetch 0-3]` | Read the four static mesh slots, their states and exact box bits. Compare the current mesh callback box with the owner's stored local, world and tree boxes. In Testlevel, `prefetch` requests a synchronous native load for a header or pending slot and returns both snapshots. Available in verbs 0.9.26. |
+| `mesh-bounds <GUID> refresh` | Run `UpdateBoundary` twice on the reviewed Testlevel church fixture. Return the mesh, local, world and tree boxes, the parent and child trees, and the owner transform. Available in verbs 0.9.27. |
+| `collider-adapt spawn` then `collider-adapt <GUID> off\|local\|tree` | Spawn a temporary crate in Testlevel_Plane. Resolve its attached box on every request. Read back the live center and half-extents around the native boundary callback and restore the mode and scale. Available in verbs 0.9.30. |
+| `collider-adapt <GUID> replay-local\|replay-local-tree\|replay-tree-local` | Use the crate from `collider-adapt spawn`. Fill its empty buffer with the native append functions. Compare the live shape before and after native execution. Available in verbs 0.9.33. |
+| `collider-adapt <GUID> queued-local\|queued-local-tree\|queued-tree-local` | Use the same crate in an armed Testlevel_Plane test. Hold the native SDK lock with a Test Start 0.2 worker while the game thread calls the collider callback. Release and fetch before executing the queued commands. Available in verbs 0.9.34. |
+| `collider-adapt spawn-capsule\|spawn-sara`, then use the same mode commands | Spawn Chicken or Sara in Testlevel_Plane. Read the live center, radius and cylinder height. The final word in the geometry array is zero for a capsule. Available in verbs 0.9.37. |
+| `collider-adapt <GUID> replay-tall` | Use a spawned capsule fixture in Testlevel_Plane. Submit the explicit source box in `fixture_box` through the native append functions and read the live geometry after execution. Available in verbs 0.9.37. |
+| `collider-adapt <GUID> add-sphere`, then use the same mode commands | Add a temporary sphere to the crate and rebuild its physics object in Testlevel_Plane. Read the live center and radius. The two unused geometry words are zero. Available in verbs 0.9.39. |
+| `collider-adapt <GUID> attachment` | Use the temporary one-box crate in Testlevel_Plane. Check five native skip conditions. Read the live shape and queue counts after restoring each temporary field. Available in verbs 0.9.39. |
+| `collider-adapt spawn-triangle\|spawn-convex`, then use the same mode commands | Spawn the stock ship or Oldmine gate in Testlevel_Plane. Read the live position and compare the cooked mesh reference within each request. The three unused geometry words are zero. Available in verbs 0.9.40. |
+| `template-bounds <GUID>` | Read the creator ID, attached set count, matrices and boxes of an exact dynamic owner in Testlevel_Plane. Returns up to 16 nodes in breadth-first order with sibling order preserved. Available in verbs 0.9.41. |
+| `spawn-compound-fixture <fixture> [x y z [yaw]]` | Load a stock template by its virtual path and verify the root ID before temporary creation in Testlevel_Plane. Returns the root GUID for `template-bounds`. `stone` selects `MT_Nature_Stone_01.tple` since 0.9.42. Verbs 0.9.43 adds `urn` for `Obj_Dec_Temple_Urn_01(2).tple` and `bones` for `Obj_Nat_Bone_Pile_01(2).tple`. |
+| `spawn-anchor-fixture anchor\|point [x y z [yaw]]` | Create a temporary `Anchor_Event` or `FP_Pace` by exact template name in Testlevel_Plane. Available in verbs 0.9.44. |
+| `anchor-bounds <anchor GUID> <point GUID>` | Inspect Anchor membership and boundary results before and after attaching the temporary point, after an explicit refresh, and after restoring its original parent. Requires the two exact temporary fixtures in Testlevel_Plane. Available in verbs 0.9.44. |
+| `spawn-particle-fixture independent\|relative [x y z [yaw]]` | Create a temporary stock fire emitter in Testlevel_Plane. `independent` uses world coordinates and `relative` uses owner coordinates. Available in verbs 0.9.45. |
+| `particle-bounds <fixture GUID> [reset]` | Read the particle records, callback box and refreshed owner boxes for the temporary emitter in Testlevel_Plane. The optional reset clears the fixture's particle buffer before readback. Available in verbs 0.9.45. |
+| `spawn-particle-master-fixture titan [x y z [yaw]]` | Create a temporary stock Titan appearance emitter in Testlevel_Plane. Available in verbs 0.9.48. |
+| `particle-master-bounds state` or `particle-master-bounds owner <master GUID>` | Read the Titan creator's shared master registry or check a temporary owner's kill flag and queue membership in Testlevel_Plane. Available in verbs 0.9.48. |
+| `particle-master-bounds <fixture GUID> [marker\|remove]` | Read delegated and refreshed boxes on a registered temporary Titan instance. `marker` measures a temporary asymmetric master box and restores both local boxes. `remove` requests native deletion of the instance. Available in verbs 0.9.48. |
+| `light-streaks-bounds` | Compare two stock mesh rebuilds and a length-only edit on a detached LightStreaks set in Testlevel_Plane. Report resource states, cached boxes, and closing-vertex observations. Tail diagnostics require verbs 0.9.51 or later. |
+| `tree-billboard-bounds` | Exercise six resource bindings on a detached tree billboard in Testlevel_Plane. Report the assigned name, bound resource state and both boundary callback results. Requires verbs 0.9.55 or later. |
+| `tree-billboard-owner-bounds 0\|1` | Exercise a billboard attached to a private dynamic child in Testlevel_Plane. Compare its callback, local and world boxes, and the parent tree before and after explicit refresh. Select the translated or rotated pose. Requires verbs 0.9.56 or later. |
+| `physics-scene` | Read the active scene in G3_Startup, Testlevel_Plane or Testlevel_Physics. Return the World_MCP scene class, gravity, timing, SDK parameters, shape-group pairs and actor-pair notification flags. Requires verbs 0.9.57 or later. |
+| `body-actor-rebuild <GUID>` | Exercise attachment, removal and native actor rebuild on the temporary crate from `collider-adapt spawn` in Testlevel_Plane. Return the actor and body binding at each step, then restore the crate's static physics. Requires verbs 0.9.61 or later. |
+| `body-actor-state <GUID>` | Read the crate creator, authored body mass, collider groups and native actor binding in Testlevel_Plane. Requires verbs 0.9.62 or later. |
+| `spawn-light-streaks-fixture window [x y z [yaw]]` | Create the temporary stock window in Testlevel_Plane. Pair it with the owner probe in verbs 0.9.53. |
+| `light-streaks-owner-bounds <fixture GUID>` | Capture the temporary window's initial bounds, change MaxLenght and Mesh, and compare immediate and explicit owner refresh. Available in verbs 0.9.53. |
 | `support [on\|off]` | host: query/toggle native idle-support update; process/floor-invalidation counters; installed on the first game-thread bridge request |
 
 Refusals: no hero / dialog camera; `move`/`rotate` refuse the hero, carried items, not spawned entities and
 anything farther than 100 m. Changes are live only: they vanish unless the user saves; a save keeps them
 (not tested for moved objects yet).
+
+## NavPath target probe
+
+Verbs 0.9.7 adds the Rev.2045 route probe for a loaded World. Pass the native entity and path GUIDs. With coordinates, the probe checks point queries. Omit coordinates to compare a point query at the hero's position and an entity query to the hero. The source must have Navigation and occupy a different area. The requested destination must resolve to the exact path ID. Both flag values are tested synchronously and the original byte is restored on exit from the call. No game object pointer is retained.
+
+Run `python -I tools/check-live-nav-target.py` to check the nine native exports, seven runtime byte guards and player argument forwarding. The four stock sample paths and results are documented in `notes/navigation-authoring-review.md`.
+
+Run `python -I tools/check-live-nav-door.py` to verify the Door/NavPath accessors and
+match the marker query arguments with the native door compiler. The probe includes
+loaded doors from disabled sectors. The reply includes
+the property ID metadata, the path stored on the Door, and the entity resolved by
+the reciprocal NavPath proxy.
 
 ## Spawn from template (v1)
 `risen live spawn Chicken` or `risen live spawn Obj_Dec_Crate_01 ~200 ~100 ~0 45`. One entity per request,

@@ -1,0 +1,1610 @@
+{
+  "module_sha256": {
+    "Engine.dll": "89ff6dcc07053e876948b02faa3a098fc66b9443d7e0c7e5525ecaa7a7b07c76",
+    "SharedBase.dll": "d7b84c4e4e9d8df2e31f4601eb8f4af42ddcb88b9ad308c81de0b03157f20088"
+  },
+  "classes": {
+    "eCCollisionShape_PS": {
+      "fields": [
+        {
+          "name": "Group",
+          "offset": 32,
+          "flags": 2,
+          "vtable": 10235624,
+          "owner_getter": 549344,
+          "bind": 1991776,
+          "copy": 1992032,
+          "width": 4,
+          "value_offset": 40,
+          "getter": 2003360,
+          "setter": 2003168
+        },
+        {
+          "name": "Range",
+          "offset": 48,
+          "flags": 2,
+          "vtable": 10234632,
+          "owner_getter": 549344,
+          "bind": 1994256,
+          "copy": 1994320,
+          "width": 4,
+          "value_offset": 56,
+          "getter": 2003760,
+          "setter": 2003568
+        },
+        {
+          "name": "DisableCollision",
+          "offset": 64,
+          "flags": 0,
+          "vtable": 10234056,
+          "owner_getter": 549344,
+          "bind": 679584,
+          "copy": 1996576,
+          "width": 1,
+          "value_offset": 64,
+          "getter": 2004160,
+          "setter": 2003968
+        },
+        {
+          "name": "DisableResponse",
+          "offset": 65,
+          "flags": 0,
+          "vtable": 10234056,
+          "owner_getter": 549344,
+          "bind": 679584,
+          "copy": 1996576,
+          "width": 1,
+          "value_offset": 65,
+          "getter": 2004160,
+          "setter": 2003968
+        },
+        {
+          "name": "IgnoredByTraceRay",
+          "offset": 66,
+          "flags": 0,
+          "vtable": 10234056,
+          "owner_getter": 549344,
+          "bind": 679584,
+          "copy": 1996576,
+          "width": 1,
+          "value_offset": 66,
+          "getter": 2004160,
+          "setter": 2003968
+        },
+        {
+          "name": "IsUnique",
+          "offset": 67,
+          "flags": 0,
+          "vtable": 10234056,
+          "owner_getter": 549344,
+          "bind": 679584,
+          "copy": 1996576,
+          "width": 1,
+          "value_offset": 67,
+          "getter": 2004160,
+          "setter": 2003968
+        },
+        {
+          "name": "IsClimbable",
+          "offset": 68,
+          "flags": 0,
+          "vtable": 10234056,
+          "owner_getter": 549344,
+          "bind": 679584,
+          "copy": 1996576,
+          "width": 1,
+          "value_offset": 68,
+          "getter": 2004160,
+          "setter": 2003968
+        },
+        {
+          "name": "HitByProjectile",
+          "offset": 69,
+          "flags": 0,
+          "vtable": 10234056,
+          "owner_getter": 549344,
+          "bind": 679584,
+          "copy": 1996576,
+          "width": 1,
+          "value_offset": 69,
+          "getter": 2004160,
+          "setter": 2003968
+        }
+      ],
+      "vtable": 10235848,
+      "slots": {
+        "0x58": 6623440,
+        "0x98": 2788082,
+        "0xa0": 6623760,
+        "0xb0": 2788022,
+        "0xb8": 2788028,
+        "0xc0": 2788172,
+        "0xc8": 6628608
+      }
+    },
+    "eCCollisionShape": {
+      "fields": [
+        {
+          "name": "ShapeType",
+          "offset": 16,
+          "flags": 1,
+          "vtable": 10216392,
+          "owner_getter": 539968,
+          "bind": 1864624,
+          "copy": 1864880,
+          "width": 4,
+          "value_offset": 24,
+          "getter": 1891408,
+          "setter": 1891216
+        },
+        {
+          "name": "Group",
+          "offset": 32,
+          "flags": 0,
+          "vtable": 10215816,
+          "owner_getter": 539968,
+          "bind": 1867104,
+          "copy": 1867168,
+          "width": 4,
+          "value_offset": 40,
+          "getter": 1891808,
+          "setter": 1891616
+        },
+        {
+          "name": "Material",
+          "offset": 48,
+          "flags": 0,
+          "vtable": 10215240,
+          "owner_getter": 539968,
+          "bind": 1869328,
+          "copy": 1869392,
+          "width": 4,
+          "value_offset": 56,
+          "getter": 1892208,
+          "setter": 1892016
+        },
+        {
+          "name": "ShapeAABBAdaptMode",
+          "offset": 64,
+          "flags": 0,
+          "vtable": 10214472,
+          "owner_getter": 539968,
+          "bind": 1871456,
+          "copy": 1871520,
+          "width": 4,
+          "value_offset": 72,
+          "getter": 1892608,
+          "setter": 1892416
+        },
+        {
+          "name": "IgnoredByTraceRay",
+          "offset": 80,
+          "flags": 0,
+          "vtable": 10215048,
+          "owner_getter": 539968,
+          "bind": 679584,
+          "copy": 1873616,
+          "width": 1,
+          "value_offset": 80,
+          "getter": 1893008,
+          "setter": 1892816
+        },
+        {
+          "name": "EnableCCD",
+          "offset": 81,
+          "flags": 0,
+          "vtable": 10215048,
+          "owner_getter": 539968,
+          "bind": 679584,
+          "copy": 1873616,
+          "width": 1,
+          "value_offset": 81,
+          "getter": 1893008,
+          "setter": 1892816
+        },
+        {
+          "name": "OverrideEntityAABB",
+          "offset": 82,
+          "flags": 0,
+          "vtable": 10215048,
+          "owner_getter": 539968,
+          "bind": 679584,
+          "copy": 1873616,
+          "width": 1,
+          "value_offset": 82,
+          "getter": 1893008,
+          "setter": 1892816
+        },
+        {
+          "name": "DisableCollision",
+          "offset": 83,
+          "flags": 0,
+          "vtable": 10215048,
+          "owner_getter": 539968,
+          "bind": 679584,
+          "copy": 1873616,
+          "width": 1,
+          "value_offset": 83,
+          "getter": 1893008,
+          "setter": 1892816
+        },
+        {
+          "name": "DisableResponse",
+          "offset": 84,
+          "flags": 0,
+          "vtable": 10215048,
+          "owner_getter": 539968,
+          "bind": 679584,
+          "copy": 1873616,
+          "width": 1,
+          "value_offset": 84,
+          "getter": 1893008,
+          "setter": 1892816
+        },
+        {
+          "name": "TriggersOnTouch",
+          "offset": 85,
+          "flags": 0,
+          "vtable": 10215048,
+          "owner_getter": 539968,
+          "bind": 679584,
+          "copy": 1873616,
+          "width": 1,
+          "value_offset": 85,
+          "getter": 1893008,
+          "setter": 1892816
+        },
+        {
+          "name": "TriggersOnUntouch",
+          "offset": 86,
+          "flags": 0,
+          "vtable": 10215048,
+          "owner_getter": 539968,
+          "bind": 679584,
+          "copy": 1873616,
+          "width": 1,
+          "value_offset": 86,
+          "getter": 1893008,
+          "setter": 1892816
+        },
+        {
+          "name": "TriggersOnIntersect",
+          "offset": 87,
+          "flags": 0,
+          "vtable": 10215048,
+          "owner_getter": 539968,
+          "bind": 679584,
+          "copy": 1873616,
+          "width": 1,
+          "value_offset": 87,
+          "getter": 1893008,
+          "setter": 1892816
+        },
+        {
+          "name": "SkinWidth",
+          "offset": 88,
+          "flags": 0,
+          "vtable": 10213896,
+          "owner_getter": 539968,
+          "bind": 681488,
+          "copy": 1875488,
+          "width": 4,
+          "value_offset": 88,
+          "getter": 1893408,
+          "setter": 1893216
+        },
+        {
+          "name": "IsLazyGenerated",
+          "offset": 92,
+          "flags": 1,
+          "vtable": 10215048,
+          "owner_getter": 539968,
+          "bind": 679584,
+          "copy": 1873616,
+          "width": 1,
+          "value_offset": 92,
+          "getter": 1893008,
+          "setter": 1892816
+        },
+        {
+          "name": "FileVersion",
+          "offset": 94,
+          "flags": 1,
+          "vtable": 10214280,
+          "owner_getter": 539968,
+          "bind": 1877424,
+          "copy": 1877440,
+          "width": 2,
+          "value_offset": 94,
+          "getter": 1893808,
+          "setter": 1893616
+        }
+      ],
+      "vtable": 9923296,
+      "slots": {
+        "0x58": 6219968,
+        "0x98": 2788082,
+        "0xa0": 6220608,
+        "0xb0": 2788022,
+        "0xb8": 2788028,
+        "0xc0": 2788172,
+        "0xc8": 2788178
+      }
+    },
+    "eCRigidBody_PS": {
+      "fields": [
+        {
+          "name": "TotalMass",
+          "offset": 40,
+          "flags": 0,
+          "vtable": 10238816,
+          "owner_getter": 545424,
+          "bind": 681488,
+          "copy": 2007712,
+          "width": 4,
+          "value_offset": 40,
+          "getter": 2014576,
+          "setter": 2014384
+        },
+        {
+          "name": "MassSpaceInertia",
+          "offset": 108,
+          "flags": 0,
+          "vtable": 10239392,
+          "owner_getter": 545424,
+          "bind": 751376,
+          "copy": 2009856,
+          "width": 12,
+          "value_offset": 108,
+          "getter": 2014992,
+          "setter": 2014784
+        },
+        {
+          "name": "StartVelocity",
+          "offset": 44,
+          "flags": 0,
+          "vtable": 10239392,
+          "owner_getter": 545424,
+          "bind": 751376,
+          "copy": 2009856,
+          "width": 12,
+          "value_offset": 44,
+          "getter": 2014992,
+          "setter": 2014784
+        },
+        {
+          "name": "StartAngularVelocity",
+          "offset": 56,
+          "flags": 0,
+          "vtable": 10239392,
+          "owner_getter": 545424,
+          "bind": 751376,
+          "copy": 2009856,
+          "width": 12,
+          "value_offset": 56,
+          "getter": 2014992,
+          "setter": 2014784
+        },
+        {
+          "name": "StartForce",
+          "offset": 68,
+          "flags": 0,
+          "vtable": 10239392,
+          "owner_getter": 545424,
+          "bind": 751376,
+          "copy": 2009856,
+          "width": 12,
+          "value_offset": 68,
+          "getter": 2014992,
+          "setter": 2014784
+        },
+        {
+          "name": "StartTorque",
+          "offset": 80,
+          "flags": 0,
+          "vtable": 10239392,
+          "owner_getter": 545424,
+          "bind": 751376,
+          "copy": 2009856,
+          "width": 12,
+          "value_offset": 80,
+          "getter": 2014992,
+          "setter": 2014784
+        },
+        {
+          "name": "WakeUpCounter",
+          "offset": 92,
+          "flags": 0,
+          "vtable": 10238816,
+          "owner_getter": 545424,
+          "bind": 681488,
+          "copy": 2007712,
+          "width": 4,
+          "value_offset": 92,
+          "getter": 2014576,
+          "setter": 2014384
+        },
+        {
+          "name": "LinearDamping",
+          "offset": 96,
+          "flags": 0,
+          "vtable": 10238816,
+          "owner_getter": 545424,
+          "bind": 681488,
+          "copy": 2007712,
+          "width": 4,
+          "value_offset": 96,
+          "getter": 2014576,
+          "setter": 2014384
+        },
+        {
+          "name": "AngularDamping",
+          "offset": 100,
+          "flags": 0,
+          "vtable": 10238816,
+          "owner_getter": 545424,
+          "bind": 681488,
+          "copy": 2007712,
+          "width": 4,
+          "value_offset": 100,
+          "getter": 2014576,
+          "setter": 2014384
+        },
+        {
+          "name": "MaxAngularVelocity",
+          "offset": 104,
+          "flags": 0,
+          "vtable": 10238816,
+          "owner_getter": 545424,
+          "bind": 681488,
+          "copy": 2007712,
+          "width": 4,
+          "value_offset": 104,
+          "getter": 2014576,
+          "setter": 2014384
+        },
+        {
+          "name": "CenterOfMass",
+          "offset": 120,
+          "flags": 0,
+          "vtable": 10239392,
+          "owner_getter": 545424,
+          "bind": 751376,
+          "copy": 2009856,
+          "width": 12,
+          "value_offset": 120,
+          "getter": 2014992,
+          "setter": 2014784
+        },
+        {
+          "name": "CCDMotionTreshold",
+          "offset": 132,
+          "flags": 0,
+          "vtable": 10238816,
+          "owner_getter": 545424,
+          "bind": 681488,
+          "copy": 2007712,
+          "width": 4,
+          "value_offset": 132,
+          "getter": 2014576,
+          "setter": 2014384
+        },
+        {
+          "name": "BodyFlag",
+          "offset": 136,
+          "flags": 0,
+          "vtable": 10239008,
+          "owner_getter": 545424,
+          "bind": 2011856,
+          "copy": 2011920,
+          "width": 4,
+          "value_offset": 144,
+          "getter": 2015392,
+          "setter": 2015200
+        }
+      ],
+      "vtable": 10239808,
+      "slots": {
+        "0x58": 6652144,
+        "0x98": 2788082,
+        "0xa0": 6652480,
+        "0xb0": 2788022,
+        "0xb8": 2788028,
+        "0xc0": 2788172,
+        "0xc8": 6654336
+      }
+    },
+    "eCRigidBodyBase_PS": {
+      "fields": [
+        {
+          "name": "PhysicsEnabled",
+          "offset": 32,
+          "flags": 0,
+          "vtable": 10241304,
+          "owner_getter": 545280,
+          "bind": 679584,
+          "copy": 2017360,
+          "width": 1,
+          "value_offset": 32,
+          "getter": 2019232,
+          "setter": 2019040
+        }
+      ],
+      "vtable": 10241496,
+      "slots": {
+        "0x58": 6668624,
+        "0x98": 2788082,
+        "0xa0": 6670080,
+        "0xb0": 2788022,
+        "0xb8": 2788028,
+        "0xc0": 2788172,
+        "0xc8": 2788178
+      }
+    }
+  },
+  "sites": [
+    {
+      "module": "Engine.dll",
+      "rva": 6642759,
+      "bytes": "488d86e82e9c00",
+      "meaning": "eCCollisionShape_PS.Group final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6642766,
+      "bytes": "c705002d630020000000",
+      "meaning": "eCCollisionShape_PS.Group member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6643079,
+      "bytes": "488d86082b9c00",
+      "meaning": "eCCollisionShape_PS.Range final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6643086,
+      "bytes": "c705002c630030000000",
+      "meaning": "eCCollisionShape_PS.Range member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6645894,
+      "bytes": "e86513b9ff",
+      "meaning": "eCCollisionShape_PS.DisableCollision shared bool descriptor constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6645882,
+      "bytes": "ba40000000",
+      "meaning": "eCCollisionShape_PS.DisableCollision member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6645887,
+      "bytes": "488d0d1a216300",
+      "meaning": "eCCollisionShape_PS.DisableCollision descriptor address"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6645973,
+      "bytes": "e81613b9ff",
+      "meaning": "eCCollisionShape_PS.DisableResponse shared bool descriptor constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6645961,
+      "bytes": "ba41000000",
+      "meaning": "eCCollisionShape_PS.DisableResponse member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6645966,
+      "bytes": "488d0d0b216300",
+      "meaning": "eCCollisionShape_PS.DisableResponse descriptor address"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646052,
+      "bytes": "e8c712b9ff",
+      "meaning": "eCCollisionShape_PS.IgnoredByTraceRay shared bool descriptor constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646040,
+      "bytes": "ba42000000",
+      "meaning": "eCCollisionShape_PS.IgnoredByTraceRay member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646045,
+      "bytes": "488d0dfc206300",
+      "meaning": "eCCollisionShape_PS.IgnoredByTraceRay descriptor address"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646131,
+      "bytes": "e87812b9ff",
+      "meaning": "eCCollisionShape_PS.IsUnique shared bool descriptor constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646119,
+      "bytes": "ba43000000",
+      "meaning": "eCCollisionShape_PS.IsUnique member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646124,
+      "bytes": "488d0ded206300",
+      "meaning": "eCCollisionShape_PS.IsUnique descriptor address"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646210,
+      "bytes": "e82912b9ff",
+      "meaning": "eCCollisionShape_PS.IsClimbable shared bool descriptor constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646198,
+      "bytes": "ba44000000",
+      "meaning": "eCCollisionShape_PS.IsClimbable member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646203,
+      "bytes": "488d0dde206300",
+      "meaning": "eCCollisionShape_PS.IsClimbable descriptor address"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646290,
+      "bytes": "e8d911b9ff",
+      "meaning": "eCCollisionShape_PS.HitByProjectile shared bool descriptor constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646278,
+      "bytes": "ba45000000",
+      "meaning": "eCCollisionShape_PS.HitByProjectile member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646283,
+      "bytes": "488d0dce206300",
+      "meaning": "eCCollisionShape_PS.HitByProjectile descriptor address"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6209666,
+      "bytes": "488d86c8e39b00",
+      "meaning": "eCCollisionShape.ShapeType final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6209673,
+      "bytes": "c705d5ab690010000000",
+      "meaning": "eCCollisionShape.ShapeType member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6209949,
+      "bytes": "488d8688e19b00",
+      "meaning": "eCCollisionShape.Group final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6209956,
+      "bytes": "c705faaa690020000000",
+      "meaning": "eCCollisionShape.Group member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6210206,
+      "bytes": "488d8648df9b00",
+      "meaning": "eCCollisionShape.Material final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6210213,
+      "bytes": "c70539aa690030000000",
+      "meaning": "eCCollisionShape.Material member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6210463,
+      "bytes": "488d8648dc9b00",
+      "meaning": "eCCollisionShape.ShapeAABBAdaptMode final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6210470,
+      "bytes": "c70578a9690040000000",
+      "meaning": "eCCollisionShape.ShapeAABBAdaptMode member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6210720,
+      "bytes": "488d8688de9b00",
+      "meaning": "eCCollisionShape.IgnoredByTraceRay final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6210727,
+      "bytes": "c705b7a8690050000000",
+      "meaning": "eCCollisionShape.IgnoredByTraceRay member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6210970,
+      "bytes": "488d8688de9b00",
+      "meaning": "eCCollisionShape.EnableCCD final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6210977,
+      "bytes": "c705fda7690051000000",
+      "meaning": "eCCollisionShape.EnableCCD member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6211220,
+      "bytes": "488d8688de9b00",
+      "meaning": "eCCollisionShape.OverrideEntityAABB final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6211227,
+      "bytes": "c70543a7690052000000",
+      "meaning": "eCCollisionShape.OverrideEntityAABB member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6211471,
+      "bytes": "488d8688de9b00",
+      "meaning": "eCCollisionShape.DisableCollision final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6211478,
+      "bytes": "c70588a6690053000000",
+      "meaning": "eCCollisionShape.DisableCollision member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6211724,
+      "bytes": "488d8688de9b00",
+      "meaning": "eCCollisionShape.DisableResponse final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6211731,
+      "bytes": "c705cba5690054000000",
+      "meaning": "eCCollisionShape.DisableResponse member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6211977,
+      "bytes": "488d8688de9b00",
+      "meaning": "eCCollisionShape.TriggersOnTouch final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6211984,
+      "bytes": "c7050ea5690055000000",
+      "meaning": "eCCollisionShape.TriggersOnTouch member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6212230,
+      "bytes": "488d8688de9b00",
+      "meaning": "eCCollisionShape.TriggersOnUntouch final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6212237,
+      "bytes": "c70551a4690056000000",
+      "meaning": "eCCollisionShape.TriggersOnUntouch member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6212483,
+      "bytes": "488d8688de9b00",
+      "meaning": "eCCollisionShape.TriggersOnIntersect final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6212490,
+      "bytes": "c70594a3690057000000",
+      "meaning": "eCCollisionShape.TriggersOnIntersect member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6212751,
+      "bytes": "488d8608da9b00",
+      "meaning": "eCCollisionShape.SkinWidth final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6212758,
+      "bytes": "c705c8a2690058000000",
+      "meaning": "eCCollisionShape.SkinWidth member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6213076,
+      "bytes": "488d8688de9b00",
+      "meaning": "eCCollisionShape.IsLazyGenerated final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6213083,
+      "bytes": "c705c3a169005c000000",
+      "meaning": "eCCollisionShape.IsLazyGenerated member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6213426,
+      "bytes": "488d8688db9b00",
+      "meaning": "eCCollisionShape.FileVersion final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6213433,
+      "bytes": "c705a5a069005e000000",
+      "meaning": "eCCollisionShape.FileVersion member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6663039,
+      "bytes": "488d86603b9c00",
+      "meaning": "eCRigidBody_PS.TotalMass final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6663046,
+      "bytes": "c70538e0620028000000",
+      "meaning": "eCRigidBody_PS.TotalMass member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6663287,
+      "bytes": "488d86a03d9c00",
+      "meaning": "eCRigidBody_PS.MassSpaceInertia final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6663294,
+      "bytes": "c70580df62006c000000",
+      "meaning": "eCRigidBody_PS.MassSpaceInertia member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6663528,
+      "bytes": "488d86a03d9c00",
+      "meaning": "eCRigidBody_PS.StartVelocity final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6663535,
+      "bytes": "c705cfde62002c000000",
+      "meaning": "eCRigidBody_PS.StartVelocity member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6663769,
+      "bytes": "488d86a03d9c00",
+      "meaning": "eCRigidBody_PS.StartAngularVelocity final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6663776,
+      "bytes": "c7051ede620038000000",
+      "meaning": "eCRigidBody_PS.StartAngularVelocity member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664010,
+      "bytes": "488d86a03d9c00",
+      "meaning": "eCRigidBody_PS.StartForce final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664017,
+      "bytes": "c7056ddd620044000000",
+      "meaning": "eCRigidBody_PS.StartForce member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664251,
+      "bytes": "488d86a03d9c00",
+      "meaning": "eCRigidBody_PS.StartTorque final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664258,
+      "bytes": "c705bcdc620050000000",
+      "meaning": "eCRigidBody_PS.StartTorque member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664492,
+      "bytes": "488d86603b9c00",
+      "meaning": "eCRigidBody_PS.WakeUpCounter final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664499,
+      "bytes": "c7050bdc62005c000000",
+      "meaning": "eCRigidBody_PS.WakeUpCounter member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664734,
+      "bytes": "488d86603b9c00",
+      "meaning": "eCRigidBody_PS.LinearDamping final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664741,
+      "bytes": "c70559db620060000000",
+      "meaning": "eCRigidBody_PS.LinearDamping member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664978,
+      "bytes": "488d86603b9c00",
+      "meaning": "eCRigidBody_PS.AngularDamping final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6664985,
+      "bytes": "c705a5da620064000000",
+      "meaning": "eCRigidBody_PS.AngularDamping member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6665222,
+      "bytes": "488d86603b9c00",
+      "meaning": "eCRigidBody_PS.MaxAngularVelocity final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6665229,
+      "bytes": "c705f1d9620068000000",
+      "meaning": "eCRigidBody_PS.MaxAngularVelocity member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6665466,
+      "bytes": "488d86a03d9c00",
+      "meaning": "eCRigidBody_PS.CenterOfMass final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6665473,
+      "bytes": "c7053dd9620078000000",
+      "meaning": "eCRigidBody_PS.CenterOfMass member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6665710,
+      "bytes": "488d86603b9c00",
+      "meaning": "eCRigidBody_PS.CCDMotionTreshold final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6665717,
+      "bytes": "c70589d8620084000000",
+      "meaning": "eCRigidBody_PS.CCDMotionTreshold member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6665961,
+      "bytes": "488d86203c9c00",
+      "meaning": "eCRigidBody_PS.BodyFlag final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6665968,
+      "bytes": "c705ced7620088000000",
+      "meaning": "eCRigidBody_PS.BodyFlag member offset"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6669707,
+      "bytes": "488d8718459c00",
+      "meaning": "eCRigidBodyBase_PS.PhysicsEnabled final descriptor vtable"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6669714,
+      "bytes": "c705acc9620020000000",
+      "meaning": "eCRigidBodyBase_PS.PhysicsEnabled member offset"
+    }
+  ],
+  "footprints": [
+    {
+      "module": "Engine.dll",
+      "rva": 491168,
+      "size": 103,
+      "sha256": "501ca1688cae23f5c6f452b63d12d56e5a1782d2197ad608e38c0772efa1a079",
+      "meaning": "shape type initializer"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 491776,
+      "size": 100,
+      "sha256": "0a6092203719f15bc962e4ea9913551977dc30433a5e851b819a0b370478d57a",
+      "meaning": "collider type initializer"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 492128,
+      "size": 100,
+      "sha256": "b342dc9c8945ed89dfc50305f8dfa28761c87e25b1848f85f0977ee348b271e9",
+      "meaning": "body type initializer"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 679584,
+      "size": 14,
+      "sha256": "6303388dd4ccc537fec24b4d82c6467d55cf0d9acefd551f9dd2db994b8b7eca",
+      "meaning": "eCCollisionShape_PS descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 681488,
+      "size": 17,
+      "sha256": "bcf26f66c39c9e4ae2f05ba61f84aaf9a1bcb71d41c5090ed140d47c52579343",
+      "meaning": "eCCollisionShape descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 751376,
+      "size": 20,
+      "sha256": "8adc7ddcbaba0ff3cca3b236cf143726ffba761efbec57220e7c69196a05ebb2",
+      "meaning": "eCRigidBody_PS descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1864624,
+      "size": 54,
+      "sha256": "b18b17e5473c887e7cb0f0a8a3773e569012609975bd9010d58289b71bcb1a5d",
+      "meaning": "eCCollisionShape descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1864880,
+      "size": 120,
+      "sha256": "9aa27b97ad093d2ab8da0b59d8ada0a4f9ab1cad993fea3ee79beae570592202",
+      "meaning": "eCCollisionShape descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1867104,
+      "size": 54,
+      "sha256": "0fa87015ffe7319822a3e4945de4a4510aa71e963141bcc72a968756436adab4",
+      "meaning": "eCCollisionShape descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1867168,
+      "size": 120,
+      "sha256": "f127d733f7d30d6cf9dec7a0bd595a7ef6e263e3857a91500ff4c4565c86020c",
+      "meaning": "eCCollisionShape descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1869328,
+      "size": 54,
+      "sha256": "e3cad73b25bd4498cb273035fce41a9103061401d6d0248445c7c6c672fd49ef",
+      "meaning": "eCCollisionShape descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1869392,
+      "size": 120,
+      "sha256": "fbdd76517b511532ff7159d41b062c5beb3a98a2f7b76f54d7edb5d502c78749",
+      "meaning": "eCCollisionShape descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1871456,
+      "size": 54,
+      "sha256": "c08b18a74ad79c6fc67984d5b4f0aa2f7d546ce9901e0cca1117d141146d444e",
+      "meaning": "eCCollisionShape descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1871520,
+      "size": 120,
+      "sha256": "a72f1a65601337086c0248d5622b1fb4ba45869151164f6c6236281f83b34768",
+      "meaning": "eCCollisionShape descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1873616,
+      "size": 120,
+      "sha256": "5af381251ce96ca94e79eb805c4c4304754ce705c9de8f666586a0ba14260c30",
+      "meaning": "eCCollisionShape descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1875488,
+      "size": 120,
+      "sha256": "55efb6123660597af4d20d21b3ae3aa6815937db7f2bf6f0b8a26e0060260747",
+      "meaning": "eCCollisionShape descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1877424,
+      "size": 16,
+      "sha256": "14eaf070039aaac9c55bcdaf45259f9bbd76494e641f90d58547a31f09bbf4d8",
+      "meaning": "eCCollisionShape descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1877440,
+      "size": 120,
+      "sha256": "313a770e14f379580ad40e4ca7f9f4a21860699607d35febcce359328345ab0f",
+      "meaning": "eCCollisionShape descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1891216,
+      "size": 185,
+      "sha256": "99889c4c016da0498ab6f1c589c10c749a8e48cb062f4341c90b570a24e46cf4",
+      "meaning": "eCCollisionShape member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1891408,
+      "size": 83,
+      "sha256": "66d274c39d13b5cd9cf50812e9be88911332b29217d3b56d31e98e0f7e3a5116",
+      "meaning": "eCCollisionShape member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1891616,
+      "size": 185,
+      "sha256": "ec0504dd450d8cf51c1822baabe56e4196775ee16a5ce48daa010e46b9126f4e",
+      "meaning": "eCCollisionShape member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1891808,
+      "size": 83,
+      "sha256": "f86cb62e0411b0882c9df22bad0d095006f22de0f7009917b1b3ac840463291f",
+      "meaning": "eCCollisionShape member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1892016,
+      "size": 185,
+      "sha256": "c168d32e2eb00166bb0e8775ad109d008b0f4ebede828e453cb0bd034299afcb",
+      "meaning": "eCCollisionShape member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1892208,
+      "size": 83,
+      "sha256": "f664571ef8bb786cea1cc5e510c1ad3698497d08f18c7b13ab75556df9f15d7e",
+      "meaning": "eCCollisionShape member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1892416,
+      "size": 185,
+      "sha256": "deaa48d31d47e16b27628351337765477dd74a6410e31f715026c62bf03c0db7",
+      "meaning": "eCCollisionShape member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1892608,
+      "size": 83,
+      "sha256": "f69bde2b33aa9a4eced55bb07ada72ee71a4cfbbbb3e7c0f50f4e05c694b241d",
+      "meaning": "eCCollisionShape member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1892816,
+      "size": 187,
+      "sha256": "baf58b2346c6d19ecb0b83c2e0453c7002562e370eedd90ee5df7cd695fc195d",
+      "meaning": "eCCollisionShape member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1893008,
+      "size": 83,
+      "sha256": "bd57ef231e701827ffe1dc0f9329a8cd1035070ef3d29d8284e741b12387324e",
+      "meaning": "eCCollisionShape member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1893216,
+      "size": 186,
+      "sha256": "31613da4a7a0a3007aa071f96525f483156d5f7b06a1225f3d8137240a0344a8",
+      "meaning": "eCCollisionShape member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1893408,
+      "size": 83,
+      "sha256": "dae5b738d693279344c0e9e2f9b943fad7fc589bddc6fed5ac5291697d770dcc",
+      "meaning": "eCCollisionShape member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1893616,
+      "size": 188,
+      "sha256": "11afdfbb0d11703324a972ac4957b5051a3620406214c958b3562797aad65d4c",
+      "meaning": "eCCollisionShape member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1893808,
+      "size": 83,
+      "sha256": "1eabaeb605a5fed299828df6bdf8926cb02f0736f6a11f799c8d73502f554a13",
+      "meaning": "eCCollisionShape member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1991776,
+      "size": 54,
+      "sha256": "e08e5ed6983eb9009b6eecbafdd696be3db0917497015719ba149376770c71bb",
+      "meaning": "eCCollisionShape_PS descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1992032,
+      "size": 120,
+      "sha256": "6972bbd0080301926d5810d27111ee05f3376974035692f8451f0f5deeb68448",
+      "meaning": "eCCollisionShape_PS descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1994256,
+      "size": 54,
+      "sha256": "e2119ed170568e3e2c701d4b2354d9f105136896c1d936c8c01631d4250e71bf",
+      "meaning": "eCCollisionShape_PS descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1994320,
+      "size": 120,
+      "sha256": "fa56e9e8a8b574975b2c2ae40d0d3665d8b30428fc82f424c2c3b641bc713820",
+      "meaning": "eCCollisionShape_PS descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1996576,
+      "size": 120,
+      "sha256": "d6cef8675ef3248f4ee2f004bc74e6e3738009feaa23299989387174e7f0698d",
+      "meaning": "eCCollisionShape_PS descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 1997808,
+      "size": 200,
+      "sha256": "8c33b112aa608ed32aa771eeaf36072cb0a46c33b08ec68ac262214ea5ea1366",
+      "meaning": "collider shared bool descriptor constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2003168,
+      "size": 185,
+      "sha256": "c2a9093b5e04a7f76c5724a74dfdc686ae48760e57cd03798646bcd91c031efb",
+      "meaning": "eCCollisionShape_PS member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2003360,
+      "size": 83,
+      "sha256": "f3adcc790a0f272c5d0f9199796f53aa8e1d4071c5953d760d816a5fdf1dfc75",
+      "meaning": "eCCollisionShape_PS member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2003568,
+      "size": 185,
+      "sha256": "ced41e6b5c8ca5fdd22cc9694d86171bc2a91ee478f45e3872d2098c108c0fa5",
+      "meaning": "eCCollisionShape_PS member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2003760,
+      "size": 83,
+      "sha256": "3a6bee2fe3c7f481ce4182abe72560414517ea9f17586411af5727342a5c7c96",
+      "meaning": "eCCollisionShape_PS member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2003968,
+      "size": 187,
+      "sha256": "ba3b6230f9dbe3211b164062a8ffc44df9ed0d998eb294f4f60e1727e58bab82",
+      "meaning": "eCCollisionShape_PS member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2004160,
+      "size": 83,
+      "sha256": "116a5426195c8371d0206b2d972162aeb8288904c1440070b61b8ebc3c8b6154",
+      "meaning": "eCCollisionShape_PS member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2007712,
+      "size": 120,
+      "sha256": "2f4f6d3b134c4534259ea851240840e98a5a7a4ac7540f896dddc574ad0c8910",
+      "meaning": "eCRigidBody_PS descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2009856,
+      "size": 120,
+      "sha256": "afd34bf01fb707ca374e3ae841ec02b6c3589e059ba7477d8eb5abb83c6c9499",
+      "meaning": "eCRigidBody_PS descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2011856,
+      "size": 54,
+      "sha256": "33f3cda27d4dd165c37356c1bc70daf18da32357c732e9d1269cbb23a3d742f8",
+      "meaning": "eCRigidBody_PS descriptor binder"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2011920,
+      "size": 120,
+      "sha256": "d9bc1c7f1e2df5539c4514fa854bd7b975576baa11aa76f53984f44d716b9c7c",
+      "meaning": "eCRigidBody_PS descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2014384,
+      "size": 186,
+      "sha256": "7a0c00ab2c21969e8206b196aac38a3a50f0d0643d7e706aa912bac414938514",
+      "meaning": "eCRigidBody_PS member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2014576,
+      "size": 83,
+      "sha256": "c535353e736eae20665bee3d3d70da2ea93cfcdd924f37857d87b9d3bd8fe06d",
+      "meaning": "eCRigidBody_PS member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2014784,
+      "size": 197,
+      "sha256": "5e289345a2fed070628e568e341536743a2d58b0053c8030eb846cd925d17dc6",
+      "meaning": "eCRigidBody_PS member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2014992,
+      "size": 83,
+      "sha256": "4f659b6d08fab838e410dd0ba3fff315758f6a59430f868cbea7f9d1773ec706",
+      "meaning": "eCRigidBody_PS member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2015200,
+      "size": 185,
+      "sha256": "4efaf1f1d028a987b83f6b197c1b5a1f364b05e7d0d00f6f0a95b07f97f166b2",
+      "meaning": "eCRigidBody_PS member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2015392,
+      "size": 83,
+      "sha256": "cecc5041811948f965bed66ab17e3c1627e85a054fd41ba23bf4ec5a9f3133fe",
+      "meaning": "eCRigidBody_PS member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2017360,
+      "size": 120,
+      "sha256": "25bfb474048ce2a3c85ffa61c95d913f5c4d98b15eea4af0a6b74fe4f974d8bc",
+      "meaning": "eCRigidBodyBase_PS descriptor copy"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2019040,
+      "size": 187,
+      "sha256": "e3f06cf1db555af7a0b628df652eb181358dafc7d497da354768c202f49390ee",
+      "meaning": "eCRigidBodyBase_PS member setter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 2019232,
+      "size": 83,
+      "sha256": "bf5372a005e473ac1f432f259f45596964e5beb699cce67e314d848d09a632fb",
+      "meaning": "eCRigidBodyBase_PS member getter"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6204384,
+      "size": 122,
+      "sha256": "07db166e89bbe02d2446752f98b7196c986b9d45049916724a74b1b15c801be0",
+      "meaning": "shape constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6204720,
+      "size": 89,
+      "sha256": "4a38bef8925e4c9a3023a7e0a364fa0d60a9983ae2e84e045295cec9bb86216f",
+      "meaning": "shape invalidate"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6209408,
+      "size": 8731,
+      "sha256": "3f782511a45b86964eff9e204e92b402b0d974be32d034ca8ef4fff1107e55d0",
+      "meaning": "shape registration"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6218160,
+      "size": 73,
+      "sha256": "79d338e62a4492619304e0d988ef9e176f1614088e0a78207e7dde6bd0c2fb80",
+      "meaning": "shape factory"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6219968,
+      "size": 20,
+      "sha256": "4af5fe8da8e4d2133ad914a2493f30ea379993f893fcc3aa64744a5a9936aad8",
+      "meaning": "shape Create"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6220608,
+      "size": 54,
+      "sha256": "17adcda475095d7dd56cc43147be6e326e5ba42d70867f48c7a91526c2751353",
+      "meaning": "shape postinit"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6623440,
+      "size": 20,
+      "sha256": "478c5b56a1e68d93ef7f787d07dddba27575536b2f824b315fe00f9299b6668d",
+      "meaning": "collider Create"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6623760,
+      "size": 53,
+      "sha256": "43d08d7fca26e75888514c332f654a6ad55fded81fbf8f57a30d6ad88e218184",
+      "meaning": "collider postinit"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6623824,
+      "size": 58,
+      "sha256": "857ea778887815a92479550631651735c01f9e43577c8725a91704e6f200aba4",
+      "meaning": "collider invalidate"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6628400,
+      "size": 202,
+      "sha256": "d49bc70f918fce3aabd919b4b4ac33de97eed185431a696ae50bca2c013802c6",
+      "meaning": "collider constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6628608,
+      "size": 50,
+      "sha256": "283045711d5ba60c1e6872e5e664fe0fe656089d4d45e6421b8418530424b3fe",
+      "meaning": "collider exit notification"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6642512,
+      "size": 3875,
+      "sha256": "68f77677defa63baa8cd7474817f8ec2c9f217bd9ae7ffc6345456f3535e8826",
+      "meaning": "collider registration"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6646400,
+      "size": 71,
+      "sha256": "5439587a2420d89d8350073508043feb854e841548ed0356527ffe9102507d67",
+      "meaning": "collider factory"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6652144,
+      "size": 20,
+      "sha256": "3f5786a5954760a508e4fea594e110d6d45ee97b31f7492966c0e18308b0cfa1",
+      "meaning": "body Create"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6652352,
+      "size": 107,
+      "sha256": "3813f12923b77fa30d7eae0da61ee156e2df15fb1c96f854c084253cbafb6b3b",
+      "meaning": "body invalidate"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6652480,
+      "size": 152,
+      "sha256": "4c71c933be6521bbd248ce650ac9be598d5d274455ca89e07ed78e4a5e5d9739",
+      "meaning": "body postinit"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6652912,
+      "size": 177,
+      "sha256": "9149ca615d71c74c2ba787335b01133872edfdb0970ad99646df43127724a44e",
+      "meaning": "body constructor"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6654336,
+      "size": 55,
+      "sha256": "cc6b07411eb603bf229875d2420f6ad1b1e0460350f1752088cf00d499c222a8",
+      "meaning": "body exit notification"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6662848,
+      "size": 4186,
+      "sha256": "a8bd5128b83cbe4e1477e1cf3534c57d1635a8bb3f0e27d2fce0bd7ba2cbcbd6",
+      "meaning": "body registration"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6667040,
+      "size": 73,
+      "sha256": "54e0f7815b1e536c87f9505d2e84d3cac74c4d91731b6c9590847c19f71bd16e",
+      "meaning": "body factory"
+    },
+    {
+      "module": "Engine.dll",
+      "rva": 6669520,
+      "size": 331,
+      "sha256": "2b5e964c552f0f5ab29dca46744ddab06568044424198b9dad0999afd7116a63",
+      "meaning": "inherited body registration"
+    },
+    {
+      "module": "SharedBase.dll",
+      "rva": 512416,
+      "size": 205,
+      "sha256": "8840725caf3c77d0b32918323f15c870bbc85af83ab87d77e9518170b4241c0a",
+      "meaning": "BindPOType"
+    },
+    {
+      "module": "SharedBase.dll",
+      "rva": 512672,
+      "size": 43,
+      "sha256": "7440c2558c343b14cbbb1aba5e3e25760c3753e257af80dda3afb0156402cddf",
+      "meaning": "notify enter wrapper"
+    },
+    {
+      "module": "SharedBase.dll",
+      "rva": 512736,
+      "size": 43,
+      "sha256": "519bfbc80afdf04d49f76251e8f044688a701bc46444c72d1703bc8f84f88d13",
+      "meaning": "notify exit wrapper"
+    },
+    {
+      "module": "SharedBase.dll",
+      "rva": 687536,
+      "size": 101,
+      "sha256": "c7c7cb2774149b48ff04a0259a0ece06ce4b2f7db1e682761e4d59ba281e54c9",
+      "meaning": "explicit property flags constructor"
+    },
+    {
+      "module": "SharedBase.dll",
+      "rva": 687760,
+      "size": 65,
+      "sha256": "2132361bb71ab4160d51f62535c354e8bcb3a54608043e5f9c3e6b19bd65dddf",
+      "meaning": "default property flags constructor"
+    }
+  ]
+}

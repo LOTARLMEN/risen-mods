@@ -49,6 +49,7 @@ pub struct GameVfs {
     mounts: Vec<Mount>,
     /// Packed copies hidden by a loose override, by lowercase virtual path.
     shadowed: HashMap<String, VfsEntry>,
+    mesh_lod_catalogue: std::sync::OnceLock<Result<Option<std::sync::Arc<crate::bounds::mesh_lod::Catalogue>>, String>>,
 }
 
 #[derive(Debug)]
@@ -173,7 +174,7 @@ impl GameVfs {
             let virtual_path = if section == "bin" { format!("bin/{key}") } else { key };
             expand_mount(&virtual_path, &physical, section == "packed", &mut mounts)?;
         }
-        let mut vfs = Self { root, mountlist, no_physical, no_packed, entries: Vec::new(), paks: Vec::new(), index: HashMap::new(), mounts: Vec::new(), shadowed: HashMap::new() };
+        let mut vfs = Self { root, mountlist, no_physical, no_packed, entries: Vec::new(), paks: Vec::new(), index: HashMap::new(), mounts: Vec::new(), shadowed: HashMap::new(), mesh_lod_catalogue: std::sync::OnceLock::new() };
         let mut files = BTreeMap::new();
         // Mount section order in Engine.dll: Bin, Physical, Packed. Within Packed the native
         // implementation registers directories before archives; loose sources have precedence.
@@ -211,6 +212,24 @@ impl GameVfs {
         vfs.index = vfs.entries.iter().enumerate().map(|(i, e)| (e.path.to_ascii_lowercase(), i)).collect();
         vfs.mounts = mounts;
         Ok(vfs)
+    }
+
+    /// Complete static L01 bounds with guarded mounted cache/resource prerequisites.
+    pub fn mesh_lods(&self, file: &str) -> Result<Option<crate::bounds::mesh_lod::MeshLods>, String> {
+        if !crate::bounds::mesh_lod::is_lod_name(file) { return Ok(None); }
+        let catalogue = self.mesh_catalogue()?.ok_or("mounted mesh LOD cache is missing")?;
+        catalogue.resolve(self, file).map(Some)
+    }
+
+    pub(crate) fn mesh_catalogue(&self) -> Result<Option<&std::sync::Arc<crate::bounds::mesh_lod::Catalogue>>, String> {
+        self.mesh_lod_catalogue
+            .get_or_init(|| {
+                crate::bounds::mesh_lod::Catalogue::load(self)
+                    .map(|catalogue| catalogue.map(std::sync::Arc::new))
+            })
+            .as_ref()
+            .map(Option::as_ref)
+            .map_err(Clone::clone)
     }
 
     /// Physical candidates for an existing or absent virtual file under active loose mounts.

@@ -9,7 +9,7 @@ use crate::{
     props::{ClassData, PropertyObject},
     strs::{Remap, StrWalk},
     tple::{TemplateSet, Tple},
-    value::{ObjectValue, Value},
+    value::{EnumDomain, ObjectValue, PropertyEdit, Value},
     vfs::{GameVfs, VfsError},
 };
 use serde::Deserialize;
@@ -25,6 +25,7 @@ pub mod dialog;
 pub mod effect;
 mod gameplay;
 mod gui;
+mod last_source;
 pub mod inventory;
 pub mod map;
 pub mod npc;
@@ -34,6 +35,17 @@ pub mod script_routine;
 pub mod skills;
 pub mod state_graph;
 pub mod water_zone;
+pub mod system_owner;
+pub mod clock;
+pub mod legacy_focus;
+pub mod collider;
+pub mod crate_physics;
+pub mod rigid_body;
+pub mod physics_scene;
+pub mod navigation;
+pub(crate) mod aizone;
+mod nav_target;
+pub(crate) mod navigation_save;
 pub use gameplay::{
     check_base_schema, check_lock_schema, interaction_script_names, inventory_scripts,
     lock_combination_count, state_graph_script_entities, state_graph_scripts,
@@ -171,6 +183,20 @@ impl Donor {
     pub fn class_name(&self) -> &str {
         self.entry.object.class(&self.strings)
     }
+
+    /// Edit an existing field on the donor. The recipient's policy still checks `Edit::Replace`.
+    pub fn set_property(
+        &mut self,
+        name: &str,
+        value: &Value,
+        domain: Option<&EnumDomain<'_>>,
+    ) -> Result<PropertyEdit> {
+        let mut strings = self.strings.to_vec();
+        let edit = self.entry.object.set_typed(&mut strings, name, value, domain)
+            .map_err(|error| error.to_string())?;
+        self.strings = strings.into();
+        Ok(edit)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -200,8 +226,38 @@ pub struct ResourceRef {
 pub trait Resources {
     fn resource(&mut self, reference: &ResourceRef) -> Result<String>;
     fn bounds(&mut self, scope: &str, name: &str) -> Result<Option<([f32; 6], String)>>;
+    fn mesh_lods(&mut self, _file: &str) -> Result<Option<bounds::mesh_lod::MeshLods>> { Ok(None) }
+    fn inline_mesh_bounds(&mut self, _file: &str) -> Result<Option<bounds::mesh_lod::InlineMeshBounds>> {
+        Ok(None)
+    }
+}
+struct BoundsResources<'a> {
+    resources: &'a mut dyn Resources,
+    mesh_guards: Vec<bounds::mesh_lod::Guard>,
+}
+impl bounds::Loader for BoundsResources<'_> {
+    fn load(&mut self, scope: &str, name: &str) -> Result<Option<([f32; 6], String)>> {
+        if scope == "data/common/meshes"
+            && let Some(mesh) = self.resources.inline_mesh_bounds(name)?
+        {
+            self.mesh_guards.push(mesh.guard);
+            return Ok(Some((mesh.local_box, mesh.path)));
+        }
+        self.resources.bounds(scope, name)
+    }
+    fn mesh_lods(&mut self, file: &str) -> Result<Option<bounds::mesh_lod::MeshLods>> {
+        self.resources.mesh_lods(file)
+    }
+}
+impl bounds::Loader for GameVfs {
+    fn load(&mut self, scope: &str, name: &str) -> Result<Option<([f32; 6], String)>> { Resources::bounds(self, scope, name) }
+    fn mesh_lods(&mut self, file: &str) -> Result<Option<bounds::mesh_lod::MeshLods>> { GameVfs::mesh_lods(self, file) }
 }
 impl Resources for GameVfs {
+    fn mesh_lods(&mut self, file: &str) -> Result<Option<bounds::mesh_lod::MeshLods>> { GameVfs::mesh_lods(self, file) }
+    fn inline_mesh_bounds(&mut self, file: &str) -> Result<Option<bounds::mesh_lod::InlineMeshBounds>> {
+        bounds::mesh_lod::InlineMeshBounds::read(self, file)
+    }
     fn resource(&mut self, reference: &ResourceRef) -> Result<String> {
         if reference.kind == ResourceKind::GuiBitmap {
             return gui::resolve(self, &reference.name);
@@ -212,7 +268,7 @@ impl Resources for GameVfs {
             .next()
             .unwrap_or(&reference.name);
         let names = match reference.kind {
-            ResourceKind::Mesh => vec![crate::resource::compiled_name(base, "_xmsh")],
+            ResourceKind::Mesh => vec![bounds::mesh_lod::compiled_mesh_name(base)],
             ResourceKind::Material => vec![asset_name(base, "_xmat")?],
             ResourceKind::ImageOrMaterial => {
                 match base
@@ -259,6 +315,11 @@ impl Resources for GameVfs {
         match self.find(scope, name) {
             Ok(entry) => {
                 let data = self.read(entry).map_err(|e| e.to_string())?;
+                if scope == "data/common/meshes" {
+                    let boundary = crate::resource::static_mesh_boundary(&data)
+                        .map_err(|err| format!("{}: {err}", entry.path))?;
+                    return Ok(Some((boundary, entry.path.clone())));
+                }
                 let b = crate::resource::boundary(&data)
                     .ok_or_else(|| format!("{}: missing/invalid resource boundary", entry.path))?;
                 if !bounds::valid_box(b) {
@@ -297,7 +358,7 @@ pub struct SetChange {
     pub before: Option<Vec<u8>>,
     pub after: Option<Vec<u8>>,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Report {
     pub changes: Vec<SetChange>,
     pub appended_strings: Vec<String>,
@@ -331,11 +392,20 @@ pub struct Report {
     effect_policy: Option<effect::SavePolicy>,
     map_policy: Option<map::SavePolicy>,
     projectile_policy: Option<projectile::SavePolicy>,
+    water_zone_policy: Option<water_zone::SavePolicy>,
+    clock_policy: Option<clock::SavePolicy>,
+    physics_scene_policy: Option<physics_scene::SavePolicy>,
+    collider_policy: Option<collider::SavePolicy>,
+    rigid_body_policy: Option<rigid_body::SavePolicy>,
+    navigation_policy: Option<navigation_save::SavePolicy>,
     /// Exact name -> target identity dependencies, preserved by the explicit name API.
     pub validated_name_references: BTreeMap<String, crate::references::Key>,
     pub bounds: Option<Bounds>,
-    /// An authored aggregate cannot be decomposed safely; its old extent may prevent shrinking.
+    /// A stored owner, ancestor, layer or context extent changes the final computed bounds.
     pub conservative_aggregate_bounds: bool,
+    /// The new union covers a previously distinguishable stored extent.
+    /// A later edit cannot recover that extent from the saved layer alone.
+    pub covered_aggregate_bounds: bool,
 }
 impl Report {
     pub fn added_item(&self) -> bool {
@@ -400,6 +470,9 @@ impl Plan {
         out: Option<&Path>,
     ) -> document::Result<document::Plan> {
         let mut plan = target.plan_from(&self.before, self.after.clone(), out)?;
+        if let Some(bounds) = &self.report.bounds {
+            for guard in &bounds.mesh_guards { plan.guard_mesh(guard.clone())?; }
+        }
         if let Some(guard) = &self.reference_guard {
             if !plan.is_installed() {
                 plan.stage_reference_document(self.reference_document.as_deref().ok_or("missing reference source document")?)?;
@@ -753,12 +826,17 @@ fn prepare(
     if gameplay::projectile(name) {
         projectile::check_projectile_schema(&entry.object, &donor.strings)?;
     }
+    if gameplay::clock(name) {
+        system_owner::check_system_owner_schema(&entry.object, &donor.strings)?;
+    }
+    if gameplay::physics_scene(name) { physics_scene::check_physics_scene_schema(&entry.object, &donor.strings)?; }
+    if gameplay::collider(name) { collider::check_collider_schema(&entry.object, &donor.strings)?; }
+    if gameplay::rigid_body(name) { rigid_body::check_rigid_body_schema(&entry.object,&donor.strings)?; }
+    if gameplay::water_zone(name) {
+        water_zone::check_water_zone_schema(&entry.object, &donor.strings)?;
+    }
     if !strings.starts_with(&donor.strings) {
-        let mut remap = if gameplay::combat(name) || gameplay::routine(name) || gameplay::effect(name) || gameplay::map(name) || gameplay::projectile(name) {
-            Remap::with_shared_prefix(strings, &donor.strings)
-        } else {
-            Remap::new(strings, &donor.strings)
-        };
+        let mut remap = Remap::with_shared_prefix(strings, &donor.strings);
         let mut f = |s: &mut StrRef| remap.remap(s);
         let mut walk = StrWalk::new(&donor.strings, &mut f);
         if let Some(class) = &mut entry.class {
@@ -782,6 +860,11 @@ fn prepare(
         validated_templates: BTreeSet::new(),
     };
     for property in &mut entry.object.body.as_mut().unwrap().props.list {
+        // WaterZone's runtime Emitter can be missing in stock. SavePolicy freezes it;
+        // changed EmitterTemplate is resolved separately by the mounted policy.
+        if gameplay::water_zone(name) {
+            continue;
+        }
         if gameplay::raw_references(name) {
             let sites = crate::strs::whole_value_layout(
                 strings,
@@ -1019,6 +1102,35 @@ fn checked_bounds_fields(entry: &Entry, strings: &[String]) -> Result<()> {
     Ok(())
 }
 
+fn rigid_body_request(edits: &[Edit], mounted: bool) -> Result<bool> {
+    let requested=edits.iter().any(|e| match e {
+        Edit::Add(d)|Edit::Replace(d)=>gameplay::rigid_body(d.class_name()),
+        Edit::Remove(c)=>gameplay::rigid_body(c),
+    });
+    if requested {
+        if edits.len()!=1 {return Err("rigid-body changes cannot be mixed with other set edits".into());}
+        if !matches!(edits[0],Edit::Replace(_)) {return Err("rigid-body adding/removing the set is refused".into());}
+        if !mounted {return Err("rigid-body edits require a full mounted project reference snapshot".into());}
+    }
+    Ok(requested)
+}
+
+fn collider_request(edits: &[Edit], template: bool, mounted: bool) -> Result<bool> {
+    let requested = edits.iter().any(|e| match e {
+        Edit::Add(d) | Edit::Replace(d) => gameplay::collider(d.class_name()),
+        Edit::Remove(c) => gameplay::collider(c),
+    });
+    if requested {
+        if template { return Err("collider template owners are read-only".into()); }
+        if edits.len() != 1 { return Err("collider changes cannot be mixed with other set edits".into()); }
+        if edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
+            return Err("collider adding/removing the set is refused".into());
+        }
+        if !mounted { return Err("collider edits require a full mounted project reference snapshot".into()); }
+    }
+    Ok(requested)
+}
+
 fn edit_entries(
     entries: &mut Vec<Entry>,
     strings: &mut Vec<String>,
@@ -1107,35 +1219,68 @@ fn edit_entries(
     if projectile_edit && edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
         return Err("gCProjectile2_PS: adding/removing the set is refused (R1)".into());
     }
+    let water_zone_edit = edits.iter().any(|edit| match edit {
+        Edit::Add(d) | Edit::Replace(d) => gameplay::water_zone(d.class_name()),
+        Edit::Remove(c) => gameplay::water_zone(c),
+    });
+    if water_zone_edit {
+        if template {
+            return Err("gCWaterZone_PS: template owners are refused (R1)".into());
+        }
+        if scope.index.is_none() {
+            return Err("gCWaterZone_PS edits require a mounted project reference snapshot".into());
+        }
+        if edits.len() != 1 {
+            return Err("gCWaterZone_PS changes cannot be mixed with other set edits".into());
+        }
+        if edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
+            return Err("gCWaterZone_PS: adding/removing the set is refused (R1)".into());
+        }
+    }
+    let clock_edit = edits.iter().any(|e| match e {
+        Edit::Add(d) | Edit::Replace(d) => gameplay::clock(d.class_name()),
+        Edit::Remove(c) => gameplay::clock(c),
+    });
+    if clock_edit {
+        if template { return Err("gCClock_PS: template owners are refused".into()); }
+        if edits.len() != 1 { return Err("gCClock_PS changes cannot be mixed with other set edits".into()); }
+        if edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
+            return Err("gCClock_PS: adding/removing the set is refused".into());
+        }
+        if scope.index.is_none() { return Err("gCClock_PS edits require a full mounted project reference snapshot".into()); }
+    }
+    let collider_edit = collider_request(edits, template, scope.index.is_some())?;
+    let physics_scene_edit = edits.iter().any(|e| match e {
+        Edit::Add(d) | Edit::Replace(d) => gameplay::physics_scene(d.class_name()),
+        Edit::Remove(c) => gameplay::physics_scene(c),
+    });
+    if physics_scene_edit {
+        if template { return Err("eCPhysicsScene_PS: template owners are refused".into()); }
+        if edits.len() != 1 { return Err("eCPhysicsScene_PS changes cannot be mixed with other set edits".into()); }
+        if edits.iter().any(|e| !matches!(e, Edit::Replace(_))) {
+            return Err("eCPhysicsScene_PS: adding/removing the set is refused".into());
+        }
+        if scope.index.is_none() { return Err("eCPhysicsScene_PS edits require a full mounted project reference snapshot".into()); }
+    }
+    let rigid_body_edit = rigid_body_request(edits,scope.index.is_some())?;
     let mut requested = BTreeSet::new();
-    let mut report = Report {
-        changes: Vec::new(),
-        appended_strings: Vec::new(),
-        resources: Vec::new(),
-        retained_resources: Vec::new(),
-        rebound_references: 0,
-        validated_entity_references: BTreeSet::new(),
-        validated_template_references: BTreeSet::new(),
-        required_item_templates: BTreeSet::new(),
-        removed_item: false,
-        required_state_graph_targets: BTreeSet::new(),
-        removed_state_graph: false,
-        removed_npc: false,
-        removed_dialog: false,
-        dialog_policy: None,
-        damage_door_policies: Vec::new(),
-        movement_policy: None,
-        combat_policy: None,
-        skills_policy: None,
-        party_policy: None,
-        routine_policy: None,
-        effect_policy: None,
-        map_policy: None,
-        projectile_policy: None,
-        validated_name_references: BTreeMap::new(),
-        bounds: None,
-        conservative_aggregate_bounds: false,
-    };
+    let mut report = Report::default();
+    if edits.iter().any(|edit| match edit {
+        Edit::Add(donor) | Edit::Replace(donor) => donor.class_name() == aizone::CLASS,
+        Edit::Remove(class) => class == aizone::CLASS,
+    }) {
+        return aizone::replace(
+            entries, strings, &before_names, edits, template, scope.index.is_some(), report,
+        );
+    }
+    if edits.iter().any(|edit| match edit {
+        Edit::Add(donor) | Edit::Replace(donor) => donor.class_name() == nav_target::CLASS,
+        Edit::Remove(class) => class == nav_target::CLASS,
+    }) {
+        return nav_target::replace(
+            entries, strings, &before_names, edits, owner, !template && scope.index.is_some(), report,
+        );
+    }
     let mut bounds_change = false;
     for edit in edits {
         let name = match edit {
@@ -1207,6 +1352,15 @@ fn edit_entries(
             if name == map::CLASS {
                 map::check_map_schema(&entries[i].object, strings)?;
             }
+            if gameplay::clock(name) {
+                system_owner::check_system_owner_schema(&entries[i].object, strings)?;
+            }
+            if gameplay::physics_scene(name) { physics_scene::check_physics_scene_schema(&entries[i].object, strings)?; }
+            if gameplay::collider(name) {collider::check_collider_schema(&entries[i].object, strings)?;}
+            if gameplay::rigid_body(name) {rigid_body::check_rigid_body_schema(&entries[i].object,strings)?;}
+            if gameplay::water_zone(name) {
+                water_zone::check_water_zone_schema(&entries[i].object, strings)?;
+            }
             if gameplay::projectile(name) {
                 projectile::check_projectile_schema(&entries[i].object, strings)?;
             }
@@ -1256,6 +1410,15 @@ fn edit_entries(
             });
         }
     }
+    if clock_edit {
+        let before = before_entries.iter().find(|e| gameplay::clock(e.object.class(strings)));
+        report.clock_policy = Some(clock::SavePolicy::new(before, entries, strings, template)?);
+    }
+    if physics_scene_edit {
+        report.physics_scene_policy = Some(physics_scene::SavePolicy::new(&before_entries, entries, strings)?);
+    }
+    if collider_edit {report.collider_policy=Some(collider::SavePolicy::new(&before_entries,entries,strings,template)?);}
+    if rigid_body_edit {report.rigid_body_policy=Some(rigid_body::SavePolicy::new(&before_entries,entries,strings,template)?);}
     let after_names = validate_entries(entries, strings)?;
     if !report.changes.is_empty() {
         let leaf_only = report
@@ -1278,6 +1441,11 @@ fn edit_entries(
         let info_only = only(|c| c == map::INFO_CLASS);
         let map_only = only(|c| c == map::CLASS);
         let projectile_only = only(gameplay::projectile);
+        let water_zone_only = only(gameplay::water_zone);
+        let clock_only = only(gameplay::clock);
+        let physics_scene_only = only(gameplay::physics_scene);
+        let collider_only = only(gameplay::collider);
+        let rigid_body_only = only(gameplay::rigid_body);
         for name in before_names.keys().chain(after_names.keys()) {
             if !peer(name)
                 && !(leaf_only && (gameplay_class(name) || gameplay::retained_peer(name)))
@@ -1297,6 +1465,10 @@ fn edit_entries(
                 && !(info_only && map::INFO_PEERS.contains(&name.as_str()))
                 && !(map_only && map::MAP_PEERS.contains(&name.as_str()))
                 && !(projectile_only && projectile::PEERS.contains(&name.as_str()))
+                && !(water_zone_only && water_zone::PEERS.contains(&name.as_str()))
+                && !(clock_only && clock::PEERS.contains(&name.as_str()))
+                && !(physics_scene_only && clock::PEERS.contains(&name.as_str()))
+                && !collider_only && !rigid_body_only
             {
                 return Err(format!(
                     "{name}: owner gameplay/physics/navigation dependencies are not reviewed"
@@ -1307,7 +1479,7 @@ fn edit_entries(
             let changed: Vec<_> = report.changes.iter().map(|c| c.class_name.as_str()).collect();
             // Damage includes projectile/system owners without Interaction. Most Doors have
             // no Interaction either. Use their own policy, not unrelated Item/NPC rules.
-            if !only(gameplay::damage_door) && !movement_only && !combat_only && !skills_only && !party_only && !routine_only && !effect_only && !info_only && !map_only && !projectile_only {
+            if !only(gameplay::damage_door) && !movement_only && !combat_only && !skills_only && !party_only && !routine_only && !effect_only && !info_only && !map_only && !projectile_only && !water_zone_only && !clock_only && !collider_only && !rigid_body_only && !physics_scene_only {
                 gameplay::validate_owner(entries, strings, &changed)?;
             }
             if combat_only {
@@ -1341,6 +1513,11 @@ fn edit_entries(
                 let index = scope.index.ok_or("MapInfo/Map edits require a mounted project reference snapshot")?;
                 let before = before_entries.iter().find(|e| e.object.class(strings) == class);
                 report.map_policy = Some(map::SavePolicy::new(class, before, entries, strings, template, index.loc_catalogue()?)?);
+            }
+            if water_zone_only {
+                let index = scope.index.ok_or("gCWaterZone_PS edits require a mounted project reference snapshot")?;
+                let before = before_entries.iter().find(|e| gameplay::water_zone(e.object.class(strings)));
+                report.water_zone_policy = Some(water_zone::SavePolicy::new(before, entries, strings, template, index)?);
             }
             if changed.iter().any(|c| gameplay::projectile(c)) {
                 if !projectile_only {
@@ -1380,7 +1557,14 @@ fn edit_entries(
             for entry in &before_entries {
                 let name = entry.object.class(strings);
                 if !requested.contains(name) {
-                    validate_object(&entry.object, strings)?;
+                    if collider_only || rigid_body_only {
+                        // Only retained frames: no peer remap, geometry or presence operation.
+                        // The reviewed signature and before/after equality are checked by its policy.
+                    } else if clock_only || physics_scene_only {
+                        clock::validate_retained_peer(entry, strings)?;
+                    } else {
+                        validate_object(&entry.object, strings)?;
+                    }
                     let after = entries
                         .iter()
                         .find(|e| e.object.class(strings) == name)
@@ -1446,13 +1630,29 @@ fn edit_entries(
                 checked_bounds_fields(entry, strings)?;
             }
             let objects: Vec<_> = entries.iter().map(|e| &e.object).collect();
-            let b = bounds::object_bounds(&objects, strings, |scope, name| {
-                resources.bounds(scope, name)
-            })?;
-            if b.approximate {
-                return Err("property-set edit needs exact bounds; missing/dynamic resources or default-box fallback".into());
+            let mut loader = BoundsResources {
+                resources,
+                mesh_guards: Vec::new(),
+            };
+            let mut b = bounds::object_bounds_with_loader(&objects, strings, &mut loader)?;
+            b.mesh_guards.extend(loader.mesh_guards);
+            match b.coverage {
+                bounds::BoundaryCoverage::Incomplete => {
+                    return Err("property-set edit needs exact bounds; unresolved contributions".into());
+                }
+                bounds::BoundaryCoverage::Empty => {
+                    if template || scope.index.is_none()
+                        || !last_source::is_mesh_removal(edits, &before_names)
+                    {
+                        return Err(last_source::UNSUPPORTED.into());
+                    }
+                    report.bounds = Some(b);
+                }
+                bounds::BoundaryCoverage::OriginOnly => {
+                    return Err("property-set edit needs an independently reviewed exact bounds rule for a zero-point-only result".into());
+                }
+                bounds::BoundaryCoverage::Complete => report.bounds = Some(b),
             }
-            report.bounds = Some(b);
         }
     }
     report.appended_strings = strings[before_table..].to_vec();
@@ -1514,9 +1714,16 @@ fn plan_layer_checked(
     resources: &mut dyn Resources,
     project: Option<(&crate::references::Index, &str, bool)>,
 ) -> Result<Plan> {
+    let collider_edit = collider_request(edits, false, project.is_some())?;
+    let rigid_body_edit=rigid_body_request(edits,project.is_some())?;
+    let frozen_physics=collider_edit||rigid_body_edit;
     let context = layer.context().ok_or("layer has no dynamic context")?;
     context.checked_subtree(entity)?;
     let owner = context.entities[entity].id;
+    // The strict collider schema contains only enums/bools and frozen nested shape wire,
+    // with no entity/template GUID fields to rebind. Keep the mounted source/creator guards,
+    // but avoid rebuilding world-wide GUID sets for every flag-only replacement. All
+    // other requests involving collider refuse before donor reference resolution.
     let mut known: BTreeSet<_> = context.entities.iter().map(|e| e.id.guid).collect();
     if known.len() != context.entities.len() {
         return Err("duplicate entity GUIDs in layer".into());
@@ -1529,10 +1736,13 @@ fn plan_layer_checked(
                 guid,
             })?;
         }
-        known = references.unique_entity_guids().collect();
+        if !frozen_physics {
+            known = references.unique_entity_guids().collect();
+        }
     }
     let templates: Option<BTreeSet<_>> =
-        project.map(|(references, _, _)| references.unique_template_guids().collect());
+        project.filter(|_| !frozen_physics)
+            .map(|(references, _, _)| references.unique_template_guids().collect());
     let mut after = layer.clone();
     let mut entries = layer_entries(&context.entities[entity].property_sets);
     let mut report = edit_entries(
@@ -1607,7 +1817,7 @@ fn plan_layer_checked(
         }
         changed.unknown_b3 = 1;
     }
-    if let Some(b) = &report.bounds {
+    if let Some(b) = &mut report.bounds {
         if changed.unknown_b3 > 1 {
             return Err("noncanonical entity geometry flag".into());
         }
@@ -1617,11 +1827,16 @@ fn plan_layer_checked(
                 .iter()
                 .map(|e| e.object.class(after.strings())),
         );
-        report.conservative_aggregate_bounds =
-            after
-                .context_mut()
-                .unwrap()
-                .replace_entity_bounds(entity, changed, b.local_box)?;
+        let world_node = if matches!(b.coverage, bounds::BoundaryCoverage::Empty) {
+            Some(last_source::prepare(context, entity, layer.strings(), b)?)
+        } else {
+            None
+        };
+        let context = after.context_mut().unwrap();
+        let aggregate =
+            context.replace_entity_bounds(entity, changed, b.local_box, world_node)?;
+        report.conservative_aggregate_bounds = aggregate.retains_extra_extent;
+        report.covered_aggregate_bounds = aggregate.covers_extra_extent;
     } else {
         after.context_mut().unwrap().entities[entity] = changed;
     }
@@ -1683,6 +1898,9 @@ fn semantic_guard(
         namespace: if template { Namespace::Template } else { Namespace::Entity },
         guid: owner,
     };
+    if report.bounds.as_ref().is_some_and(|b| matches!(b.coverage, bounds::BoundaryCoverage::Empty)) {
+        guard.require_last_source_removal(index, owner_key)?;
+    }
     if let Some(policy) = &report.movement_policy {
         guard.require_movement_policy(index, owner_key, policy.clone())?;
     }
@@ -1703,6 +1921,20 @@ fn semantic_guard(
     }
     if let Some(policy) = &report.map_policy {
         guard.require_map_policy(index, owner_key, policy.clone())?;
+    }
+    if let Some(policy) = &report.clock_policy {
+        guard.require_clock_policy(index, owner_key, policy.clone())?;
+    }
+    if let Some(policy) = &report.navigation_policy {
+        guard.require_navigation_policy(index, owner_key, policy.clone())?;
+    }
+    if let Some(policy) = &report.physics_scene_policy {
+        guard.require_physics_scene_policy(index, owner_key, policy.clone())?;
+    }
+    if let Some(policy)=&report.collider_policy {guard.require_collider_policy(index,owner_key,policy.clone())?;}
+    if let Some(policy)=&report.rigid_body_policy {guard.require_rigid_body_policy(index,owner_key,policy.clone())?;}
+    if let Some(policy) = &report.water_zone_policy {
+        guard.require_water_zone_policy(index, owner_key, policy.clone())?;
     }
     if let Some(policy) = &report.projectile_policy {
         guard.require_projectile_policy(index, owner_key, policy.clone())?;
@@ -1772,12 +2004,63 @@ pub fn plan_template_with_name_dependencies(
     plan_template_checked(template, edits, resources, Some((references, document)))
 }
 
+/// Plan a mounted template edit as one document write. Use `Donor::set_property` with
+/// `Edit::Replace` for a typed value edit. A rename changes the registered entity name in place.
+/// The full project snapshot binds the source, dependencies and final transaction.
+pub fn plan_template_edit(
+    vfs: &mut GameVfs,
+    references: &crate::references::Index,
+    document: &str,
+    new_name: Option<&str>,
+    edits: &[Edit],
+    out: Option<&Path>,
+) -> document::Result<document::Plan> {
+    references.verify_registry_scope(vfs)?;
+    let entry = vfs.find("data/common/templates", document)?.clone();
+    let before = vfs.read(&entry)?;
+    let original = Tple::read(&before)?;
+    let owner = original.template().ok_or("edit requires an ordinary template")?;
+    let mut plan = if edits.is_empty() {
+        Plan {
+            kind: Kind::Template,
+            before: before.clone(),
+            after: before.clone(),
+            report: Report::default(),
+            reference_guard: Some(references.save_guard(&BTreeSet::new())?),
+            reference_document: Some(entry.path.clone()),
+        }
+    } else {
+        plan_template_with_name_dependencies(&original, edits, vfs, references, &entry.path)?
+    };
+    let mut renamed = None;
+    if let Some(name) = new_name {
+        let mut after = Tple::read(plan.after_bytes())?;
+        if after.set_entity_name(name)? {
+            renamed = Some(name);
+            plan.after = after.write();
+        }
+    }
+    if plan.after == before {
+        return Err("template edit makes no changes".into());
+    }
+    plan.reference_guard.as_mut().ok_or("missing mounted template reference guard")?
+        .require_template_edit(references, &entry.path, owner.id.guid, renamed)?;
+    let target = document::Target::mounted(vfs, &entry, &before)?;
+    let save = plan.save_plan(&target, out)?;
+    if save.is_installed() && save.files()[0].path != document::resolve_path(&entry.loose)? {
+        return Err("template edit must use its mounted destination or standalone staging".into());
+    }
+    Ok(save)
+}
+
 fn plan_template_checked(
     template: &Tple,
     edits: &[Edit],
     resources: &mut dyn Resources,
     project: Option<(&crate::references::Index, &str)>,
 ) -> Result<Plan> {
+    collider_request(edits, true, project.is_some())?;
+    let rigid_body_edit=rigid_body_request(edits,project.is_some())?;
     let entity = template
         .template()
         .ok_or("property-set edits require an ordinary two-entity template")?;
@@ -1793,10 +2076,10 @@ fn plan_template_checked(
                 guid,
             })?;
         }
-        known.extend(references.unique_entity_guids());
+        if !rigid_body_edit {known.extend(references.unique_entity_guids());}
     }
     let templates: Option<BTreeSet<_>> =
-        project.map(|(references, _)| references.unique_template_guids().collect());
+        project.filter(|_| !rigid_body_edit).map(|(references, _)| references.unique_template_guids().collect());
     let mut after = template.clone();
     let mut entries = template_entries(&entity.sets);
     let report = edit_entries(

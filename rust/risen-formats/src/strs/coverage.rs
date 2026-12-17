@@ -2,6 +2,8 @@
 //! Knowing the references does not authorize copying/rebinding baked geometry; identity-preserving
 //! transfers of a reviewed subset use these layouts through `StrWalk::for_transfer`.
 use super::*;
+use std::collections::BTreeMap;
+use std::ops::Range;
 type Result<T> = std::result::Result<T, String>;
 
 pub(crate) fn class_reference_layout(
@@ -11,6 +13,66 @@ pub(crate) fn class_reference_layout(
     data: &[u8],
 ) -> Result<Vec<LayoutSite>> {
     layout_at(strings, class, props, data, 0)
+}
+
+/// Locate each complete portal record in the shared room/occluder wire layout.
+pub(crate) fn spatial_portal_records(
+    strings: &[String],
+    class: &str,
+    data: &[u8],
+) -> Result<(u32, Vec<Range<usize>>)> {
+    let mut layout = Layout {
+        r: Reader::new(data), strings, sites: Vec::new(), depth: 0, cached_boundary: None,
+    };
+    layout.spatial_cell_prefix(class)?;
+    let mut records = Vec::new();
+    let version = layout.cell(|range| records.push(range))?;
+    if layout.r.remaining() != 0 {
+        return Err(format!("{} bytes left", layout.r.remaining()));
+    }
+    Ok((version, records))
+}
+
+/// Capture a serialized cache only while validating its complete reference frame.
+/// This does not authorize copying or establish a loaded/rebuilt runtime boundary.
+pub(crate) fn class_cached_boundary(strings: &[String], class: &str, data: &[u8]) -> Result<Option<[f32;6]>> {
+    if !matches!(class,"eCLightStreaks_PS"|"eCVegetation_PS") {
+        return Err("unreviewed boundary cache class".into());
+    }
+    let mut scan=Layout {r:Reader::new(data),strings,sites:vec![],depth:0,cached_boundary:None};
+    scan.class(class)?;
+    if scan.r.remaining()!=0 {return Err(format!("{} bytes left",scan.r.remaining()));}
+    Ok(scan.cached_boundary)
+}
+
+pub(crate) fn visit_streak_polygon_vertices(
+    strings: &[String],
+    data: &[u8],
+    mut visit: impl FnMut([f32; 3]) -> Result<()>,
+) -> Result<()> {
+    let mut scan = Layout { r: Reader::new(data), strings, sites: Vec::new(), depth: 0, cached_boundary: None };
+    scan.light_streaks(Some(&mut visit))?;
+    if scan.r.remaining() != 0 {
+        return Err(format!("{} bytes left", scan.r.remaining()));
+    }
+    Ok(())
+}
+
+pub(crate) struct VegetationGrid {
+    pub version: u16,
+    pub node_dimension: f32,
+    pub nodes: BTreeMap<u32, [f32; 6]>,
+    pub stored_boundary: Option<[f32; 6]>,
+}
+
+pub(crate) fn vegetation_grid(strings: &[String], data: &[u8]) -> Result<VegetationGrid> {
+    let mut scan = Layout { r: Reader::new(data), strings, sites: Vec::new(), depth: 0, cached_boundary: None };
+    let mut nodes = BTreeMap::new();
+    let (version, node_dimension) = scan.vegetation(Some(&mut nodes))?;
+    if scan.r.remaining() != 0 {
+        return Err(format!("{} bytes left", scan.r.remaining()));
+    }
+    Ok(VegetationGrid { version, node_dimension, nodes, stored_boundary: scan.cached_boundary })
 }
 
 fn layout_at(
@@ -31,6 +93,7 @@ fn layout_at(
         strings,
         sites: vec![],
         depth,
+        cached_boundary: None,
     };
     scan.class(class)?;
     if scan.r.remaining() != 0 {
@@ -44,6 +107,7 @@ struct Layout<'a> {
     strings: &'a [String],
     sites: Vec<LayoutSite>,
     depth: usize,
+    cached_boundary: Option<[f32;6]>,
 }
 impl Layout<'_> {
     fn u8(&mut self) -> Result<u8> {
@@ -81,20 +145,25 @@ impl Layout<'_> {
         Ok(n)
     }
     fn array(&mut self, stride: usize) -> Result<()> {
+        let n = self.array_count(stride)?;
+        self.skip(n * stride)
+    }
+    fn array_count(&mut self, stride: usize) -> Result<usize> {
         if self.u8()? != 1 {
             return Err("unreviewed array header".into());
         }
-        let n = self.count(stride)?;
-        self.skip(n * stride)
+        self.count(stride)
     }
     fn value(&mut self, ty: &str) -> Result<()> {
         value_sites(self.strings, ty, &mut self.r, &mut self.sites)
     }
     fn class(&mut self, class: &str) -> Result<()> {
         match class {
-            "eCPortalRoom_PS" => self.room(),
-            "eCOccluder_PS" => self.occluder(),
-            "eCVegetation_PS" => self.vegetation(),
+            "eCPortalRoom_PS" | "eCOccluder_PS" => {
+                self.spatial_cell_prefix(class)?;
+                self.cell(|_| {}).map(|_| ())
+            }
+            "eCVegetation_PS" => self.vegetation(None).map(|_| ()),
             "eCVegetation_Mesh" => self.vegetation_mesh(),
             "eCSpeedTreeBBMesh_PS" => {
                 self.version16(&[1])?;
@@ -116,15 +185,7 @@ impl Layout<'_> {
                 }
                 Ok(())
             }
-            "eCLightStreaks_PS" => {
-                self.version16(&[1])?;
-                let n = self.count(29)?;
-                for _ in 0..n {
-                    self.skip(24)?;
-                    self.array(12)?;
-                }
-                self.skip(24)
-            }
+            "eCLightStreaks_PS" => self.light_streaks(None),
             "eCParticle_PS" => {
                 let v = self.version16(&[2, 3])?;
                 for stride in [8, 16, 16, 20, 16] {
@@ -208,7 +269,7 @@ impl Layout<'_> {
         } // older native versions recompute area
         Ok(())
     }
-    fn cell(&mut self) -> Result<()> {
+    fn cell(&mut self, mut record: impl FnMut(Range<usize>)) -> Result<u32> {
         let v = self.u32()?;
         if !matches!(v, 2..=4) {
             return Err(format!("unreviewed portal cell version {v}"));
@@ -218,11 +279,22 @@ impl Layout<'_> {
         }
         let n = self.count(65)?;
         for _ in 0..n {
+            let start = self.r.pos();
             self.portal()?;
+            record(start..self.r.pos());
         }
-        Ok(())
+        Ok(v)
     }
-    fn room(&mut self) -> Result<()> {
+
+    fn spatial_cell_prefix(&mut self, class: &str) -> Result<()> {
+        match class {
+            "eCPortalRoom_PS" => self.room_cell_prefix(),
+            "eCOccluder_PS" => self.occluder_cell_prefix(),
+            _ => Err("unreviewed spatial portal class".into()),
+        }
+    }
+
+    fn room_cell_prefix(&mut self) -> Result<()> {
         let version = self.u32()?;
         if !matches!(version, 3 | 4) {
             return Err(format!("unreviewed portal room version {version}"));
@@ -241,9 +313,9 @@ impl Layout<'_> {
             let n = self.u16()? as usize;
             self.skip(n * 2)?;
         }
-        self.cell()
+        Ok(())
     }
-    fn occluder(&mut self) -> Result<()> {
+    fn occluder_cell_prefix(&mut self) -> Result<()> {
         let version = self.u32()?;
         match version {
             2 | 3 => {
@@ -255,8 +327,7 @@ impl Layout<'_> {
                 }
                 self.array(12)?;
                 self.array(44)?;
-                self.array(if version == 2 { 16 } else { 20 })?;
-                self.cell()
+                self.array(if version == 2 { 16 } else { 20 })
             }
             _ => Err(format!("unreviewed occluder version {version}")),
         }
@@ -290,6 +361,23 @@ impl Layout<'_> {
             .extend(sites.into_iter().map(|s| s.shifted(start + raw_at)));
         Ok(())
     }
+    fn light_streaks(&mut self, mut visit: Option<&mut dyn FnMut([f32; 3]) -> Result<()>>) -> Result<()> {
+        self.version16(&[1])?;
+        let polygons = self.count(29)?;
+        for _ in 0..polygons {
+            self.skip(24)?;
+            let vertices = self.array_count(12)?;
+            if let Some(visit) = &mut visit {
+                for _ in 0..vertices {
+                    visit(self.r.f32s::<3>().map_err(|e| e.msg)?)?;
+                }
+            } else {
+                self.skip(vertices * 12)?;
+            }
+        }
+        self.cached_boundary = Some(self.r.f32s::<6>().map_err(|e| e.msg)?);
+        Ok(())
+    }
     fn vegetation_mesh(&mut self) -> Result<()> {
         let v = self.version16(&[2, 3])?;
         self.skip(12)?; // mesh number and date
@@ -302,7 +390,7 @@ impl Layout<'_> {
         }
         Ok(())
     }
-    fn vegetation(&mut self) -> Result<()> {
+    fn vegetation(&mut self, mut v1_nodes: Option<&mut BTreeMap<u32, [f32; 6]>>) -> Result<(u16, f32)> {
         self.version16(&[3])?;
         if self.u8()? != 1 {
             return Err("unreviewed vegetation names header".into());
@@ -318,18 +406,46 @@ impl Layout<'_> {
             self.object()?;
         }
         let grid = self.version16(&[1, 2])?;
-        self.skip(20)?; // node dimension and integer rect
+        let node_dimension = self.r.f32().map_err(|e| e.msg)?;
+        let slots = if v1_nodes.is_some() {
+            Some(vegetation_grid_slots(&mut self.r)?)
+        } else {
+            self.skip(16)?; // integer rect
+            None
+        };
         let n = self.count(34)?;
         for _ in 0..n {
-            self.skip(4)?; // integer grid-cell key
+            let slot = self.u32()?;
             self.version16(&[1])?;
-            self.skip(24)?;
+            if slots.is_some_and(|slots| slot >= slots) {
+                return Err("Vegetation node index outside grid".into());
+            }
+            if let (1, Some(nodes)) = (grid, &mut v1_nodes) {
+                // The reader reuses an occupied slot and overwrites the node's box.
+                nodes.insert(slot, self.r.f32s::<6>().map_err(|e| e.msg)?);
+            } else {
+                self.skip(24)?;
+            }
             let n = self.count(44)?;
             self.skip(n * 44)?;
         }
         if grid > 1 {
-            self.skip(24)?;
+            self.cached_boundary=Some(self.r.f32s::<6>().map_err(|e|e.msg)?);
         }
-        Ok(())
+        Ok((grid, node_dimension))
     }
+}
+
+fn vegetation_grid_slots(reader: &mut Reader<'_>) -> Result<u32> {
+    let mut read = || reader.i32().map_err(|e| e.msg);
+    let [left, top, right, bottom] = [read()?, read()?, read()?, read()?];
+    if left > right || top > bottom {
+        return Ok(0);
+    }
+    let width = right.checked_sub(left).ok_or("Vegetation grid width overflows")?;
+    let height = bottom.checked_sub(top).ok_or("Vegetation grid height overflows")?;
+    let slots = width.checked_mul(height).ok_or("Vegetation grid slot count overflows")? as u32;
+    // ResizeGrid passes the byte size for the pointer array as a 32-bit value.
+    (slots + 4).checked_mul(8).ok_or("Vegetation grid allocation size overflows")?;
+    Ok(slots)
 }

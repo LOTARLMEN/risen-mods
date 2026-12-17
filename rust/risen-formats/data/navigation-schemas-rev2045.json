@@ -1,0 +1,744 @@
+{
+  "version": 1,
+  "module_sha256": {
+    "Game.dll": "63d7c9a6df9dc69d9fe3f768dff840adcf8f402d32cd20326b647abf9e239fd3"
+  },
+  "classes": {
+    "gCAIHelper_FreePoint_PS": {
+      "type_id": 27,
+      "raw_len": 2,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 1,
+          "fields": [
+            [
+              "NavTestResult",
+              "bTPropertyContainer<enum gENavTestResult>"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCAIHelper_Label_PS": {
+      "type_id": 26,
+      "raw_len": 2,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 1,
+          "fields": []
+        }
+      ]
+    },
+    "gCAIZone_PS": {
+      "type_id": 74,
+      "raw_len": 2,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 1,
+          "fields": [
+            [
+              "Guild",
+              "bTPropertyContainer<enum gEGuild>"
+            ],
+            [
+              "Group",
+              "bCString"
+            ],
+            [
+              "SecurityLevelFunc",
+              "eCScriptProxyScript"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCAnchor_PS": {
+      "type_id": 65,
+      "raw_len": 2,
+      "schemas": [
+        {
+          "class_version": 2,
+          "wire_version": 2,
+          "fields": [
+            [
+              "AnchorType",
+              "bTPropertyContainer<enum gEAnchorType>"
+            ],
+            [
+              "MaxUsers",
+              "long"
+            ],
+            [
+              "PatrolIndex",
+              "long"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCArena_PS": {
+      "type_id": 50,
+      "raw_len": 2,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 1,
+          "fields": [
+            [
+              "Status",
+              "bTPropertyContainer<enum gEArenaStatus>"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCCollisionCircle_PS": {
+      "type_id": 7,
+      "raw_len": 10,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 40,
+          "fields": [
+            [
+              "EnabledAsObstacle",
+              "bool"
+            ],
+            [
+              "CircleCount",
+              "long"
+            ],
+            [
+              "DefaultRadius",
+              "float"
+            ],
+            [
+              "Offset",
+              "bTValArray<class bCVector>"
+            ],
+            [
+              "Radius",
+              "bTValArray<float>"
+            ],
+            [
+              "Type",
+              "bTPropertyContainer<enum gENavObstacleType>"
+            ],
+            [
+              "ZoneEntityProxies",
+              "bTObjArray<class eCEntityProxy>"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCDynamicCollisionCircle_PS": {
+      "type_id": 6,
+      "raw_len": 2,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 37,
+          "fields": [
+            [
+              "Radius",
+              "float"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCNavHelper_PS": {
+      "type_id": 12,
+      "raw_len": 2,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 38,
+          "fields": [
+            [
+              "LinkedToEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LinkedToSecondEntityProxy",
+              "eCEntityProxy"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCNavOffset_PS": {
+      "type_id": 49,
+      "raw_len": 2,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 1,
+          "fields": [
+            [
+              "OffsetCircle",
+              "bool"
+            ],
+            [
+              "OffsetPose",
+              "bTValArray<class bCMotion>"
+            ],
+            [
+              "AniDirection",
+              "bTValArray<enum gEDirection>"
+            ],
+            [
+              "NavTestResult",
+              "bTPropertyContainer<enum gENavTestResult>"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCNavPath_PS": {
+      "type_id": 10,
+      "raw_len": 10,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 42,
+          "fields": [
+            [
+              "Point",
+              "bTValArray<class bCVector>"
+            ],
+            [
+              "Radius",
+              "bTValArray<float>"
+            ],
+            [
+              "UnlimitedHeight",
+              "bool"
+            ],
+            [
+              "ZoneAEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "ZoneBEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "ZoneAIntersectionMargin1",
+              "bCVector"
+            ],
+            [
+              "ZoneAIntersectionMargin2",
+              "bCVector"
+            ],
+            [
+              "ZoneAIntersectionCenter",
+              "bCVector"
+            ],
+            [
+              "ZoneBIntersectionMargin1",
+              "bCVector"
+            ],
+            [
+              "ZoneBIntersectionMargin2",
+              "bCVector"
+            ],
+            [
+              "ZoneBIntersectionCenter",
+              "bCVector"
+            ],
+            [
+              "CostFactor",
+              "float"
+            ],
+            [
+              "TopToleranz",
+              "float"
+            ],
+            [
+              "BottomToleranz",
+              "float"
+            ],
+            [
+              "LinkInnerArea",
+              "bool"
+            ],
+            [
+              "LinkInnerTopArea",
+              "bool"
+            ],
+            [
+              "LinkInnerBottomArea",
+              "bool"
+            ],
+            [
+              "NavTestResult",
+              "bTPropertyContainer<enum gENavTestResult>"
+            ]
+          ]
+        },
+        {
+          "class_version": 1,
+          "wire_version": 43,
+          "fields": [
+            [
+              "Point",
+              "bTValArray<class bCVector>"
+            ],
+            [
+              "Radius",
+              "bTValArray<float>"
+            ],
+            [
+              "UnlimitedHeight",
+              "bool"
+            ],
+            [
+              "OnlyPlayerAsTarget",
+              "bool"
+            ],
+            [
+              "ZoneAEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "ZoneBEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "ZoneAIntersectionMargin1",
+              "bCVector"
+            ],
+            [
+              "ZoneAIntersectionMargin2",
+              "bCVector"
+            ],
+            [
+              "ZoneAIntersectionCenter",
+              "bCVector"
+            ],
+            [
+              "ZoneBIntersectionMargin1",
+              "bCVector"
+            ],
+            [
+              "ZoneBIntersectionMargin2",
+              "bCVector"
+            ],
+            [
+              "ZoneBIntersectionCenter",
+              "bCVector"
+            ],
+            [
+              "CostFactor",
+              "float"
+            ],
+            [
+              "TopToleranz",
+              "float"
+            ],
+            [
+              "BottomToleranz",
+              "float"
+            ],
+            [
+              "LinkInnerArea",
+              "bool"
+            ],
+            [
+              "LinkInnerTopArea",
+              "bool"
+            ],
+            [
+              "LinkInnerBottomArea",
+              "bool"
+            ],
+            [
+              "NavTestResult",
+              "bTPropertyContainer<enum gENavTestResult>"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCNavZone_PS": {
+      "type_id": 8,
+      "raw_len": 10,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 43,
+          "fields": [
+            [
+              "Point",
+              "bTValArray<class bCVector>"
+            ],
+            [
+              "Radius",
+              "float"
+            ],
+            [
+              "RadiusOffset",
+              "bCVector"
+            ],
+            [
+              "ZoneIsCCW",
+              "bool"
+            ],
+            [
+              "CostFactor",
+              "float"
+            ],
+            [
+              "TopToleranz",
+              "float"
+            ],
+            [
+              "BottomToleranz",
+              "float"
+            ],
+            [
+              "LinkInnerArea",
+              "bool"
+            ],
+            [
+              "LinkInnerTopArea",
+              "bool"
+            ],
+            [
+              "LinkInnerBottomArea",
+              "bool"
+            ],
+            [
+              "NavTestResult",
+              "bTPropertyContainer<enum gENavTestResult>"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCNavigation_PS": {
+      "type_id": 5,
+      "raw_len": 2,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 38,
+          "fields": [
+            [
+              "StartPosition",
+              "bCVector"
+            ],
+            [
+              "CurrentRoutine",
+              "long"
+            ],
+            [
+              "Routines",
+              "bTObjArray<struct gCNavigation_PS::gSRoutine>"
+            ],
+            [
+              "CurrentDestinationPointProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "CurrentZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastUseableNavigationPosition",
+              "bCVector"
+            ],
+            [
+              "LastUseableNavigationZoneProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastUseableNavigationZoneIsPath",
+              "bool"
+            ],
+            [
+              "Trail",
+              "bTObjArray<class bCMotion>"
+            ],
+            [
+              "GuideWalkMode",
+              "bTPropertyContainer<enum gEWalkMode>"
+            ]
+          ]
+        },
+        {
+          "class_version": 38,
+          "wire_version": 38,
+          "fields": [
+            [
+              "OnEnterWater",
+              "eCScriptProxyScript"
+            ],
+            [
+              "OnLeaveWater",
+              "eCScriptProxyScript"
+            ],
+            [
+              "OnWater",
+              "eCScriptProxyScript"
+            ],
+            [
+              "StartPosition",
+              "bCVector"
+            ],
+            [
+              "CurrentRoutine",
+              "long"
+            ],
+            [
+              "Routines",
+              "bTObjArray<struct gCNavigation_PS::gSRoutine>"
+            ],
+            [
+              "CurrentDestinationPointProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "CurrentZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastUseableNavigationPosition",
+              "bCVector"
+            ],
+            [
+              "LastUseableNavigationZoneProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastUseableNavigationZoneIsPath",
+              "bool"
+            ],
+            [
+              "Trail",
+              "bTObjArray<class bCMotion>"
+            ],
+            [
+              "GuideWalkMode",
+              "bTPropertyContainer<enum gEWalkMode>"
+            ]
+          ]
+        },
+        {
+          "class_version": 39,
+          "wire_version": 39,
+          "fields": [
+            [
+              "OnEnterWater",
+              "eCScriptProxyScript"
+            ],
+            [
+              "OnLeaveWater",
+              "eCScriptProxyScript"
+            ],
+            [
+              "OnWater",
+              "eCScriptProxyScript"
+            ],
+            [
+              "StartPosition",
+              "bCVector"
+            ],
+            [
+              "CurrentRoutine",
+              "long"
+            ],
+            [
+              "Routines",
+              "bTObjArray<struct gCNavigation_PS::gSRoutine>"
+            ],
+            [
+              "CurrentDestinationPointProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "CurrentZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastUseableNavigationPosition",
+              "bCVector"
+            ],
+            [
+              "LastUseableNavigationZoneProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastUseableNavigationZoneIsPath",
+              "bool"
+            ],
+            [
+              "BackTrail",
+              "bTObjArray<struct gCNavigation_PS::gSTrailElement>"
+            ],
+            [
+              "GuideWalkMode",
+              "bTPropertyContainer<enum gEWalkMode>"
+            ]
+          ]
+        },
+        {
+          "class_version": 40,
+          "wire_version": 40,
+          "fields": [
+            [
+              "OnEnterWater",
+              "eCScriptProxyScript"
+            ],
+            [
+              "OnLeaveWater",
+              "eCScriptProxyScript"
+            ],
+            [
+              "OnWater",
+              "eCScriptProxyScript"
+            ],
+            [
+              "StartPosition",
+              "bCVector"
+            ],
+            [
+              "CurrentRoutine",
+              "long"
+            ],
+            [
+              "Routines",
+              "bTObjArray<struct gCNavigation_PS::gSRoutine>"
+            ],
+            [
+              "CurrentDestinationPointProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "CurrentZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastUseableNavigationPosition",
+              "bCVector"
+            ],
+            [
+              "LastUseableNavigationZoneProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "LastUseableNavigationZoneIsPath",
+              "bool"
+            ],
+            [
+              "VisitedNavClusters",
+              "bTObjArray<struct gCNavigation_PS::gSVisitedNavCluster>"
+            ],
+            [
+              "BackTrail",
+              "bTObjArray<struct gCNavigation_PS::gSTrailElement>"
+            ],
+            [
+              "GuideWalkMode",
+              "bTPropertyContainer<enum gEWalkMode>"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCNegZone_PS": {
+      "type_id": 9,
+      "raw_len": 10,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 39,
+          "fields": [
+            [
+              "Point",
+              "bTValArray<class bCVector>"
+            ],
+            [
+              "Radius",
+              "float"
+            ],
+            [
+              "RadiusOffset",
+              "bCVector"
+            ],
+            [
+              "ZoneIsCCW",
+              "bool"
+            ],
+            [
+              "ZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "NavTestResult",
+              "bTPropertyContainer<enum gENavTestResult>"
+            ]
+          ]
+        }
+      ]
+    },
+    "gCPrefPath_PS": {
+      "type_id": 11,
+      "raw_len": 10,
+      "schemas": [
+        {
+          "class_version": 1,
+          "wire_version": 39,
+          "fields": [
+            [
+              "Point",
+              "bTValArray<class bCVector>"
+            ],
+            [
+              "PointRadius",
+              "bTValArray<float>"
+            ],
+            [
+              "Radius",
+              "float"
+            ],
+            [
+              "RadiusOffset",
+              "bCVector"
+            ],
+            [
+              "ZoneEntityProxy",
+              "eCEntityProxy"
+            ],
+            [
+              "NavTestResult",
+              "bTPropertyContainer<enum gENavTestResult>"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "scope": "Read-only observed schema frames verified against native registrations. No edit profile, geometry repair, enum domain or runtime compatibility is inferred."
+}

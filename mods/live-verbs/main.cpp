@@ -4,17 +4,21 @@
 // kept between calls - everything here may be unloaded after any request. All calls come on the game thread.
 // Protocol, client and context rules: mods/live-bridge/main.cpp, notes/live-bridge.md.
 #include <windows.h>
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
+#include <vector>
 #include "common.h"
 #include "rigid_body.h"
 
 namespace {
-constexpr char kVersion[]="0.9.6";
+constexpr char kVersion[]="0.9.62";
 constexpr int kReply=32768,kArg=64; // reply line, one argument
 // Rev.2045 PE timestamps: the bridge reads fields/layouts verified only for this build.
 constexpr DWORD kGameStamp=0x63c9aff6,kScriptStamp=0x63c9b014,kEngineStamp=0x63ca945d;
@@ -69,7 +73,7 @@ struct SpawnApi {
     void* (*systemLayer)(void*);
     const void* (*layerContext)(const void*);
     void* createDynamic;
-    void* proxyCtor;
+    Template* (*proxyCtor)(Template*);
 } s{};
 int g_spawnApi=0;
 struct ClimbApi {
@@ -232,7 +236,7 @@ bool SpawnInit() {
     const uint8_t proxyLayout[]={0x48,0xc7,0x01,0,0,0,0,0x48,0x8b,0xc1,0xc3};
     if(ok)ok=!memcmp(static_cast<const uint8_t*>(s.createDynamic)+0x1e,worldFlag,sizeof(worldFlag))&&
         !memcmp(reinterpret_cast<const uint8_t*>(s.spawn)+0x19,spawnAbi,sizeof(spawnAbi))&&
-        !memcmp(s.proxyCtor,proxyLayout,sizeof(proxyLayout));
+        !memcmp(reinterpret_cast<const void*>(s.proxyCtor),proxyLayout,sizeof(proxyLayout));
     g_spawnApi=ok?1:-1;Log("spawn API: %s",ok?"resolved, Rev.2045 ABI checked":"disabled (API/ABI mismatch)");
     return ok;
 }
@@ -529,13 +533,13 @@ bool FindVisit(void* entity,void* context) {
     if(entity&&!memcmp(EntityId(entity),s.id,16)){s.found=entity;return false;}
     return true;
 }
-// The entity with this GUID in the current world (enabled sectors), or null.
-void* FindEntity(const char* guid,char* reply) {
+// The entity with this GUID in the current world, or null.
+void* FindEntity(const char* guid,char* reply,bool includeDisabledSectors=false) {
     FindScan s;
     if(!ParseGuid(guid,s.id)){Error(reply,"bad GUID, expected {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}");return nullptr;}
     void* world=a.currentWorld();if(!world){Error(reply,"no world");return nullptr;}
-    a.enumEntities(world,FindVisit,&s,1);
-    if(!s.found)Error(reply,"no entity with this GUID in the enabled sectors");
+    a.enumEntities(world,FindVisit,&s,includeDisabledSectors?2:1);
+    if(!s.found)Error(reply,includeDisabledSectors?"no loaded entity with this GUID":"no entity with this GUID in the enabled sectors");
     return s.found;
 }
 // show <guid>: one entity in more detail (rotation rows, dynamic or static, distance to the hero).
@@ -826,9 +830,16 @@ void RepairRigid(char args[][kArg],int count,char* reply) {
     snprintf(reply,kReply,"{\"ok\":true,\"shapes\":2,\"shape_group\":1,\"physical_shape_group\":2,\"frozen\":true}");
 }
 
+struct CompoundBoundsFixture {
+    const char* name;
+    const char* path;
+    const char* rootId;
+};
+bool LoadCompoundBoundsFixture(const CompoundBoundsFixture& fixture,Template& source,char* reply);
+
 // spawn <exact-template-name> [x y z [yaw]], one entity, relative coordinates use hero position/yaw.
 // Default: 3 m ahead of the hero and 50 cm above their feet. No ground snapping or overlap solver here.
-void Spawn(char args[][kArg],int count,char* reply) {
+void Spawn(char args[][kArg],int count,char* reply,const CompoundBoundsFixture* compound=nullptr,bool temporary=false) {
     if(count!=1&&count!=4&&count!=5){Error(reply,"usage: spawn <template> [x y z [yaw]] (~ = relative to hero)");return;}
     if(!g_versionOk||!g_idSlot||!SpawnInit()){Error(reply,"spawn API/build unavailable (see log)");return;}
     for(const unsigned char* p=reinterpret_cast<const unsigned char*>(args[0]);*p;++p)
@@ -852,14 +863,17 @@ void Spawn(char args[][kArg],int count,char* reply) {
     if(!layer||!s.layerContext(layer)){Error(reply,"system layer is not ready");return;}
     struct ScopedTemplate {
         Template value;
-        explicit ScopedTemplate(const char* name){s.create(&value,name);}
+        explicit ScopedTemplate(const char* name){if(name)s.create(&value,name);else s.proxyCtor(&value);}
         ~ScopedTemplate(){s.free(&value);}
-    } source(args[0]);
-    if(!s.valid(&source.value)){Error(reply,"template not found by exact engine name");return;}
+    } source(compound?nullptr:args[0]);
+    if(compound&&!LoadCompoundBoundsFixture(*compound,source.value,reply))return;
+    if(!s.valid(&source.value)) {
+        Error(reply,compound?"compound fixture proxy has no valid ID":"template not found by exact engine name");return;
+    }
     // Build a unit-scale upright pose, not the hero's animation/scale matrix.
     SetYaw(m,yaw);m[12]=x;m[13]=y;m[14]=z;m[15]=1.f;
     Template argument;s.copy(&argument,&source.value);
-    Entity created;s.spawn(&created,&argument,m,false); // native Spawn consumes/destroys argument, not source
+    Entity created;s.spawn(&created,&argument,m,temporary||compound); // native Spawn consumes argument, not source
     if(!created.e){Error(reply,"engine did not create an entity");return;}
     char guid[40],name[128],escaped[256]{};FormatGuid(EntityId(created.e),guid,sizeof(guid));
     EntityName(created,name,sizeof(name));JsonEscape(escaped,sizeof(escaped),name);
@@ -911,6 +925,23 @@ int JsonArgs(const char* json,char out[][kArg],int max) {
         out[count++][n]=0;++p;
     }
 }
+#include "nav_target_probe.h"
+#include "nav_door_probe.h"
+#include "nav_path_edit_probe.h"
+bool StoryMapInfo(const void*,char*,size_t);
+#include "nav_label_probe.h"
+#include "nav_story_probe.h"
+#include "mesh_bounds_probe.h"
+#include "template_bounds_probe.h"
+#include "anchor_bounds_probe.h"
+#include "particle_bounds_probe.h"
+#include "particle_master_probe.h"
+#include "light_streaks_probe.h"
+#include "tree_billboard_probe.h"
+#include "collider_adapt_probe.h"
+#include "physics_scene_probe.h"
+#include "body_actor_rebuild_probe.h"
+
 void Handle(const char* line,char* reply) {
     char cmd[32],args[8][kArg];
     if(!JsonString(line,"cmd",cmd,sizeof(cmd))){Error(reply,"request needs {\"cmd\":\"<verb>\"}");return;}
@@ -938,6 +969,33 @@ void Handle(const char* line,char* reply) {
     else if(!strcmp(cmd,"floor"))FloorInfo(args,count,reply);
     else if(!strcmp(cmd,"recover"))Recover(args,count,reply);
     else if(!strcmp(cmd,"rigid-repair"))RepairRigid(args,count,reply);
+    else if(!strcmp(cmd,"nav-target"))ProbeNavTarget(args,count,reply);
+    else if(!strcmp(cmd,"nav-door"))ProbeNavDoor(args,count,reply);
+    else if(!strcmp(cmd,"nav-path-edit"))ProbeNavPathEdit(args,count,reply);
+    else if(!strcmp(cmd,"nav-label"))ProbeNavLabel(args,count,reply);
+    else if(!strcmp(cmd,"nav-label-guid"))ProbeNavLabel(args,count,reply,true);
+    else if(!strcmp(cmd,"nav-story-point"))ProbeNavLabel(args,count,reply,true,true);
+    else if(!strcmp(cmd,"nav-story-quest"))ProbeStoryQuest(args,count,reply);
+    else if(!strcmp(cmd,"nav-guard-point"))ProbeNavGuardPoint(args,count,reply);
+    else if(!strcmp(cmd,"nav-label-names"))ProbeNavLabelNames(args,count,reply);
+    else if(!strcmp(cmd,"mesh-bounds"))ProbeMeshBounds(args,count,reply);
+    else if(!strcmp(cmd,"template-bounds"))ProbeTemplateBounds(args,count,reply);
+    else if(!strcmp(cmd,"spawn-compound-fixture")) SpawnCompoundBoundsFixture(args,count,reply);
+    else if(!strcmp(cmd,"spawn-anchor-fixture")) SpawnAnchorBoundsFixture(args,count,reply);
+    else if(!strcmp(cmd,"anchor-bounds")) ProbeAnchorBounds(args,count,reply);
+    else if(!strcmp(cmd,"spawn-particle-fixture")) SpawnParticleBoundsFixture(args,count,reply);
+    else if(!strcmp(cmd,"particle-bounds")) ProbeParticleBounds(args,count,reply);
+    else if(!strcmp(cmd,"spawn-particle-master-fixture")) SpawnParticleMasterFixture(args,count,reply);
+    else if(!strcmp(cmd,"particle-master-bounds")) ProbeParticleMaster(args,count,reply);
+    else if(!strcmp(cmd,"light-streaks-bounds")) ProbeLightStreaks(count,reply);
+    else if(!strcmp(cmd,"spawn-light-streaks-fixture")) SpawnLightStreaksFixture(args,count,reply);
+    else if(!strcmp(cmd,"light-streaks-owner-bounds")) ProbeLightStreaksOwner(args,count,reply);
+    else if(!strcmp(cmd,"tree-billboard-bounds")) ProbeTreeBillboardBounds(count,reply);
+    else if(!strcmp(cmd,"tree-billboard-owner-bounds")) ProbeTreeBillboardOwnerBounds(args,count,reply);
+    else if(!strcmp(cmd,"collider-adapt"))ProbeColliderAdapt(args,count,reply);
+    else if(!strcmp(cmd,"physics-scene"))ProbePhysicsScene(count,reply);
+    else if(!strcmp(cmd,"body-actor-rebuild"))ProbeBodyActorRebuild(args,count,reply);
+    else if(!strcmp(cmd,"body-actor-state"))ProbeBodyActorState(args,count,reply);
     else Error(reply,"unknown cmd; verbs: ping, status, teleport, look, near, show, move, rotate, time, weather, spawn, climbable, freeze, release, rigid");
 }
 }
